@@ -41,6 +41,13 @@ services:
         value: https://pezvo-admin.onrender.com,https://pezvo-app.onrender.com
       - key: Email__EnableTestAccounts
         value: "false"
+      # Email OTP via Resend. Until a domain is verified in Resend, use its
+      # onboarding sender (delivers only to the Resend account's own email).
+      - key: Email__FromAddress
+        value: Pezvo <onboarding@resend.dev>
+      # Resend API key: pasted by you in Render → pezvo-api → Environment.
+      - key: Email__ResendApiKey
+        sync: false
 
   # ── Admin portal (Angular, static) ──
   - type: web
