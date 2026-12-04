@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html>
 <head>
+  <script>
+    // Send visitors on the Render URL to the real domain.
+    if (location.hostname.endsWith('.onrender.com')) {
+      location.replace('https://app.pezvo.in' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
