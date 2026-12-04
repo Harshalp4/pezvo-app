@@ -18,6 +18,8 @@ services:
     region: singapore
     dockerfilePath: ./api/Dockerfile
     dockerContext: ./api
+    domains:
+      - api.pezvo.in
     healthCheckPath: /api/config
     buildFilter:
       paths: ["api/**"]
@@ -38,7 +40,7 @@ services:
       - key: Google__WebClientId
         value: 495449621994-iepelef8ebsjn651sqtooj3c6fvf86to.apps.googleusercontent.com
       - key: CorsOrigins
-        value: https://pezvo-admin.onrender.com,https://pezvo-app.onrender.com
+        value: https://admin.pezvo.in,https://app.pezvo.in,https://pezvo-admin.onrender.com,https://pezvo-app.onrender.com
       - key: Email__EnableTestAccounts
         value: "false"
       # Email OTP via Resend. Until a domain is verified in Resend, use its
@@ -55,6 +57,8 @@ services:
     runtime: static
     buildCommand: cd admin && npm ci && npx ng build --configuration production
     staticPublishPath: ./admin/dist/pezvo_admin/browser
+    domains:
+      - admin.pezvo.in
     buildFilter:
       paths: ["admin/**"]
     routes:
@@ -68,6 +72,8 @@ services:
     runtime: static
     buildCommand: bash customer_app/scripts/render_build_web.sh
     staticPublishPath: ./customer_app/build/web
+    domains:
+      - app.pezvo.in
     buildFilter:
       paths: ["customer_app/**"]
     routes:
