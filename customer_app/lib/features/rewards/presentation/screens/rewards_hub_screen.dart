@@ -28,6 +28,19 @@ class RewardsHubScreen extends ConsumerWidget {
         elevation: 0,
         scrolledUnderElevation: 1,
         centerTitle: false,
+        // Opened from Home, Account, banners and the tour; always offer a
+        // way back (to where we came from, else Home).
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: c.textPrimary,
+          ),
+          onPressed:
+              () => context.canPop() ? context.pop() : context.go('/home'),
+        ),
+        titleSpacing: 0,
         title: Text(
           'Rewards',
           style: TextStyle(
