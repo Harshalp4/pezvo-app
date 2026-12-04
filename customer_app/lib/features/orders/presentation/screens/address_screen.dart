@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:geocoding/geocoding.dart';
+import 'package:pezvo_app/core/services/reverse_geocode.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
@@ -110,7 +110,7 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
       _lng = position.longitude;
 
       try {
-        final placemarks = await placemarkFromCoordinates(
+        final placemarks = await reversePlacemarks(
           position.latitude,
           position.longitude,
         );

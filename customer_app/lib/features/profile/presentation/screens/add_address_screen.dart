@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:pezvo_app/core/services/reverse_geocode.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -156,7 +157,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
       try {
         final locations = await locationFromAddress('$pincode, India');
         if (locations.isNotEmpty) {
-          final placemarks = await placemarkFromCoordinates(
+          final placemarks = await reversePlacemarks(
             locations.first.latitude,
             locations.first.longitude,
           );
@@ -341,7 +342,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
 
       // Reverse geocode to get address
       try {
-        final placemarks = await placemarkFromCoordinates(
+        final placemarks = await reversePlacemarks(
           position.latitude,
           position.longitude,
         );
