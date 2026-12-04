@@ -232,6 +232,14 @@ public class UserService : IUserService
             _addressRepo.Update(address);
         }
 
+        // Student ID photos are personal documents: drop the links.
+        var verifications = await _verificationRepo.FindAsync(v => v.UserId == userId);
+        foreach (var v in verifications)
+        {
+            v.IdPhotoUrl = string.Empty;
+            _verificationRepo.Update(v);
+        }
+
         // Permanently anonymise the account: scrub every personal identifier,
         // free the phone number for future sign-ups, and deactivate so the user
         // can no longer log in. Order/payment records remain (anonymised) for
@@ -246,6 +254,9 @@ public class UserService : IUserService
         user.FirebaseUid = "del_" + user.Id.ToString("N");
         user.Name = null;
         user.Email = null;
+        user.ProfilePhotoUrl = null;
+        user.Gender = null;
+        user.DateOfBirth = null;
         user.FcmToken = null;
         user.FcmTokenUpdatedAt = null;
         user.IsActive = false;

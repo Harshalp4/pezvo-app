@@ -80,6 +80,7 @@ dependencies:
   signalr_netcore: ^1.3.7
   package_info_plus: ^8.0.2
   flutter_svg: ^2.5.1
+  cupertino_icons: ^2.0.0
 
 dev_dependencies:
   integration_test:

@@ -1,8 +1,7 @@
 name: Android Release (Play Store)
 
-# Push a tag like  v2.1.9+34  → builds a signed AAB and uploads it to the
-# Production track as a DRAFT (nothing goes live until you press "Roll out" in
-# Play Console). The version name + code are taken straight from the tag, so you
+# Push a tag like  v1.0.1+2  → builds a signed AAB and uploads it to the
+# Internal testing track (testers only; promote to Production in Play Console). The version name + code are taken straight from the tag, so you
 # never hand-edit pubspec.yaml for a release.
 on:
   push:
@@ -16,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    name: Build AAB and upload (Production · draft)
+    name: Build AAB and upload (Internal testing)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -50,6 +49,9 @@ jobs:
       - name: Restore release keystore
         run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > customer_app/android/app/upload-keystore.jks
 
+      - name: Restore google-services.json
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > customer_app/android/app/google-services.json
+
       - name: Write key.properties
         run: |
           cat > customer_app/android/key.properties <<EOF
@@ -67,17 +69,18 @@ jobs:
         working-directory: customer_app
         run: >-
           flutter build appbundle --release
+          --dart-define-from-file=config/pezvo.prod.json
           --build-name=${{ steps.ver.outputs.name }}
           --build-number=${{ steps.ver.outputs.number }}
 
-      - name: Upload to Play Store (Production · draft)
+      - name: Upload to Play Store (Internal testing)
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pezvo.customer
           releaseFiles: customer_app/build/app/outputs/bundle/release/app-release.aab
-          track: production
-          status: draft
+          track: internal
+          status: completed
           whatsNewDirectory: customer_app/distribution/whatsnew
 
       - name: Clean up secrets
