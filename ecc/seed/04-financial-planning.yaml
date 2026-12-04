@@ -1,0 +1,69 @@
+phase:
+  number: 4
+  name: Financial Planning
+  description: >
+    CAPEX, OPEX and unit economics. Every number here feeds the DPR, so a change made
+    after submission means resubmitting.
+
+tasks:
+  - key: p04-capex
+    title: Build the full CAPEX schedule
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p04-capex-machinery, title: Machinery and installation, status: in_progress }
+      - { key: p04-capex-deposit, title: Hub security deposit, status: not_started }
+      - { key: p04-capex-civil, title: Civil work and flooring, status: not_started }
+      - { key: p04-capex-electrical, title: Electrical work and panel, status: not_started }
+      - { key: p04-capex-plumbing, title: Plumbing, water tank and drainage, status: not_started }
+      - { key: p04-capex-ventilation, title: Ventilation and exhaust, status: not_started }
+      - { key: p04-capex-interiors, title: Hub interiors and racking, status: not_started }
+      - { key: p04-capex-furniture, title: Furniture, trolleys and bins, status: not_started }
+      - { key: p04-capex-it, title: Computers, printers, barcode and POS hardware, status: not_started }
+      - { key: p04-capex-cctv, title: CCTV and security, status: not_started }
+      - { key: p04-capex-vehicle, title: Pickup and delivery vehicles, status: not_started }
+      - { key: p04-capex-centre, title: First collection centre setup, status: not_started }
+      - { key: p04-capex-branding, title: Signage and branding, status: not_started }
+      - { key: p04-capex-tech, title: Technology build and licences, status: not_started }
+      - { key: p04-capex-preopening, title: Pre-opening expenses, status: not_started }
+      - { key: p04-capex-contingency, title: Contingency at 10 percent, status: not_started, priority: P0 }
+
+  - key: p04-opex
+    title: Build the monthly OPEX model
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p04-opex-rent, title: Hub and centre rent, status: not_started }
+      - { key: p04-opex-salary, title: Salaries by role, status: not_started }
+      - { key: p04-opex-power, title: Electricity — model it against actual machine load, status: not_started, priority: P0 }
+      - { key: p04-opex-water, title: Water and effluent, status: not_started }
+      - { key: p04-opex-chemicals, title: Detergents, chemicals and solvent, status: not_started }
+      - { key: p04-opex-packaging, title: Packaging consumables, status: not_started }
+      - { key: p04-opex-logistics, title: Fuel, vehicle running and maintenance, status: not_started }
+      - { key: p04-opex-software, title: Software, hosting and gateway charges, status: not_started }
+      - { key: p04-opex-marketing, title: Monthly marketing spend, status: not_started }
+      - { key: p04-opex-misc, title: Professional fees, insurance, repairs, admin, status: not_started }
+
+  - key: p04-unit-economics
+    title: Work out the unit economics
+    description: >
+      The number that decides whether this business works. Cost per kg and per piece,
+      honestly loaded with power, labour and rework.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p04-unit-perkg, title: Fully loaded cost per kg, status: not_started, priority: P0 }
+      - { key: p04-unit-perpiece, title: Fully loaded cost per piece for dry cleaning, status: not_started, priority: P0 }
+      - { key: p04-unit-perorder, title: Cost per order including pickup and delivery, status: not_started, priority: P0 }
+      - { key: p04-unit-margin, title: Gross and contribution margin by service, status: not_started }
+      - { key: p04-unit-rework, title: Load the rewash and damage cost into the model, status: not_started }
+
+  - key: p04-breakeven
+    title: Break-even and runway
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p04-be-orders, title: Break-even orders per day, status: not_started, priority: P0 }
+      - { key: p04-be-months, title: Months to break-even, status: not_started }
+      - { key: p04-be-runway, title: Cash runway at three demand scenarios, status: not_started, priority: P0 }
+      - { key: p04-be-worst, title: Worst-case plan if volume is half of forecast, status: not_started }

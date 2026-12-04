@@ -1,0 +1,2856 @@
+import 'package:pezvo_app/core/utils/slot_format.dart';
+import 'package:pezvo_app/core/widgets/pezvo_extras.dart';
+import 'package:pezvo_app/core/widgets/gold.dart';
+import 'package:pezvo_app/core/services/analytics.dart';
+import 'package:pezvo_app/features/rewards/data/engagement.dart';
+import 'package:pezvo_app/features/home/presentation/widgets/home_engagement.dart'
+    show homeMomentProvider;
+import 'package:pezvo_app/features/orders/presentation/screens/service_selection_screen.dart'
+    show bookableServicesProvider;
+import '../../../home/presentation/providers/care_preferences_provider.dart';
+import '../../../home/presentation/widgets/care_preferences_sheet.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pezvo_app/core/constants/app_text_styles.dart';
+import 'package:pezvo_app/core/widgets/loading_overlay.dart';
+import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
+import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
+import 'package:pezvo_app/features/profile/data/profile_repository.dart'
+    show profileRepositoryProvider;
+import 'package:pezvo_app/features/orders/presentation/providers/create_order_provider.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/order_provider.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
+import 'package:pezvo_app/features/home/presentation/providers/home_provider.dart';
+import 'package:pezvo_app/features/rewards/presentation/providers/rewards_provider.dart';
+import 'package:pezvo_app/features/rewards/domain/models/rewards_models.dart';
+import 'package:pezvo_app/features/rewards/domain/best_coupon.dart';
+import 'package:pezvo_app/features/orders/domain/models/slot_model.dart';
+import 'package:pezvo_app/features/home/presentation/widgets/home_quick_book.dart'
+    show nextSlotsProvider;
+import 'package:pezvo_app/core/constants/app_colors.dart';
+import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+
+export 'package:pezvo_app/features/rewards/domain/best_coupon.dart'
+    show couponDiscountFor;
+
+class OrderSummaryScreen extends ConsumerStatefulWidget {
+  const OrderSummaryScreen({super.key});
+
+  @override
+  ConsumerState<OrderSummaryScreen> createState() => _OrderSummaryScreenState();
+}
+
+class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
+  bool _submitting = false;
+  // Local tick state for the required Care & Service Terms consent. Only
+  // relevant when the user hasn't already accepted the current terms version.
+  bool _termsAccepted = PendingCheckout.termsAccepted;
+  // Set when Place-order is tapped without consent — drives the inline red
+  // error on the consent card (instead of a toast that overlaps the button).
+  bool _termsError = false;
+  final TextEditingController _couponController = TextEditingController();
+  // Auto-apply the best coupon once per visit. If the customer removes it we
+  // never re-apply, so their choice sticks.
+  bool _autoCouponTried = false;
+  String? _autoAppliedCode;
+
+  void _maybeAutoApplyCoupon({
+    required String? currentCode,
+    required List<CouponModel>? coupons,
+    required double? base,
+  }) {
+    if (_autoCouponTried || coupons == null) return;
+    _autoCouponTried = true;
+    if (currentCode != null) return;
+    final best = bestCoupon(coupons, base: base);
+    if (best == null) return;
+    _autoAppliedCode = best.code;
+    // Provider writes must happen after this frame, never during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(createOrderFlowProvider).couponCode != null) return;
+      ref.read(createOrderFlowProvider.notifier).setCouponCode(best.code);
+      Analytics().track('coupon_applied', {'code': best.code, 'auto': true});
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // The coupon list may be from before the customer's last order (which
+    // used a coupon). Refetch so we never auto-apply a used one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(couponsProvider);
+      if (!mounted) return;
+      final f = ref.read(createOrderFlowProvider);
+      Analytics().track('checkout_started', {
+        'items': f.totalItemCount,
+        'services': f.selectedServices.length,
+        'subtotal': f.subtotal,
+        'skip_items': f.isSkippingItems,
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _couponController.dispose();
+    super.dispose();
+  }
+
+  /// The one simple "add items" screen (type chips, steppers, switch
+  /// between services). Continue there comes back to this summary with the
+  /// same time and address.
+  void _openItems(CreateOrderFlowState flowState) {
+    final services = ref.read(bookableServicesProvider).valueOrNull ?? const [];
+    final id =
+        flowState.selectedServices.isNotEmpty
+            ? flowState.selectedServices.first.id
+            : (services.isNotEmpty ? services.first.id : null);
+    if (id == null) {
+      context.push('/order/services?mode=items');
+      return;
+    }
+    context.push('/browse/$id');
+  }
+
+  /// A guest's typed address is saved to their account before the order
+  /// (the order needs a real address id). False if saving failed.
+  Future<bool> _saveGuestAddress() async {
+    final a = ref.read(createOrderFlowProvider).selectedAddress;
+    if (a == null || !a.id.startsWith(PendingCheckout.guestAddressPrefix)) {
+      return true;
+    }
+    final body =
+        a.toJson()
+          ..remove('id')
+          ..['label'] = a.label;
+    final res = await ref.read(profileRepositoryProvider).createAddress(body);
+    if (!mounted) return false;
+    if (res.success && res.data != null) {
+      ref
+          .read(createOrderFlowProvider.notifier)
+          .setAddress(AddressModel.fromJson(res.data!.toJson()));
+      return true;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.message ?? 'Couldn’t save your address. Please try again.',
+        ),
+      ),
+    );
+    return false;
+  }
+
+  Future<void> _submitPickup() async {
+    final flowState = ref.read(createOrderFlowProvider);
+    if (!flowState.isReadyToOrder) return;
+    final createNotifier = ref.read(createOrderProvider.notifier);
+    final flowNotifier = ref.read(createOrderFlowProvider.notifier);
+    final config = ref.read(appConfigProvider);
+    final care = await ref.read(carePreferencesProvider.future);
+    if (!mounted) return;
+    flowNotifier.setSpecialInstructions(
+      mergeSendingInstructions(
+        mergeCareInstructions(flowState.specialInstructions, care),
+        flowState.isSkippingItems
+            ? flowState.selectedServices.map((s) => s.name).toList()
+            : const [],
+      ),
+    );
+    // Record the CURRENT terms version on the order so the accepted version is
+    // auditable server-side.
+    final request = flowNotifier.buildRequest(
+      acceptedTermsVersion: config.careTermsVersion,
+    );
+    final order = await createNotifier.createOrder(
+      request,
+      paymentMethod: 'cash',
+      totalAmount: flowState.totalFor(
+        coinValueRupees: config.coinValueRupees,
+        expressCharge: 0,
+      ),
+      subtotal: flowState.subtotal,
+      expressCharge: 0,
+      coinsRedeemed: flowState.coinsToRedeem,
+      selectedServices: flowState.selectedServices,
+    );
+    if (!mounted) return;
+    if (order != null) {
+      Analytics().track('order_placed', {
+        // Joinable to the Orders table.
+        'order_id': order.id,
+        'order_number': order.orderNumber,
+        'total': order.totalAmount,
+        'coupon_code': flowState.couponCode,
+        'items': flowState.totalItemCount,
+        'services': flowState.selectedServices.length,
+        'subtotal': flowState.subtotal,
+        'coupon': flowState.couponCode != null,
+        'coins': flowState.coinsToRedeem > 0,
+        'wallet': flowState.useWallet,
+        'skip_items': flowState.isSkippingItems,
+      });
+      // Best-effort: reflect acceptance locally so a second order this session
+      // shows the passive notice rather than the checkbox. The backend has the
+      // authoritative record (sent above); this just avoids re-prompting.
+      ref
+          .read(authProvider.notifier)
+          .markTermsAccepted(config.careTermsVersion);
+      flowNotifier.reset();
+      // The order may have used a coupon and taken a slot place.
+      ref.invalidate(couponsProvider);
+      ref.invalidate(slotsProvider);
+      ref.invalidate(nextSlotsProvider);
+      ref.invalidate(homeMomentProvider);
+      refreshEngagement(ref);
+      context.push('/order/confirmed', extra: order.id);
+    } else {
+      final error = ref.read(createOrderProvider).error;
+      Analytics().track('order_failed', {'reason': error?.toString()});
+      if (error != null) {
+        final appliedCode = flowState.couponCode;
+        if (appliedCode != null && error.toLowerCase().contains('coupon')) {
+          // The coupon is used, expired or not valid for this order. Remove
+          // it so the next tap books without it, and refresh the list.
+          flowNotifier.setCouponCode(null);
+          _autoAppliedCode = null;
+          ref.invalidate(couponsProvider);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '$appliedCode can’t be used on this order, so we removed it. '
+                'Tap Confirm pickup to book without it.',
+              ),
+              backgroundColor: context.colors.amber,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        } else if (error.contains('not found')) {
+          flowNotifier.reset();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text(
+                  'Services were updated. Please re-select your items.',
+                ),
+                backgroundColor: context.colors.amber,
+                behavior: SnackBarBehavior.floating,
+                duration: Duration(seconds: 4),
+              ),
+            );
+            context.go('/order/services');
+          }
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error),
+              backgroundColor: context.colors.red,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _placeOrder(double total) async {
+    // Care & Service Terms gate. If the user hasn't accepted the current terms
+    // version, block until they tick the consent checkbox. We nudge with a
+    // SnackBar (matching the app's other soft blocks) instead of disabling.
+    final config = ref.read(appConfigProvider);
+    final acceptedVersion = ref.read(authProvider).user?.acceptedTermsVersion;
+    final needsConsent = acceptedVersion != config.careTermsVersion;
+    {
+      final f = ref.read(createOrderFlowProvider);
+      if (config.walletCouponExclusive && f.couponCode != null && f.useWallet) {
+        ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
+      }
+    }
+    if (needsConsent && !_termsAccepted) {
+      // Flag the consent card in red inline — clearer than a toast, and it
+      // never covers the Place-order button.
+      setState(() => _termsError = true);
+      return;
+    }
+
+    // Guest: everything is chosen; log in now and come back here to confirm.
+    if (!ref.read(authProvider).isAuthenticated) {
+      PendingCheckout.next = '/order/summary';
+      PendingCheckout.termsAccepted = _termsAccepted;
+      Analytics().track('guest_login_at_checkout');
+      context.push('/auth/email');
+      return;
+    }
+    PendingCheckout.termsAccepted = false;
+
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      if (!await _saveGuestAddress()) return;
+      await _submitPickup();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t complete the booking. Please try again.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  // ─── Care & Service Terms consent ───────────────────────────────────────────
+
+  /// Consent row shown just above the Place-order button. When [needsConsent]
+  /// is true we render a required, unticked checkbox that gates checkout;
+  /// otherwise a passive one-line notice. Both expose a tappable link that
+  /// opens the full terms in a bottom sheet.
+  Widget _buildTermsConsent({
+    required bool needsConsent,
+    required String title,
+    required String body,
+  }) {
+    final linkStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: context.colors.primary,
+      decoration: TextDecoration.underline,
+      decorationColor: context.colors.primary,
+    );
+
+    void openSheet() => _showTermsSheet(title: title, body: body);
+
+    // Both variants sit in a surface panel with a hairline top border. It reads
+    // as one continuous bottom sheet with the payment bar directly below —
+    // separating the agreement from the button so nothing feels cramped.
+    Widget panel({required Widget child}) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        border: Border(
+          top: BorderSide(color: context.colors.border, width: 0.5),
+        ),
+      ),
+      child: child,
+    );
+
+    if (!needsConsent) {
+      // Passive notice — no checkbox, no block.
+      return panel(
+        child: Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: 12,
+              color: context.colors.textSecondary,
+              height: 1.4,
+            ),
+            children: [
+              const TextSpan(text: 'By placing this order you agree to our '),
+              TextSpan(
+                text: 'Care & Service Terms',
+                style: linkStyle,
+                recognizer: TapGestureRecognizer()..onTap = openSheet,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Required, unticked checkbox that blocks Place-order until accepted. It
+    // lives in a highlighted card (blue when idle, red when the user tried to
+    // continue without ticking) so it clearly reads as "action needed here".
+    final borderColor =
+        _termsError
+            ? context.colors.red
+            : context.colors.primary.withValues(alpha: 0.35);
+    final fillColor =
+        _termsError
+            ? context.colors.red.withValues(alpha: 0.06)
+            : context.colors.primary.withValues(alpha: 0.04);
+
+    return panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap:
+                () => setState(() {
+                  _termsAccepted = !_termsAccepted;
+                  if (_termsAccepted) _termsError = false;
+                }),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+              decoration: BoxDecoration(
+                color: fillColor,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor, width: 1),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: Checkbox(
+                      value: _termsAccepted,
+                      onChanged:
+                          (v) => setState(() {
+                            _termsAccepted = v ?? false;
+                            if (_termsAccepted) _termsError = false;
+                          }),
+                      activeColor: context.colors.primary,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: context.colors.textPrimary,
+                          height: 1.4,
+                        ),
+                        children: [
+                          const TextSpan(text: "I've read and agree to the "),
+                          TextSpan(
+                            text: 'Care & Service Terms',
+                            style: linkStyle,
+                            recognizer:
+                                TapGestureRecognizer()..onTap = openSheet,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_termsError) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 14,
+                  color: context.colors.red,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Please accept the terms to place your order',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: context.colors.red,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Opens the full Care & Service Terms in a bottom sheet. The body is split
+  /// on newlines and rendered as bullets; a leading "Heading: rest" line bolds
+  /// the text before the colon as a small inline heading.
+  void _showTermsSheet({required String title, required String body}) {
+    final lines =
+        body
+            .split('\n')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Drag handle
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: ctx.colors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: ctx.colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: lines.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => _TermsBullet(line: lines[i]),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: ctx.colors.primary,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text(
+                      'Got it',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ─── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final flowState = ref.watch(createOrderFlowProvider);
+    final createState = ref.watch(createOrderProvider);
+    final authState = ref.watch(authProvider);
+    final isStudentVerified = authState.user?.isStudentVerified ?? false;
+
+    final config = ref.watch(appConfigProvider);
+    final studentDiscountPct = config.studentDiscountPercent / 100.0;
+    final expressChargeAmount = config.expressCharge;
+    final coinEarnPct = config.coinEarnPercent;
+
+    // Care & Service Terms consent. The user must (re)accept whenever their
+    // last-accepted version differs from the current remote-config version.
+    // Missing config/user defaults to requiring consent (the safer choice).
+    final careTermsTitle = config.careTermsTitle;
+    final careTermsText = config.careTermsText;
+    final acceptedTermsVersion = authState.user?.acceptedTermsVersion;
+    final needsConsent = acceptedTermsVersion != config.careTermsVersion;
+
+    final subtotal = flowState.subtotal;
+    final studentDiscount =
+        isStudentVerified ? subtotal * studentDiscountPct : 0.0;
+    // Opt-in coin redemption: how many coins the user *could* redeem on this
+    // bill (min of balance and the backend's 10%-of-bill cap, in coins).
+    final coinBalance =
+        ref.watch(coinBalanceProvider).valueOrNull?.balance ?? 0;
+    final maxRedeemableCoins =
+        (subtotal *
+                config.maxCoinRedemptionPercent /
+                100 *
+                config.coinsPerRupee)
+            .floor();
+    final redeemableCoins =
+        coinBalance < maxRedeemableCoins ? coinBalance : maxRedeemableCoins;
+    final coinsApplied = flowState.coinsToRedeem > 0;
+    final coinDiscount = flowState.coinDiscountFor(
+      coinValueRupees: config.coinValueRupees,
+    );
+    // Delivery (incl. express) is FREE — we show the would-be charge struck
+    // through for the psychological "you saved this" effect, but it adds ₹0.
+    final expressSelected = flowState.isExpressDelivery;
+    const expressCharge = 0.0;
+
+    // Coupon preview. When the order already has items the backend applies the
+    // coupon at creation (the bill is known), so we show the exact discount here
+    // too. Skip-count orders have no bill yet, so we defer (see the coupon card).
+    final appliedCouponCode = flowState.couponCode;
+    _maybeAutoApplyCoupon(
+      currentCode: appliedCouponCode,
+      // Wait for the refetch to finish: while refreshing, valueOrNull is
+      // still the old list, which may include a coupon that's now used.
+      coupons:
+          ref.watch(couponsProvider).isLoading
+              ? null
+              : ref.watch(couponsProvider).valueOrNull,
+      base:
+          flowState.isSkippingItems
+              ? null
+              : (subtotal - studentDiscount - coinDiscount)
+                  .clamp(0.0, double.infinity)
+                  .toDouble(),
+    );
+    double couponDiscount = 0;
+    if (appliedCouponCode != null && !flowState.isSkippingItems) {
+      final offer = _resolveOffer(
+        appliedCouponCode,
+        ref.watch(couponsProvider).valueOrNull ?? const <CouponModel>[],
+        ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[],
+      );
+      if (offer != null) {
+        final base = (subtotal - studentDiscount - coinDiscount).clamp(
+          0.0,
+          double.infinity,
+        );
+        couponDiscount = offer.discountFor(base.toDouble());
+      }
+    }
+
+    final total = (subtotal -
+            studentDiscount -
+            coinDiscount -
+            couponDiscount +
+            expressCharge)
+        .clamp(0.0, double.infinity);
+
+    // Pezvo Wallet goes last, after every other discount, same as the API
+    // (WalletService.ApplyToOrderAsync): min(balance, bill), rounded down.
+    final walletBalance =
+        ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance ?? 0.0;
+    // Coupon OR wallet (admin setting): a coupon on the order parks the wallet.
+    final exclusive = config.walletCouponExclusive;
+    final walletBlocked = exclusive && appliedCouponCode != null;
+    final walletActive = flowState.useWallet && !walletBlocked;
+    final walletUsed =
+        walletActive && !flowState.isSkippingItems
+            ? ((walletBalance < total ? walletBalance : total) * 100)
+                    .floorToDouble() /
+                100
+            : 0.0;
+    final toPay = (total - walletUsed).clamp(0.0, double.infinity).toDouble();
+
+    final slot = flowState.selectedSlot;
+    final address = flowState.selectedAddress;
+    final isReady = flowState.isReadyToOrder;
+    final isBusy = createState.isLoading || _submitting;
+
+    // Coins earned — identical formula to the backend (OrderService) so the
+    // number shown equals what actually gets credited: floor(total × earn% × coinsPerRupee).
+    final coinsEarned =
+        (toPay * coinEarnPct / 100 * config.coinsPerRupee).floor();
+    final coinsValue = coinsEarned * config.coinValueRupees;
+
+    // What's missing?
+    final missingSlot = slot == null;
+    final missingAddress = address == null;
+
+    return LoadingOverlay(
+      isLoading: createState.isLoading,
+      message: 'Placing your order…',
+      child: Scaffold(
+        backgroundColor: context.colors.background,
+        appBar: AppBar(
+          backgroundColor: context.colors.background,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: context.colors.textPrimary,
+              size: 20,
+            ),
+            onPressed: () => context.pop(),
+          ),
+          title: const Text('Order Summary', style: AppTextStyles.heading3),
+          titleSpacing: 0,
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 6),
+
+                    // ── MISSING ITEMS BANNER ──
+                    if (missingSlot || missingAddress)
+                      _MissingItemsBanner(
+                        missingSlot: missingSlot,
+                        missingAddress: missingAddress,
+                        onSelectSlot: () => context.push('/order/slots'),
+                        onSelectAddress:
+                            () => context.push('/order/address?return=1'),
+                      ),
+
+                    // ── PICKUP DETAILS (each row has its own Change link) ──
+                    const _SectionTitle(title: 'PICKUP DETAILS'),
+
+                    _PickupDetailsCard(
+                      slotLabel:
+                          slot == null ? null : _slotHeadline(slot.date, slot),
+                      addressLabel: address?.fullAddress,
+                      addressIcon:
+                          address?.type == 'work'
+                              ? Icons.work_outline_rounded
+                              : Icons.home_outlined,
+                      deliveryLabel:
+                          flowState.isExpressDelivery
+                              ? 'Express delivery · ${config.deliveryHoursExpress} hrs'
+                              : 'Standard delivery · ${config.deliveryHoursStandard} hrs',
+                      onChangeSlot: () => context.push('/order/slots'),
+                      onChangeAddress:
+                          () => context.push('/order/address?return=1'),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // ── ORDER ITEMS (grouped by service) ──
+                    _SectionTitle(
+                      title:
+                          flowState.isSkippingItems
+                              ? 'OPTIONAL DETAILS'
+                              : 'ORDER ITEMS',
+                      action:
+                          flowState.isSkippingItems
+                              ? null
+                              : 'Add items or services',
+                      onAction: () => _openItems(flowState),
+                    ),
+
+                    // Skip-items flow: show a placeholder explaining the
+                    // rider will count at pickup, plus a tap-target to add
+                    // items now if the customer wants an exact estimate.
+                    if (flowState.isSkippingItems)
+                      _SendingCard(
+                        selectedIds:
+                            flowState.selectedServices.map((s) => s.id).toSet(),
+                        onAddNow: () => _openItems(flowState),
+                      ),
+
+                    if (!flowState.isSkippingItems)
+                      ...flowState.selectedServices
+                          .where((service) {
+                            return service.garmentTypes.any((g) {
+                              final key = '${service.id}_${g.id}';
+                              return (flowState.garmentCounts[key] ?? 0) > 0;
+                            });
+                          })
+                          .map((service) {
+                            final items =
+                                service.garmentTypes.where((g) {
+                                  final key = '${service.id}_${g.id}';
+                                  return (flowState.garmentCounts[key] ?? 0) >
+                                      0;
+                                }).toList();
+
+                            double serviceTotal = 0;
+                            for (final g in items) {
+                              final key = '${service.id}_${g.id}';
+                              final qty = flowState.garmentCounts[key] ?? 0;
+                              final basePrice =
+                                  g.priceOverride ?? service.pricePerPiece;
+                              final treatmentId =
+                                  flowState.treatmentSelections[key];
+                              final treatment =
+                                  treatmentId != null
+                                      ? service.treatments
+                                          .cast<dynamic>()
+                                          .firstWhere(
+                                            (t) => t.id == treatmentId,
+                                            orElse: () => null,
+                                          )
+                                      : null;
+                              final multiplier =
+                                  treatment?.priceMultiplier ?? 1.0;
+                              serviceTotal += basePrice * multiplier * qty;
+                            }
+
+                            return Container(
+                              margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                              decoration: BoxDecoration(
+                                color: context.colors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: context.colors.cardBorder,
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Service header
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: context.colors.primary.withOpacity(
+                                        0.05,
+                                      ),
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(14),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            service.name,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: context.colors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '\u{20B9}${serviceTotal.toStringAsFixed(0)}',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: context.colors.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  // Garment rows
+                                  ...items.map((g) {
+                                    final key = '${service.id}_${g.id}';
+                                    final qty =
+                                        flowState.garmentCounts[key] ?? 0;
+                                    final basePrice =
+                                        g.priceOverride ??
+                                        service.pricePerPiece;
+                                    final treatmentId =
+                                        flowState.treatmentSelections[key];
+                                    final treatment =
+                                        treatmentId != null
+                                            ? service.treatments
+                                                .cast<dynamic>()
+                                                .firstWhere(
+                                                  (t) => t.id == treatmentId,
+                                                  orElse: () => null,
+                                                )
+                                            : null;
+                                    final multiplier =
+                                        treatment?.priceMultiplier ?? 1.0;
+                                    final itemTotal =
+                                        basePrice * multiplier * qty;
+                                    final label =
+                                        treatment != null
+                                            ? '${g.name} (${treatment.name})'
+                                            : g.name;
+
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Text(
+                                            '${qty}x ',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: context.colors.textPrimary,
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              label,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color:
+                                                    context
+                                                        .colors
+                                                        .textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            '\u{20B9}${itemTotal.toStringAsFixed(0)}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: context.colors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                  const SizedBox(height: 4),
+                                ],
+                              ),
+                            );
+                          }),
+
+                    // Care requests: one compact row, edited in a sheet.
+                    Builder(
+                      builder: (context) {
+                        final care =
+                            ref.watch(carePreferencesProvider).valueOrNull ??
+                            const <String>[];
+                        return _SummaryRow(
+                          icon: Icons.tune_rounded,
+                          title: 'Care requests',
+                          value:
+                              care.isEmpty
+                                  ? 'None · optional'
+                                  : care.join(' · '),
+                          action: care.isEmpty ? 'Add' : 'Edit',
+                          onTap: () => showCarePreferencesSheet(context, ref),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+
+                    // ── PRICE BREAKDOWN ──
+                    const _SectionTitle(title: 'PRICE BREAKDOWN'),
+
+                    if (flowState.isSkippingItems)
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: context.colors.primary.withOpacity(0.04),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: context.colors.primary,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Total',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: context.colors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'To be calculated at pickup',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: context.colors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    if (!flowState.isSkippingItems)
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: context.colors.primary.withOpacity(0.04),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: context.colors.primary,
+                            width: 1,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            _PriceRow(
+                              label:
+                                  'Subtotal (${flowState.totalItemCount} items)',
+                              value: '\u{20B9}${subtotal.toStringAsFixed(0)}',
+                            ),
+                            const SizedBox(height: 6),
+                            _PriceRow(
+                              label: 'Delivery',
+                              value: 'FREE',
+                              valueColor: context.colors.green,
+                            ),
+                            if (isStudentVerified) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label:
+                                    'Student discount (${config.studentDiscountPercent}%)',
+                                value:
+                                    '-\u{20B9}${studentDiscount.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            if (flowState.coinsToRedeem > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label:
+                                    'Coins redeemed (${flowState.coinsToRedeem})',
+                                value:
+                                    '-\u{20B9}${coinDiscount.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            if (couponDiscount > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label: 'Coupon ($appliedCouponCode)',
+                                value:
+                                    '-\u{20B9}${couponDiscount.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            if (walletUsed > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label: 'Pezvo Wallet',
+                                value:
+                                    '-\u{20B9}${walletUsed.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            if (expressSelected) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label:
+                                    'Express delivery \u{26A1} (\u{20B9}${expressChargeAmount.toStringAsFixed(0)} waived)',
+                                value: 'FREE',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.only(top: 8),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(
+                                    color: context.colors.border,
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    walletUsed > 0 ? 'To pay' : 'Total',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '\u{20B9}${toPay.toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.colors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // ── COUPON, right under the bill so it's easy to find (Swiggy/Zomato-style accordion) ──
+                    // Shown for BOTH exact-estimate and skip-count orders. On
+                    // skip-count bookings the coupon is recorded and applied by
+                    // the backend to the final bill once the rider counts items.
+                    const SizedBox(height: 12),
+                    _CouponAccordion(
+                      controller: _couponController,
+                      autoAppliedCode: _autoAppliedCode,
+                      walletBalance: walletBalance,
+                      walletOn: walletActive && !flowState.isSkippingItems,
+                      exclusive: exclusive,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // ── USE PEZVO COINS (opt-in) ──
+                    // On skip-count orders the bill is unknown until the rider
+                    // counts the items. Turning this ON records the intent
+                    // "redeem up to my balance"; the backend caps redemption to
+                    // the max-redemption-% of the final bill once counted.
+                    if ((flowState.isSkippingItems && coinBalance > 0) ||
+                        redeemableCoins > 0) ...[
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.colors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: context.colors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            const Text(
+                              '\u{1FA99}',
+                              style: TextStyle(fontSize: 18),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Use Pezvo coins',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    flowState.isSkippingItems
+                                        ? 'Redeemed once items are counted · you have $coinBalance coins'
+                                        : 'Redeem $redeemableCoins coins · save \u{20B9}${(redeemableCoins * config.coinValueRupees).toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: coinsApplied,
+                              onChanged: (v) {
+                                final notifier = ref.read(
+                                  createOrderFlowProvider.notifier,
+                                );
+                                Analytics().track(
+                                  v ? 'coins_applied' : 'coins_removed',
+                                );
+                                if (flowState.isSkippingItems) {
+                                  // Redeem-up-to-balance intent; backend caps it.
+                                  notifier.setCoins(v ? coinBalance : 0);
+                                } else {
+                                  notifier.setCoins(v ? redeemableCoins : 0);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+
+                    // ── PEZVO WALLET ──
+                    _WalletRow(
+                      used: walletUsed,
+                      blockedBy: walletBlocked ? appliedCouponCode : null,
+                    ),
+
+                    // Minimum-order note (config-driven) for skip-count orders.
+                    if (flowState.isSkippingItems && config.minOrderValue > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                        child: Text(
+                          'Minimum order \u{20B9}${config.minOrderValue.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 14),
+
+                    // ── COINS EARNED ──
+                    if (coinsEarned > 0) ...[
+                      const _SectionTitle(title: 'COINS EARNED'),
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF9C3).withOpacity(0.3),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: context.colors.amber.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Text(
+                              '\u{1FA99}',
+                              style: TextStyle(fontSize: 22),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '+$coinsEarned coins earned!',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$coinEarnPct% back on \u{20B9}${total.toStringAsFixed(0)} = $coinsEarned coins (\u{20B9}${coinsValue.toStringAsFixed(2)} value)',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+
+                    // Care promise (web admin → Settings).
+                    const CarePromiseSeal(
+                      margin: EdgeInsets.fromLTRB(14, 4, 14, 0),
+                    ),
+                    const SizedBox(height: 60),
+                  ],
+                ),
+              ),
+            ),
+
+            // ── CARE & SERVICE TERMS CONSENT ──
+            _buildTermsConsent(
+              needsConsent: needsConsent,
+              title: careTermsTitle,
+              body: careTermsText,
+            ),
+
+            // ── BOTTOM PAYMENT BAR ──
+            _PaymentBar(
+              total: toPay,
+              isReady: isReady,
+              isBusy: isBusy,
+              missingSlot: missingSlot,
+              missingAddress: missingAddress,
+              isAwaitingCount: flowState.isSkippingItems,
+              onPayCash: () => _placeOrder(toPay),
+              onSelectSlot: () => context.push('/order/slots'),
+              onSelectAddress: () => context.push('/order/address'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Skip items placeholder card ─────────────────────────────────────────────
+
+/// One compact tappable row in a card: icon, title, current value and an
+/// action word ("Add" / "Edit"). Used for optional extras on the summary so
+/// they don't take over the screen.
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.action,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String value;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Material(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Semantics(
+            button: true,
+            label: '$title: $value. $action',
+            excludeSemantics: true,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: c.cardBorder, width: 0.5),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: c.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          value,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onTap,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(56, 44),
+                      foregroundColor: c.primary,
+                    ),
+                    child: Text(
+                      action,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "What are you sending?" on a count-at-pickup booking, as one compact row.
+/// Tapping opens a sheet with the service chips. Optional: the choice only
+/// tells the rider what to expect (sent as a "Sending:" note).
+class _SendingCard extends ConsumerWidget {
+  final Set<String> selectedIds;
+  final VoidCallback onAddNow;
+
+  const _SendingCard({required this.selectedIds, required this.onAddNow});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final names =
+        ref
+            .watch(createOrderFlowProvider)
+            .selectedServices
+            .map((s) => s.name)
+            .toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        children: [
+          _SummaryRow(
+            icon: Icons.checklist_rounded,
+            title: 'What are you sending?',
+            value: names.isEmpty ? 'Not sure · optional' : names.join(', '),
+            action: names.isEmpty ? 'Choose' : 'Change',
+            onTap:
+                () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  isScrollControlled: true,
+                  backgroundColor: context.colors.surface,
+                  builder: (_) => _SendingSheet(onSeePrices: onAddNow),
+                ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            child: _AddItemsButton(
+              label: 'Add items · see the exact price',
+              onTap: onAddNow,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SendingSheet extends ConsumerWidget {
+  const _SendingSheet({required this.onSeePrices});
+  final VoidCallback onSeePrices;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    final services =
+        (ref.watch(bookableServicesProvider).valueOrNull ?? const [])
+            .where((s) => s.isActive)
+            .toList();
+    final notifier = ref.read(createOrderFlowProvider.notifier);
+    final flow = ref.watch(createOrderFlowProvider);
+    final selectedIds = flow.selectedServices.map((s) => s.id).toSet();
+
+    Widget chip(String label, bool on, VoidCallback onTap) => FilterChip(
+      label: Text(label),
+      selected: on,
+      showCheckmark: true,
+      onSelected: (_) => onTap(),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+        color: on ? c.primary : c.textPrimary,
+      ),
+      checkmarkColor: c.primary,
+      selectedColor: c.primary.withValues(alpha: 0.12),
+      backgroundColor: c.surface,
+      side: BorderSide(color: on ? c.primary : c.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    );
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'What are you sending?',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Optional. The rider counts everything at your door; this just '
+              'helps them come prepared.',
+              style: TextStyle(
+                fontSize: 13,
+                color: c.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final s in services)
+                  chip(s.name, selectedIds.contains(s.id), () {
+                    notifier.toggleService(s);
+                  }),
+                chip('Not sure', selectedIds.isEmpty, () {
+                  for (final s in [...flow.selectedServices]) {
+                    notifier.removeService(s);
+                  }
+                }),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                onSeePrices();
+              },
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: const Text('See prices and add items'),
+              style: TextButton.styleFrom(
+                foregroundColor: c.primary,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(44, 44),
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 50),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: const Text(
+                  'Done',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Coupon accordion ────────────────────────────────────────────────────────
+
+class _CouponAccordion extends ConsumerStatefulWidget {
+  final TextEditingController controller;
+  const _CouponAccordion({
+    required this.controller,
+    this.autoAppliedCode,
+    this.walletBalance = 0,
+    this.walletOn = false,
+    this.exclusive = true,
+  });
+  final String? autoAppliedCode;
+
+  /// Customer's wallet balance, and whether it's paying this bill.
+  final double walletBalance;
+  final bool walletOn;
+
+  /// Coupon OR wallet (admin setting). Off: the coupon comes off first and
+  /// the wallet pays the rest, so a coupon keeps money in the wallet.
+  final bool exclusive;
+
+  @override
+  ConsumerState<_CouponAccordion> createState() => _CouponAccordionState();
+}
+
+class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
+  bool _expanded = false;
+
+  void _apply(String code) {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return;
+    ref.read(createOrderFlowProvider.notifier).setCouponCode(trimmed);
+    Analytics().track('coupon_applied', {'source': 'typed'});
+    FocusScope.of(context).unfocus();
+    _parkWallet(trimmed.toUpperCase());
+  }
+
+  /// Coupon OR wallet: applying a coupon switches the wallet off and says
+  /// so. The balance isn't lost; it's kept for the next order.
+  void _parkWallet(String code) {
+    if (!widget.exclusive || !widget.walletOn) return;
+    ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
+    Analytics().track('wallet_parked_for_coupon', {'code': code});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            '$code applied. Your wallet ${rupees(widget.walletBalance)} is '
+            'kept for your next order.',
+          ),
+        ),
+      );
+  }
+
+  /// Bill the coupon is taken from (after student + coins), or null when
+  /// the bill isn't known yet (count at pickup).
+  double? _base() {
+    final flowState = ref.watch(createOrderFlowProvider);
+    if (flowState.isSkippingItems) return null;
+    final config = ref.watch(appConfigProvider);
+    final isStudent = ref.watch(authProvider).user?.isStudentVerified ?? false;
+    final subtotal = flowState.subtotal;
+    final studentDisc =
+        isStudent ? subtotal * config.studentDiscountPercent / 100.0 : 0.0;
+    final coinDisc = flowState.coinDiscountFor(
+      coinValueRupees: config.coinValueRupees,
+    );
+    return (subtotal - studentDisc - coinDisc)
+        .clamp(0.0, double.infinity)
+        .toDouble();
+  }
+
+  /// How much of a saving stays in the wallet instead of coming off cash.
+  double _keptInWallet(double base, double disc) {
+    if (widget.exclusive || !widget.walletOn) return 0;
+    final w = widget.walletBalance;
+    if (w <= 0) return 0;
+    final before = w < base ? w : base;
+    final after = w < base - disc ? w : base - disc;
+    return before - after;
+  }
+
+  Widget _card({required Widget child}) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 14),
+    decoration: BoxDecoration(
+      color: context.colors.surface,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.colors.border),
+    ),
+    child: child,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final appliedCode = ref.watch(
+      createOrderFlowProvider.select((s) => s.couponCode),
+    );
+    final couponsAsync = ref.watch(couponsProvider);
+
+    // ── Applied state ──
+    if (appliedCode != null) {
+      final applied = _resolveOffer(
+        appliedCode,
+        couponsAsync.valueOrNull ?? const <CouponModel>[],
+        ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[],
+      );
+      final minText =
+          applied != null && applied.min > 0
+              ? ' (min \u{20B9}${applied.min.toInt()})'
+              : '';
+
+      // Work out the subtitle. On item-orders the bill is known, so we show the
+      // actual saving (or a "spend ₹X more" hint if under the minimum). On
+      // skip-count orders the bill is unknown, so we say it applies at pickup.
+      final flowState = ref.watch(createOrderFlowProvider);
+      String subtitle = 'Will apply to your final bill$minText';
+      Color subtitleColor = context.colors.textSecondary;
+      if (!flowState.isSkippingItems && applied != null) {
+        final config = ref.watch(appConfigProvider);
+        final isStudent =
+            ref.watch(authProvider).user?.isStudentVerified ?? false;
+        final subtotal = flowState.subtotal;
+        final studentDisc =
+            isStudent ? subtotal * config.studentDiscountPercent / 100.0 : 0.0;
+        final coinDisc = flowState.coinDiscountFor(
+          coinValueRupees: config.coinValueRupees,
+        );
+        final base = (subtotal - studentDisc - coinDisc).clamp(
+          0.0,
+          double.infinity,
+        );
+        if (base >= applied.min) {
+          final disc = applied.discountFor(base.toDouble());
+          if (disc > 0) {
+            final kept = _keptInWallet(base.toDouble(), disc);
+            subtitle =
+                kept >= disc - 0.01 && kept > 0
+                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · it stays in your wallet'
+                    : widget.exclusive && widget.walletBalance > 0
+                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · wallet kept for later'
+                    : 'You save \u{20B9}${disc.toStringAsFixed(0)} on this order';
+            subtitleColor = context.colors.green;
+          } else {
+            subtitle = 'Applied to your order';
+          }
+        } else {
+          final need = (applied.min - base).ceil();
+          subtitle =
+              'Add \u{20B9}$need more to use this coupon (min \u{20B9}${applied.min.toInt()})';
+          subtitleColor = context.colors.amber;
+        }
+      }
+
+      return _card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+          child: Row(
+            children: [
+              Icon(
+                Icons.local_offer_rounded,
+                color: context.colors.green,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.autoAppliedCode != null &&
+                        widget.autoAppliedCode!.toUpperCase() ==
+                            appliedCode.toUpperCase())
+                      Text(
+                        'Best coupon for this order',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                    Text(
+                      '$appliedCode applied',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 11, color: subtitleColor),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: context.colors.textHint,
+                ),
+                onPressed: () {
+                  ref
+                      .read(createOrderFlowProvider.notifier)
+                      .setCouponCode(null);
+                  widget.controller.clear();
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // ── Collapsed / expanded accordion ──
+    // Everything the customer can use: their own unused coupons plus the
+    // public offers (PEZVO20, banner codes…), as on the Offers screen.
+    final now = DateTime.now();
+    final usable =
+        (couponsAsync.valueOrNull ?? const <CouponModel>[])
+            .where((c) => !c.isUsed && c.expiresAt.isAfter(now))
+            .toList();
+    final promos =
+        (ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[])
+            .where((p) => !usable.any((c) => c.code == p.code))
+            .toList();
+    final count = usable.length + promos.length;
+
+    // Best saving the customer could get right now, for a one-tap nudge.
+    final base = _base();
+    String? bestCode;
+    double bestDisc = 0;
+    if (base != null) {
+      final allPromos =
+          ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[];
+      for (final code in [
+        ...usable.map((c) => c.code),
+        ...promos.map((p) => p.code),
+      ]) {
+        final d =
+            _resolveOffer(code, usable, allPromos)?.discountFor(base) ?? 0;
+        if (d > bestDisc) {
+          bestDisc = d;
+          bestCode = code;
+        }
+      }
+    }
+    final walletOn = widget.walletOn && widget.walletBalance > 0;
+    return _card(
+      child: Column(
+        children: [
+          // Header
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.local_offer_outlined,
+                    size: 18,
+                    color: context.colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Apply coupon',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.textPrimary,
+                          ),
+                        ),
+                        if (count > 0)
+                          Text(
+                            '$count ${count == 1 ? 'offer' : 'offers'} available',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: context.colors.textHint,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (bestCode != null && bestDisc >= 1)
+            _CouponNudge(
+              code: bestCode,
+              saving: bestDisc,
+              walletOn: walletOn,
+              exclusive: widget.exclusive,
+              keptInWallet:
+                  walletOn && _keptInWallet(base!, bestDisc) >= bestDisc - 0.01,
+              onApply: () {
+                ref
+                    .read(createOrderFlowProvider.notifier)
+                    .setCouponCode(bestCode);
+                Analytics().track('coupon_applied', {
+                  'code': bestCode,
+                  'source': 'nudge',
+                  'wallet_on': walletOn,
+                });
+                _parkWallet(bestCode!);
+              },
+            ),
+          if (_expanded) ...[
+            Divider(height: 1, color: context.colors.border),
+            couponsAsync.when(
+              loading:
+                  () => const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: AppLoader(size: 20, strokeWidth: 2)),
+                  ),
+              error:
+                  (_, __) => Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      "Couldn't load your coupons.",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+              data: (_) {
+                if (count == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'No offers available right now.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final c in usable)
+                      _CouponRow(
+                        code: c.code,
+                        headline: c.displayValue,
+                        line:
+                            c.minOrderAmount > 0
+                                ? 'Your coupon · min order \u{20B9}${c.minOrderAmount.toInt()}'
+                                : 'Your coupon',
+                        applied: appliedCode == c.code,
+                        onApply: () => _apply(c.code),
+                      ),
+                    for (final p in promos)
+                      _CouponRow(
+                        code: p.code,
+                        headline: p.headline,
+                        line: [
+                          if (p.title.isNotEmpty) p.title,
+                          if (p.minOrderAmount > 0)
+                            'min \u{20B9}${p.minOrderAmount.toInt()}',
+                          if (p.maxDiscountAmount != null)
+                            'up to \u{20B9}${p.maxDiscountAmount!.toInt()}',
+                        ].join(' · '),
+                        applied: appliedCode == p.code,
+                        onApply: () => _apply(p.code),
+                      ),
+                  ],
+                );
+              },
+            ),
+            // Manual code entry for codes not in the list.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 6, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: widget.controller,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        hintText: 'Have another code?',
+                        isDense: true,
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  _ApplyPill(onTap: () => _apply(widget.controller.text)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CouponRow extends StatelessWidget {
+  final String code, headline, line;
+  final bool applied;
+  final VoidCallback onApply;
+  const _CouponRow({
+    required this.code,
+    required this.headline,
+    required this.line,
+    required this.applied,
+    required this.onApply,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: c.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        code,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: c.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        headline,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (line.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    line,
+                    style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (applied)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: GoldTones.text(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Applied',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: GoldTones.text(context),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            _ApplyPill(onTap: onApply),
+        ],
+      ),
+    );
+  }
+}
+
+/// A clearly-tappable coral pill used for applying coupons. Plain text buttons
+/// were being mistaken for disabled labels, so this gives APPLY real button
+/// chrome (filled accent, white bold label, ink ripple).
+/// Gold strip under "Apply coupon": the best saving with one-tap Apply.
+/// When the wallet is on it explains that both work together.
+class _CouponNudge extends StatelessWidget {
+  const _CouponNudge({
+    required this.code,
+    required this.saving,
+    required this.walletOn,
+    required this.keptInWallet,
+    required this.onApply,
+    this.exclusive = true,
+  });
+  final String code;
+  final double saving;
+  final bool walletOn, keptInWallet, exclusive;
+  final VoidCallback onApply;
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = '\u{20B9}${saving.toStringAsFixed(0)}';
+    final line =
+        !walletOn
+            ? 'Tap apply to take it off your bill'
+            : exclusive
+            ? 'Use it instead of the wallet. Your wallet is kept for later'
+            : keptInWallet
+            ? 'Works with your wallet. $amount stays in your wallet'
+            : 'Works with your wallet. The wallet pays the rest';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.gold.withValues(alpha: .6)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.savings_outlined,
+            size: 20,
+            color: GoldTones.text(context),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Save $amount with $code',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: GoldTones.text(context),
+                  ),
+                ),
+                Text(
+                  line,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _ApplyPill(onTap: onApply),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApplyPill extends StatelessWidget {
+  final VoidCallback onTap;
+  const _ApplyPill({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Material(
+        color: context.colors.accent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            child: Text(
+              'APPLY',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Missing items banner ────────────────────────────────────────────────────
+
+class _MissingItemsBanner extends StatelessWidget {
+  final bool missingSlot;
+  final bool missingAddress;
+  final VoidCallback onSelectSlot;
+  final VoidCallback onSelectAddress;
+
+  const _MissingItemsBanner({
+    required this.missingSlot,
+    required this.missingAddress,
+    required this.onSelectSlot,
+    required this.onSelectAddress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.colors.amber.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: context.colors.amber.withOpacity(0.4),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('\u{26A0}\u{FE0F}', style: TextStyle(fontSize: 14)),
+              SizedBox(width: 6),
+              Text(
+                'Complete before placing order',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (missingSlot)
+            GestureDetector(
+              onTap: onSelectSlot,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: context.colors.amber.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Center(
+                        child: Text(
+                          '\u{1F4C5}',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Select a pickup slot',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.colors.amber,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 12,
+                      color: context.colors.amber,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (missingAddress)
+            GestureDetector(
+              onTap: onSelectAddress,
+              child: Row(
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: context.colors.amber.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Center(
+                      child: Text('\u{1F4CD}', style: TextStyle(fontSize: 11)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Select a delivery address',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.amber,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 12,
+                    color: context.colors.amber,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Section title ───────────────────────────────────────────────────────────
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+  const _SectionTitle({required this.title, this.action, this.onAction});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(
+      title,
+      style: TextStyle(
+        color: context.colors.textHint,
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.6,
+      ),
+    );
+    if (action == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        child: label,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+      child: Row(
+        children: [
+          Expanded(child: label),
+          Padding(
+            padding: const EdgeInsets.only(right: 10, bottom: 6),
+            child: _AddItemsButton(
+              label: action!,
+              onTap: onAction ?? () {},
+              compact: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Care & Service Terms bullet ─────────────────────────────────────────────
+
+class _TermsBullet extends StatelessWidget {
+  final String line;
+  const _TermsBullet({required this.line});
+
+  @override
+  Widget build(BuildContext context) {
+    // "Heading: rest" → bold the part before the first colon as a small heading.
+    final colon = line.indexOf(':');
+    final hasHeading = colon > 0 && colon < line.length - 1;
+    final heading = hasHeading ? line.substring(0, colon).trim() : null;
+    final rest = hasHeading ? line.substring(colon + 1).trim() : line;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 6, right: 8),
+          child: Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(
+              color: context.colors.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: context.colors.textSecondary,
+              ),
+              children: [
+                if (heading != null)
+                  TextSpan(
+                    text: '$heading: ',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                TextSpan(text: rest),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Price row ───────────────────────────────────────────────────────────────
+
+class _PriceRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _PriceRow({required this.label, required this.value, this.valueColor});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: context.colors.textSecondary),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: valueColor ?? context.colors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Payment bar ─────────────────────────────────────────────────────────────
+
+class _PaymentBar extends StatelessWidget {
+  final double total;
+  final bool isReady, isBusy, missingSlot, missingAddress, isAwaitingCount;
+  final VoidCallback onPayCash, onSelectSlot, onSelectAddress;
+  const _PaymentBar({
+    required this.total,
+    required this.isReady,
+    required this.isBusy,
+    required this.missingSlot,
+    required this.missingAddress,
+    required this.isAwaitingCount,
+    required this.onPayCash,
+    required this.onSelectSlot,
+    required this.onSelectAddress,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.colors.surface,
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Helper line sits above the button so the bar stays short.
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                isAwaitingCount
+                    ? 'Pay after your items and price are confirmed'
+                    : 'Estimated ₹${total.toStringAsFixed(0)} · confirmed after inspection',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: context.colors.textSecondary,
+                ),
+              ),
+            ),
+            if (!isReady && !isBusy)
+              TextButton(
+                onPressed: missingSlot ? onSelectSlot : onSelectAddress,
+                child: Text(
+                  missingSlot
+                      ? 'Choose a pickup time to continue'
+                      : 'Choose an address to continue',
+                ),
+              ),
+            FilledButton.icon(
+              onPressed: isReady && !isBusy ? onPayCash : null,
+              icon: const Icon(Icons.local_shipping_outlined),
+              label: Text(isBusy ? 'Booking your pickup…' : 'Confirm pickup'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(double.infinity, 50),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// "Today · 4–6 PM", "Tomorrow · 8–10 AM" or "Thu 3 Dec · 6–8 PM".
+String _slotHeadline(String date, SlotModel slot) =>
+    friendlySlot(date, slot.startTime, slot.endTime);
+
+// ─── Pickup details ──────────────────────────────────────────────────────────
+
+class _PickupDetailsCard extends StatelessWidget {
+  final String? slotLabel;
+  final String? addressLabel;
+  final IconData addressIcon;
+  final String deliveryLabel;
+  final VoidCallback onChangeSlot;
+  final VoidCallback onChangeAddress;
+
+  const _PickupDetailsCard({
+    required this.slotLabel,
+    required this.addressLabel,
+    required this.addressIcon,
+    required this.deliveryLabel,
+    required this.onChangeSlot,
+    required this.onChangeAddress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final missing = slotLabel == null || addressLabel == null;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: missing ? c.amber : c.cardBorder,
+          width: missing ? 1.5 : 0.5,
+        ),
+      ),
+      child: Column(
+        children: [
+          _PickupRow(
+            icon: Icons.schedule_rounded,
+            label: 'Pickup time',
+            value: slotLabel ?? 'Choose a pickup time',
+            missing: slotLabel == null,
+            action: slotLabel == null ? 'Choose' : 'Change',
+            onTap: onChangeSlot,
+          ),
+          Divider(height: 1, thickness: 0.5, color: c.cardBorder, indent: 50),
+          _PickupRow(
+            icon: addressIcon,
+            label: 'Pickup address',
+            value: addressLabel ?? 'Add a pickup address',
+            missing: addressLabel == null,
+            action: addressLabel == null ? 'Add' : 'Change',
+            onTap: onChangeAddress,
+            footnote: addressLabel == null ? null : 'or add a new address',
+          ),
+          Divider(height: 1, thickness: 0.5, color: c.cardBorder, indent: 50),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.local_shipping_outlined,
+                  size: 20,
+                  color: c.textSecondary,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    deliveryLabel,
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PickupRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool missing;
+  final String action;
+  final VoidCallback onTap;
+  final String? footnote;
+
+  const _PickupRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.missing,
+    required this.action,
+    required this.onTap,
+    this.footnote,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      label: '$label: $value. $action',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: missing ? c.amber : c.primary),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(fontSize: 11, color: c.textSecondary),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: missing ? c.amber : c.textPrimary,
+                        ),
+                      ),
+                      if (footnote != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          footnote!,
+                          style: TextStyle(fontSize: 11, color: c.textHint),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: onTap,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(64, 44),
+                    foregroundColor: c.primary,
+                  ),
+                  child: Text(
+                    action,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Use wallet balance" on the summary. Shown only when there's a balance.
+/// For count-at-pickup orders the amount used is decided once the bill is
+/// known (up to the balance), so we say "up to".
+class _WalletRow extends ConsumerWidget {
+  const _WalletRow({this.used = 0, this.blockedBy});
+
+  /// Coupon that parks the wallet (coupon OR wallet), if any.
+  final String? blockedBy;
+
+  /// Rupees taken from the wallet on this bill (0 on count-at-pickup).
+  final double used;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balance =
+        ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance ?? 0;
+    if (balance <= 0) return const SizedBox.shrink();
+    final c = context.colors;
+    final on =
+        ref.watch(createOrderFlowProvider.select((s) => s.useWallet)) &&
+        blockedBy == null;
+    final skip = ref.watch(
+      createOrderFlowProvider.select((s) => s.isSkippingItems),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: on ? AppColors.gold : c.cardBorder,
+            width: on ? 1.2 : 0.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            const GoldCoin(size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Use Pezvo Wallet',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    on
+                        ? (skip
+                            ? 'Up to ${rupees(balance)} off your final bill'
+                            : used > 0
+                            ? '${rupees(used)} used on this bill · ${rupees(balance - used)} left'
+                            : '${rupees(balance)} available')
+                        : blockedBy != null
+                        ? '${rupees(balance)} kept for later · not used with a coupon'
+                        : '${rupees(balance)} available',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: on ? GoldTones.text(context) : c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: on,
+              onChanged: (v) {
+                Analytics().track(v ? 'wallet_applied' : 'wallet_removed');
+                final notifier = ref.read(createOrderFlowProvider.notifier);
+                final code = blockedBy;
+                if (v && code != null) {
+                  // Coupon OR wallet: choosing the wallet takes the coupon
+                  // off, with Undo to go back.
+                  notifier
+                    ..setCouponCode(null)
+                    ..setUseWallet(true);
+                  Analytics().track('coupon_removed_for_wallet', {
+                    'code': code,
+                  });
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        content: Text(
+                          'Wallet on, $code removed. One order can use a '
+                          'coupon or the wallet, not both.',
+                        ),
+                        action: SnackBarAction(
+                          label: 'UNDO',
+                          onPressed:
+                              () =>
+                                  notifier
+                                    ..setUseWallet(false)
+                                    ..setCouponCode(code),
+                        ),
+                      ),
+                    );
+                  return;
+                }
+                notifier.setUseWallet(v);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Clearly visible "+ Add items" button: teal outline, tinted fill, plus
+/// icon in a filled circle.
+class _AddItemsButton extends StatelessWidget {
+  const _AddItemsButton({
+    required this.label,
+    required this.onTap,
+    this.compact = false,
+  });
+  final String label;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final button = OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: c.primary,
+        backgroundColor: c.primary.withValues(alpha: .07),
+        side: BorderSide(color: c.primary, width: 1.4),
+        minimumSize: Size(compact ? 0 : double.infinity, compact ? 38 : 48),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(compact ? 20 : 14),
+        ),
+        textStyle: TextStyle(
+          fontFamily: 'Rubik',
+          fontSize: compact ? 13.5 : 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: compact ? 20 : 22,
+            height: compact ? 20 : 22,
+            decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle),
+            child: Icon(
+              Icons.add_rounded,
+              size: compact ? 16 : 18,
+              color: c.surface,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
+    return button;
+  }
+}
+
+/// A code the customer applied: their own coupon or a public offer
+/// (PEZVO20, banner codes…), with what's needed to price it like the server.
+class _Offer {
+  const _Offer(this.code, this.percent, this.value, this.min, this.max);
+  final String code;
+  final bool percent;
+  final double value, min;
+  final double? max;
+
+  /// Same maths as the API (OrderService): % rounded to 2dp, capped at max;
+  /// flat never more than the bill.
+  double discountFor(double base) {
+    if (base < min) return 0;
+    var d =
+        percent
+            ? double.parse((base * value / 100).toStringAsFixed(2))
+            : (value < base ? value : base);
+    if (max != null && d > max!) d = max!;
+    return d < 0 ? 0 : d;
+  }
+}
+
+_Offer? _resolveOffer(
+  String code,
+  List<CouponModel> coupons,
+  List<ActivePromo> promos,
+) {
+  final up = code.toUpperCase();
+  for (final c in coupons) {
+    if (c.code.toUpperCase() == up) {
+      if (c.type == '2' || c.type == 'FreeDelivery') {
+        return _Offer(c.code, false, 0, c.minOrderAmount, null);
+      }
+      return _Offer(
+        c.code,
+        c.type == '0' || c.type == 'PercentDiscount',
+        c.value,
+        c.minOrderAmount,
+        null,
+      );
+    }
+  }
+  for (final p in promos) {
+    if (p.code.toUpperCase() == up) {
+      return _Offer(
+        p.code,
+        p.type == 'PercentDiscount',
+        p.value,
+        p.minOrderAmount,
+        p.maxDiscountAmount,
+      );
+    }
+  }
+  return null;
+}

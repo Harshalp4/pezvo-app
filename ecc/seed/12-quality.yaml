@@ -1,0 +1,60 @@
+phase:
+  number: 12
+  name: Quality Control
+  description: >
+    Measured, not asserted. Rewash percentage is the number that quietly decides whether
+    this business makes money.
+
+tasks:
+  - key: p12-standards
+    title: Define the quality standard
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p12-std-checklist, title: Per-garment check — stain, smell, colour, shape, status: not_started, priority: P0 }
+      - { key: p12-std-shrinkage, title: Shrinkage and damage check, status: not_started }
+      - { key: p12-std-buttons, title: Buttons, zips and trims intact, status: not_started }
+      - { key: p12-std-iron, title: Ironing and crease standard with a photo reference, status: not_started }
+      - { key: p12-std-count, title: Count and barcode verified, status: not_started, priority: P0 }
+      - { key: p12-std-packaging, title: Packaging standard met, status: not_started }
+
+  - key: p12-metrics
+    title: Start measuring quality from order one
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p12-met-firstpass, title: First-pass QC percentage, status: not_started, priority: P0 }
+      - { key: p12-met-rewash, title: Rewash percentage, status: not_started, priority: P0 }
+      - { key: p12-met-complaint, title: Complaint percentage, status: not_started }
+      - { key: p12-met-damage, title: Damage percentage, status: not_started }
+      - { key: p12-met-loss, title: Loss percentage, status: not_started }
+      - { key: p12-met-ontime, title: On-time delivery percentage, status: not_started, priority: P0 }
+      - { key: p12-met-stain, title: Stain removal success rate, status: not_started }
+      - { key: p12-met-targets, title: Set a target for each and review weekly, status: not_started, priority: P0 }
+
+  - key: p12-highrisk
+    title: High-risk garment protocol
+    description: >
+      Sarees, silk, zari, designer and bridal wear. These carry most of the financial risk
+      and need a named person to approve before processing.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p12-hr-list, title: List the garment types that need enhanced approval, status: not_started, priority: P0 }
+      - { key: p12-hr-approver, title: Name who approves processing, status: not_started, priority: P0 }
+      - { key: p12-hr-photo, title: Photograph before and after, without exception, status: not_started, priority: P0 }
+      - { key: p12-hr-consent, title: Customer consent recorded for anything risky, status: not_started, priority: P0 }
+      - { key: p12-hr-specialist, title: Specialist handling only, status: not_started }
+      - { key: p12-hr-storage, title: Separate secured storage, status: not_started }
+      - { key: p12-hr-value, title: Declared value captured at intake, status: not_started, priority: P0 }
+
+  - key: p12-feedback
+    title: Close the loop with customers
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p12-fb-request, title: Feedback request after every delivery, status: not_started }
+      - { key: p12-fb-nps, title: Track rating or NPS, status: not_started }
+      - { key: p12-fb-google, title: Ask happy customers for a Google review, status: not_started }
+      - { key: p12-fb-root, title: Root-cause review of every complaint, weekly, status: not_started, priority: P0 }
+      - { key: p12-fb-action, title: Corrective action recorded and closed, status: not_started }

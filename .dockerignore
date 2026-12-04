@@ -1,0 +1,9 @@
+admin/
+customer_app/
+operations_app/
+website/
+ecc/
+brand/
+**/bin/
+**/obj/
+**/node_modules/

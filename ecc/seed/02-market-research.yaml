@@ -1,0 +1,64 @@
+phase:
+  number: 2
+  name: Market Research & Validation
+  description: Proving the demand and the price before committing capital to it.
+
+tasks:
+  - key: p02-competitors
+    title: Competitor teardown
+    description: >
+      Visit as a customer, not as a founder. Order something, pay, collect it, and keep
+      the packaging. What they actually do beats what their website claims.
+    priority: P1
+    status: to_confirm
+    subtasks:
+      - { key: p02-comp-tumbledry, title: Tumbledry — pricing, TAT, packaging, store format, status: to_confirm }
+      - { key: p02-comp-dhobilite, title: DhobiLite — pricing, TAT, packaging, status: not_started }
+      - { key: p02-comp-pressto, title: Pressto India — premium positioning and price ceiling, status: not_started }
+      - { key: p02-comp-uclean, title: UClean — franchise model and centre economics, status: not_started }
+      - { key: p02-comp-local, title: Local independent dhobis and dry cleaners in the catchment, status: not_started }
+      - { key: p02-comp-table, title: Build the side-by-side comparison table, status: not_started }
+      - { key: p02-comp-reviews, title: Read 100 Google reviews of competitors and list the recurring complaints, status: not_started }
+
+  - key: p02-catchment
+    title: Map the Navi Mumbai catchment
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p02-catch-societies, title: List target societies with flat counts, status: not_started }
+      - { key: p02-catch-density, title: Household density per sector, status: not_started }
+      - { key: p02-catch-income, title: Identify the premium-income pockets, status: not_started }
+      - { key: p02-catch-radius, title: Fix the serviceable delivery radius from the hub, status: not_started, priority: P0 }
+      - { key: p02-catch-competition, title: Plot competitor locations on the same map, status: not_started }
+
+  - key: p02-customer-research
+    title: Talk to 50 potential customers
+    description: >
+      Not a survey link. Face to face at society gates and in lobbies. Ask what they do
+      today, what it costs, and what annoys them about it.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p02-cust-script, title: Write the ten questions, status: not_started }
+      - { key: p02-cust-interviews, title: Complete 50 conversations, status: not_started }
+      - { key: p02-cust-pain, title: Write up the top five pain points, status: not_started }
+      - { key: p02-cust-price, title: Test willingness to pay at three price points, status: not_started, priority: P0 }
+      - { key: p02-cust-express, title: Validate demand for express turnaround, status: not_started }
+      - { key: p02-cust-subscription, title: Validate appetite for a monthly subscription, status: not_started }
+
+  - key: p02-b2b-demand
+    title: Validate B2B demand before promising capacity
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p02-b2b-hotels, title: Talk to five hotels about volume and rates, status: not_started }
+      - { key: p02-b2b-salons, title: Talk to five salons and spas, status: not_started }
+      - { key: p02-b2b-gyms, title: Talk to five gyms, status: not_started }
+      - { key: p02-b2b-restaurants, title: Talk to five restaurants about linen, status: not_started }
+      - { key: p02-b2b-pg, title: Talk to five PGs and hostels, status: not_started }
+
+  - key: p02-usp
+    title: Write the final USP and differentiation
+    description: One sentence a customer would repeat to a neighbour.
+    priority: P0
+    status: not_started

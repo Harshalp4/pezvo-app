@@ -1,0 +1,63 @@
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="assets/logo/pezvo-reverse-full.svg" alt="Pezvo" class="brand-image" />
+      <p class="brand-tagline">Freshness, Delivered.</p>
+    </div>
+
+    @for (section of sections; track section) {
+      @if (hasItems(section)) {
+      <div class="nav-section">
+        <div class="nav-heading">{{ section }}</div>
+        @for (item of itemsFor(section); track item.route) {
+          <a
+            class="nav-item"
+            [routerLink]="item.route"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+          >
+            <span class="icon">{{ item.icon }}</span>
+            <span>{{ item.label }}</span>
+            @if (item.route === '/leads' && leadNotify.newCount() > 0) {
+              <span class="nav-badge">{{ leadNotify.newCount() }}</span>
+            }
+          </a>
+        }
+      </div>
+      }
+    }
+
+    <div class="sidebar-footer">
+      <div class="user">
+        <div class="avatar">{{ (auth.user()?.name || 'A').charAt(0) }}</div>
+        <div class="user-meta">
+          <div class="user-name">{{ auth.user()?.name || 'Admin' }}</div>
+          <div class="user-role">{{ perms.role() || auth.user()?.role }}</div>
+        </div>
+      </div>
+      <button (click)="logout()">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <router-outlet></router-outlet>
+  </main>
+
+  <!-- Global new-enquiry toast — appears on ANY page when a callback lands. -->
+  @if (leadNotify.toast(); as lead) {
+    <div class="lead-toast" role="alert">
+      <div class="lead-toast-icon">📞</div>
+      <div class="lead-toast-body">
+        <div class="lead-toast-title">
+          New callback request
+          @if (leadNotify.toastExtra() > 0) {
+            <span class="lead-toast-more">+{{ leadNotify.toastExtra() }} more</span>
+          }
+        </div>
+        <div class="lead-toast-sub">{{ lead.name }} · {{ lead.phone }}</div>
+      </div>
+      <button class="lead-toast-open" (click)="openLeads()">View</button>
+      <button class="lead-toast-close" (click)="leadNotify.dismiss()" aria-label="Dismiss">✕</button>
+    </div>
+  }
+</div>

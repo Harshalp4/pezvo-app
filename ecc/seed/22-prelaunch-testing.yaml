@@ -1,0 +1,83 @@
+phase:
+  number: 22
+  name: Pre-Launch Testing
+  description: >
+    The launch gate. These are run on real garments, by the real team, on the real system,
+    before a paying customer is exposed to any of it.
+
+tasks:
+  - key: p22-internal
+    title: Run 20 internal orders end to end
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p22-int-mixed, title: Mixed garment loads, status: not_started }
+      - { key: p22-int-stains, title: Deliberate stain tests, status: not_started }
+      - { key: p22-int-premium, title: Premium and delicate garments, status: not_started, priority: P0 }
+      - { key: p22-int-woollens, title: Woollens and blankets, status: not_started }
+      - { key: p22-int-flow, title: Every order through the full flow, no shortcuts, status: not_started, priority: P0 }
+      - { key: p22-int-defects, title: Every defect logged and fixed, status: not_started, priority: P0 }
+
+  - key: p22-systems
+    title: Test every system path
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p22-sys-app, title: Order via the app, status: not_started }
+      - { key: p22-sys-web, title: Order via the website, status: not_started }
+      - { key: p22-sys-whatsapp, title: Order via WhatsApp, status: not_started }
+      - { key: p22-sys-phone, title: Order via phone, status: not_started }
+      - { key: p22-sys-otp, title: OTP delivery on a real number, status: not_started }
+      - { key: p22-sys-payment, title: Online payment completed, status: not_started, priority: P0 }
+      - { key: p22-sys-refund, title: Refund processed and received, status: not_started, priority: P0 }
+      - { key: p22-sys-cod, title: Cash on delivery and reconciliation, status: not_started }
+      - { key: p22-sys-notification, title: Every status notification received, status: not_started }
+      - { key: p22-sys-barcode, title: Barcode scanned at every stage, status: not_started, priority: P0 }
+
+  - key: p22-exceptions
+    title: Rehearse the things that go wrong
+    description: The exception paths are what customers remember. Rehearse them before they happen for real.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p22-exc-complaint, title: Simulate a complaint end to end, status: not_started }
+      - { key: p22-exc-rewash, title: Simulate a rewash, status: not_started }
+      - { key: p22-exc-damage, title: Simulate a damaged garment and its settlement, status: not_started, priority: P0 }
+      - { key: p22-exc-lost, title: Simulate a lost garment and the search protocol, status: not_started, priority: P0 }
+      - { key: p22-exc-delay, title: Simulate a delayed order and the customer message, status: not_started }
+      - { key: p22-exc-failed, title: Simulate a failed pickup and delivery, status: not_started }
+
+  - key: p22-load
+    title: Load test the operation
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p22-load-40, title: Run 40 orders in one day, status: not_started, priority: P0 }
+      - { key: p22-load-machine, title: Machines run at full load without tripping, status: not_started, priority: P0 }
+      - { key: p22-load-tat, title: TAT held under load, status: not_started, priority: P0 }
+      - { key: p22-load-qc, title: QC held under load, status: not_started, priority: P0 }
+      - { key: p22-load-power, title: Power draw measured at peak, status: not_started }
+      - { key: p22-load-bottleneck, title: Bottleneck identified and addressed, status: not_started }
+
+  - key: p22-closure
+    title: Daily closure rehearsal
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p22-clo-cash, title: Cash reconciliation matches, status: not_started }
+      - { key: p22-clo-orders, title: Every order accounted for at end of day, status: not_started }
+      - { key: p22-clo-pending, title: Pending list is accurate, status: not_started }
+
+  - key: p22-gate
+    title: Launch gate sign-off
+    description: >
+      No P0 in this phase may be open when launch is declared. An override needs a written
+      reason and a named founder.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p22-gate-p0, title: Every P0 launch task closed, status: not_started, priority: P0 }
+      - { key: p22-gate-sop, title: Every SOP trained and signed off, status: not_started, priority: P0 }
+      - { key: p22-gate-insurance, title: Insurance active, status: not_started, priority: P0 }
+      - { key: p22-gate-legal, title: Legal and compliance current, status: not_started, priority: P0 }
+      - { key: p22-gate-signoff, title: Founder declares launch ready, status: not_started, priority: P0 }

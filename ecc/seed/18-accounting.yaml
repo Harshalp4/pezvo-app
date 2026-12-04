@@ -1,0 +1,50 @@
+phase:
+  number: 18
+  name: Accounting & MIS
+  description: Books that close monthly, not annually in a panic.
+
+tasks:
+  - key: p18-setup
+    title: Set up the books
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p18-set-software, title: Accounting software selected and set up, status: not_started }
+      - { key: p18-set-coa, title: Chart of accounts matching the OPEX model, status: not_started }
+      - { key: p18-set-ca, title: CA or accountant appointed, status: not_started, priority: P0 }
+      - { key: p18-set-invoice, title: GST-compliant invoice format, status: not_started, priority: P0 }
+      - { key: p18-set-integration, title: Orders flow into the books without retyping, status: not_started }
+
+  - key: p18-daily
+    title: Daily and weekly discipline
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p18-day-cash, title: Daily cash reconciliation, status: not_started, priority: P0 }
+      - { key: p18-day-gateway, title: Gateway settlement matched to orders, status: not_started }
+      - { key: p18-day-expense, title: Expenses recorded the day they happen, status: not_started }
+      - { key: p18-day-petty, title: Petty cash process with limits, status: not_started }
+
+  - key: p18-reporting
+    title: Monthly reporting pack
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p18-rep-pl, title: Monthly P&L, status: not_started, priority: P0 }
+      - { key: p18-rep-cashflow, title: Cash flow statement, status: not_started, priority: P0 }
+      - { key: p18-rep-receivable, title: Receivable ageing, mostly B2B, status: not_started }
+      - { key: p18-rep-payable, title: Payable ageing, status: not_started }
+      - { key: p18-rep-centre, title: Profitability per centre, status: not_started }
+      - { key: p18-rep-service, title: Profitability per service, status: not_started }
+      - { key: p18-rep-variance, title: Plan versus actual with explanations, status: not_started, priority: P0 }
+
+  - key: p18-compliance
+    title: Tax and filing calendar
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p18-comp-gst, title: GST returns filed on time, every month, status: not_started, priority: P0 }
+      - { key: p18-comp-tds, title: TDS deducted and deposited, status: not_started }
+      - { key: p18-comp-payroll, title: Payroll compliance, status: not_started }
+      - { key: p18-comp-calendar, title: Compliance calendar with reminders, status: not_started }
+      - { key: p18-comp-loan, title: Loan repayment schedule tracked against cash flow, status: not_started, priority: P0 }

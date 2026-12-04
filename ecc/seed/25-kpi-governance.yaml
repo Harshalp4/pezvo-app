@@ -1,0 +1,49 @@
+phase:
+  number: 25
+  name: KPI & Management Governance
+  description: The numbers reviewed on a fixed rhythm, whether or not they are good.
+
+tasks:
+  - key: p25-definition
+    title: Define the KPI set
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p25-def-financial, title: Financial — revenue, margin, contribution, EBITDA, cash, runway, status: not_started, priority: P0 }
+      - { key: p25-def-customer, title: Customer — active, new, repeat rate, AOV, CAC, LTV, rating, status: not_started, priority: P0 }
+      - { key: p25-def-operations, title: Operations — orders, kg, utilisation, TAT, on-time, rewash, damage, status: not_started, priority: P0 }
+      - { key: p25-def-marketing, title: Marketing — spend, leads, CAC, ROAS, conversion, status: not_started }
+      - { key: p25-def-b2b, title: B2B — pipeline, won revenue, volume, receivables, status: not_started }
+      - { key: p25-def-targets, title: A target and an owner against every KPI, status: not_started, priority: P0 }
+
+  - key: p25-weekly
+    title: Weekly management review
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p25-wk-slot, title: Fixed weekly slot everyone protects, status: not_started }
+      - { key: p25-wk-agenda, title: Standing agenda — last week, numbers, blockers, decisions, next week, status: not_started }
+      - { key: p25-wk-commitments, title: Last week's commitments reviewed first, status: not_started, priority: P0 }
+      - { key: p25-wk-actions, title: Actions recorded with an owner and a date, status: not_started }
+
+  - key: p25-monthly
+    title: Monthly business review
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p25-mo-pack, title: Monthly pack prepared before the meeting, status: not_started }
+      - { key: p25-mo-variance, title: Plan versus actual with reasons, status: not_started, priority: P0 }
+      - { key: p25-mo-cash, title: Cash position and runway, status: not_started, priority: P0 }
+      - { key: p25-mo-quality, title: Quality trend, status: not_started }
+      - { key: p25-mo-risks, title: Risk register reviewed, status: not_started }
+      - { key: p25-mo-decisions, title: Open decisions closed or carried with a date, status: not_started }
+      - { key: p25-mo-plan, title: Next month's action plan, status: not_started }
+
+  - key: p25-registers
+    title: Keep the registers current
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p25-reg-risk, title: Risk register maintained, status: not_started }
+      - { key: p25-reg-decision, title: Decision register maintained, status: not_started }
+      - { key: p25-reg-document, title: Document register with expiry and renewal dates, status: not_started, priority: P0 }

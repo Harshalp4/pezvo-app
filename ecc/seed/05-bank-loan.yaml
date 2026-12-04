@@ -1,0 +1,103 @@
+phase:
+  number: 5
+  name: Bank Loan
+  description: >
+    Roughly 30-35 lakh for machinery and 15 lakh working capital. Nothing here is
+    complete until the money is actually in the account.
+
+tasks:
+  - key: p05-company-profile
+    title: Company profile document
+    priority: P0
+    status: in_progress
+    description: The narrative document the bank reads first.
+
+  - key: p05-dpr
+    title: Detailed project report (DPR)
+    priority: P0
+    status: in_progress
+    description: >
+      The core of the application. Written does not mean accepted — it is not complete
+      until the bank has read it without raising a query.
+    subtasks:
+      - { key: p05-dpr-draft, title: Draft the DPR, status: in_progress }
+      - { key: p05-dpr-capex, title: CAPEX schedule matching the machinery quotations, status: in_progress }
+      - { key: p05-dpr-review, title: Reviewed by a CA, status: not_started, priority: P0 }
+      - { key: p05-dpr-submitted, title: Submitted to the bank, status: not_started }
+
+  - key: p05-projections
+    title: Five-year financial projections
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p05-proj-pl, title: Projected P&L, status: in_progress }
+      - { key: p05-proj-cashflow, title: Projected cash flow, status: in_progress }
+      - { key: p05-proj-balance, title: Projected balance sheet, status: not_started }
+      - { key: p05-proj-dscr, title: DSCR working the bank will accept, status: not_started, priority: P0 }
+      - { key: p05-proj-breakeven, title: Break-even orders per day, status: not_started }
+
+  - key: p05-cma
+    title: CMA data
+    priority: P0
+    status: not_started
+    description: Most banks will not process the file without it. Usually prepared by a CA.
+
+  - key: p05-working-capital
+    title: Working capital requirement working
+    priority: P0
+    status: in_progress
+    description: Roughly 15 lakh. Needs to be justified line by line, not asserted.
+
+  - key: p05-quotations
+    title: Collect machinery quotations
+    priority: P0
+    status: in_progress
+    description: >
+      The bank funds against quotations. Three comparable quotes per major machine is
+      what stops the credit officer asking for more.
+    subtasks:
+      - { key: p05-quote-washer, title: Commercial washing machine quotes, status: in_progress }
+      - { key: p05-quote-dryer, title: Commercial dryer quotes, status: in_progress }
+      - { key: p05-quote-drycleaning, title: Dry-cleaning machine quotes, status: in_progress }
+      - { key: p05-quote-boiler, title: Steam boiler quotes, status: not_started }
+      - { key: p05-quote-finishing, title: Ironing and finishing equipment quotes, status: not_started }
+
+  - key: p05-promoter-docs
+    title: Promoter documents pack
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p05-prom-pan, title: PAN of each promoter, status: not_started }
+      - { key: p05-prom-aadhaar, title: Aadhaar of each promoter, status: not_started }
+      - { key: p05-prom-profile, title: Promoter profile / CV, status: not_started }
+      - { key: p05-prom-itr, title: ITR for the last three years, status: not_started }
+      - { key: p05-prom-statements, title: Bank statements for the last twelve months, status: not_started }
+      - { key: p05-prom-networth, title: Net worth statement, status: not_started }
+
+  - key: p05-bank-selection
+    title: Shortlist and approach banks
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p05-bank-shortlist, title: Shortlist three banks and compare terms, status: not_started }
+      - { key: p05-bank-rm, title: Identify a relationship manager at each, status: not_started }
+      - { key: p05-bank-collateral, title: Confirm what collateral is being asked for, status: not_started, priority: P0 }
+
+  - key: p05-application
+    title: Submit the loan application
+    priority: P0
+    status: not_started
+
+  - key: p05-sanction
+    title: Obtain sanction
+    priority: P0
+    status: not_started
+    description: >
+      Sanction is not disbursement. Machinery orders should not be placed against a
+      sanction letter alone.
+
+  - key: p05-disbursement
+    title: Disbursement received
+    priority: P0
+    status: not_started
+    description: The gate. No major CAPEX commitment before this is done.

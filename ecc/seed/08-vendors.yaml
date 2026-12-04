@@ -1,0 +1,70 @@
+phase:
+  number: 8
+  name: Vendor & Procurement
+  description: Two sources for anything that stops production if it does not arrive.
+
+tasks:
+  - key: p08-chemicals
+    title: Chemicals and detergents
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p08-chem-supplier, title: Shortlist three suppliers, status: not_started }
+      - { key: p08-chem-trial, title: Trial wash results compared across suppliers, status: not_started, priority: P0 }
+      - { key: p08-chem-rates, title: Rates and credit terms agreed, status: not_started }
+      - { key: p08-chem-primary, title: Primary supplier appointed, status: not_started }
+      - { key: p08-chem-backup, title: Backup supplier identified, status: not_started }
+      - { key: p08-chem-msds, title: Safety data sheets on file and displayed, status: not_started, priority: P0 }
+      - { key: p08-chem-reorder, title: Reorder levels set, status: not_started }
+
+  - key: p08-solvent
+    title: Dry-cleaning solvent supply
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p08-solv-supplier, title: Supplier appointed, status: not_started }
+      - { key: p08-solv-storage, title: Storage compliant and ventilated, status: not_started, priority: P0 }
+      - { key: p08-solv-disposal, title: Waste disposal contract in place, status: not_started, priority: P0 }
+
+  - key: p08-packaging-vendor
+    title: Packaging suppliers
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p08-pack-supplier, title: Supplier shortlist with MOQ and lead time, status: not_started }
+      - { key: p08-pack-samples, title: Samples received and approved, status: not_started }
+      - { key: p08-pack-rates, title: Rates agreed, status: not_started }
+      - { key: p08-pack-backup, title: Backup supplier identified, status: not_started }
+
+  - key: p08-consumables
+    title: Hangers, tags and consumables
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p08-cons-hangers, title: Hangers, status: not_started }
+      - { key: p08-cons-tags, title: Garment tags and pins, status: not_started }
+      - { key: p08-cons-covers, title: Garment covers, status: not_started }
+      - { key: p08-cons-stationery, title: Stationery and printed forms, status: not_started }
+
+  - key: p08-services
+    title: Service vendors
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p08-serv-uniform, title: Staff uniforms, status: not_started }
+      - { key: p08-serv-printing, title: Printing and signage, status: not_started }
+      - { key: p08-serv-cctv, title: CCTV and IT support, status: not_started }
+      - { key: p08-serv-transport, title: Transport and vehicle maintenance, status: not_started }
+      - { key: p08-serv-housekeeping, title: Housekeeping, status: not_started }
+      - { key: p08-serv-accounting, title: Accountant or CA firm, status: not_started }
+      - { key: p08-serv-legal, title: Legal advisor, status: not_started }
+
+  - key: p08-process
+    title: Set up the procurement process
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p08-proc-register, title: Vendor register with GST, contact and terms, status: not_started }
+      - { key: p08-proc-po, title: Purchase order format and approval limits, status: not_started }
+      - { key: p08-proc-grn, title: Goods receipt and quality check on delivery, status: not_started }
+      - { key: p08-proc-rating, title: Vendor rating on quality, delivery and price, status: not_started }

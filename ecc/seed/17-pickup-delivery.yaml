@@ -1,0 +1,50 @@
+phase:
+  number: 17
+  name: Pickup & Delivery
+  description: The promise most likely to be broken at volume. Zones and slots sized against real rider capacity.
+
+tasks:
+  - key: p17-zones
+    title: Define service zones
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p17-zone-map, title: Map the zones with postal codes, status: in_progress }
+      - { key: p17-zone-radius, title: Maximum radius per zone from the hub, status: not_started, priority: P0 }
+      - { key: p17-zone-minimum, title: Minimum order value per zone, status: not_started }
+      - { key: p17-zone-free, title: Free delivery threshold, status: not_started }
+      - { key: p17-zone-exclude, title: Areas explicitly not served, status: not_started }
+
+  - key: p17-slots
+    title: Pickup and delivery slots
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p17-slot-times, title: Slot windows defined, status: not_started }
+      - { key: p17-slot-capacity, title: Orders per slot capped at real rider capacity, status: not_started, priority: P0 }
+      - { key: p17-slot-cutoff, title: Cut-off time for same-day pickup, status: not_started }
+      - { key: p17-slot-express, title: Express slot rules, status: not_started }
+
+  - key: p17-riders
+    title: Riders and vehicles
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p17-rider-hire, title: Riders hired with valid licences, status: not_started, priority: P0 }
+      - { key: p17-rider-vehicle, title: Vehicles arranged, owned or rented, status: not_started }
+      - { key: p17-rider-insurance, title: Vehicle and transit insurance, status: not_started, priority: P0 }
+      - { key: p17-rider-bags, title: Branded weatherproof bags issued, status: not_started }
+      - { key: p17-rider-app, title: Rider app tested on their own phones, status: not_started, priority: P0 }
+      - { key: p17-rider-training, title: Trained on handover, counting and customer manner, status: not_started }
+      - { key: p17-rider-payout, title: Payout structure agreed, status: not_started }
+
+  - key: p17-routing
+    title: Routing and tracking
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p17-route-plan, title: Daily route planning method, status: not_started }
+      - { key: p17-route-manifest, title: Manifest per rider per run, status: not_started }
+      - { key: p17-route-track, title: Live status visible to the customer, status: not_started }
+      - { key: p17-route-metrics, title: Track on-time percentage, failed pickups and deliveries, status: not_started, priority: P0 }
+      - { key: p17-route-cod, title: COD collection reconciled daily, status: not_started, priority: P0 }

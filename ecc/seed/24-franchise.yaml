@@ -1,0 +1,59 @@
+phase:
+  number: 24
+  name: Franchise & Investor Model
+  description: >
+    Not opened until the first centre is provably profitable and the SOPs actually hold.
+    Franchising a broken operation multiplies the breakage.
+
+tasks:
+  - key: p24-readiness
+    title: Franchise readiness gate
+    priority: P0
+    status: to_confirm
+    subtasks:
+      - { key: p24-ready-profitable, title: First centre profitable for three consecutive months, status: not_started, priority: P0 }
+      - { key: p24-ready-sop, title: SOPs documented and proven by someone who is not a founder, status: not_started, priority: P0 }
+      - { key: p24-ready-quality, title: Quality metrics held at target, status: not_started, priority: P0 }
+      - { key: p24-ready-tech, title: Technology supports a second location without founder help, status: not_started, priority: P0 }
+
+  - key: p24-model
+    title: Build and compare the models
+    description: >
+      Investment is calculated from actual setup cost. No round number is assumed before
+      the first centre is built and its real cost is known.
+    priority: P0
+    status: to_confirm
+    subtasks:
+      - { key: p24-mod-actual, title: Actual setup cost of centre one, fully loaded, status: not_started, priority: P0 }
+      - { key: p24-mod-fofo, title: FOFO model built, status: not_started }
+      - { key: p24-mod-foco, title: FOCO model built, status: not_started }
+      - { key: p24-mod-owned, title: Company-owned model built, status: not_started }
+      - { key: p24-mod-compare, title: Side-by-side comparison of the three, status: not_started }
+      - { key: p24-mod-royalty, title: Royalty and processing charge decided, status: not_started, priority: P0 }
+      - { key: p24-mod-payback, title: Franchisee payback period and ROI calculated honestly, status: not_started, priority: P0 }
+      - { key: p24-mod-company, title: Company earnings per model, status: not_started }
+      - { key: p24-mod-decision, title: Founder decision on which model to offer, status: to_confirm, priority: P0 }
+
+  - key: p24-package
+    title: Franchise package
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p24-pkg-agreement, title: Franchise agreement drafted by a lawyer, status: not_started, priority: P0 }
+      - { key: p24-pkg-deck, title: Investor and franchise deck, status: not_started }
+      - { key: p24-pkg-manual, title: Operations manual handed to a franchisee, status: not_started, priority: P0 }
+      - { key: p24-pkg-training, title: Franchisee training programme, status: not_started }
+      - { key: p24-pkg-support, title: Ongoing support model defined, status: not_started }
+      - { key: p24-pkg-audit, title: Franchise quality audit process, status: not_started, priority: P0 }
+      - { key: p24-pkg-territory, title: Territory rules to stop centres cannibalising each other, status: not_started }
+
+  - key: p24-pipeline
+    title: Franchise pipeline
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p24-pipe-criteria, title: Franchisee selection criteria, status: not_started }
+      - { key: p24-pipe-leads, title: Lead capture and enquiry process, status: not_started }
+      - { key: p24-pipe-stages, title: Pipeline stages from enquiry to launch, status: not_started }
+      - { key: p24-pipe-first, title: First franchise signed, status: not_started }
+      - { key: p24-pipe-live, title: First franchise centre live, status: not_started }

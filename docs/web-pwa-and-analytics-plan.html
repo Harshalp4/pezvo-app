@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pezvo: Web App (PWA) &amp; User Analytics Plan</title>
+<style>
+  :root {
+    --teal: #044F60; --teal-2: #07627A; --gold: #D4A35B; --gold-ink: #896026;
+    --gold-tint: #F5EBDC; --bg: #F6F4EF; --card: #FFFFFF; --text: #17323A;
+    --muted: #5B6B70; --border: #E3E0D8; --red: #B4483C; --green: #2E7D5B;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { background: linear-gradient(135deg, var(--teal-2), var(--teal)); color: #fff;
+    padding: 40px 24px 36px; border-bottom: 3px solid var(--gold); }
+  header .wrap, main { max-width: 900px; margin: 0 auto; }
+  header .eyebrow { color: #F2D9B0; font-weight: 600; font-size: 14px; letter-spacing: .5px; }
+  header h1 { margin: 6px 0 10px; font-size: 32px; line-height: 1.2; }
+  header p { margin: 0; color: rgba(255,255,255,.85); max-width: 680px; }
+  nav { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+  nav a { color: #fff; text-decoration: none; font-size: 14px; font-weight: 600;
+    padding: 6px 12px; border: 1px solid rgba(242,217,176,.6); border-radius: 20px; }
+  nav a:hover { background: rgba(255,255,255,.1); }
+  main { padding: 28px 24px 60px; }
+  section { margin-bottom: 40px; }
+  h2 { font-size: 24px; margin: 0 0 6px; color: var(--teal); }
+  h2 .num { display: inline-block; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--teal); color: #F2D9B0; text-align: center; line-height: 32px;
+    font-size: 16px; margin-right: 8px; vertical-align: 3px; }
+  h3 { font-size: 18px; margin: 24px 0 8px; }
+  .lead { font-size: 17px; color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 20px; margin: 14px 0; }
+  .verdict { background: var(--gold-tint); border: 1px solid var(--gold); border-radius: 14px;
+    padding: 16px 20px; margin: 14px 0; }
+  .verdict strong { color: var(--gold-ink); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .grid .card { margin: 0; }
+  .grid .card h4 { margin: 0 0 6px; font-size: 16px; color: var(--teal); }
+  .grid .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card);
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin: 14px 0; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border);
+    vertical-align: top; font-size: 15px; }
+  th { background: #EEF3F4; color: var(--teal); font-size: 14px; }
+  tr:last-child td { border-bottom: 0; }
+  ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .yes, .no { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px;
+    border-radius: 12px; }
+  .yes { background: #E3F2EA; color: var(--green); }
+  .no { background: #F8E5E2; color: var(--red); }
+  code { background: #EEF3F4; padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+  .events { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .events span { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .funnel { margin: 14px 0; }
+  .funnel div { background: var(--teal); color: #fff; padding: 9px 14px; margin: 4px 0;
+    border-radius: 8px; font-size: 15px; display: flex; justify-content: space-between; }
+  .funnel div span { color: #F2D9B0; font-weight: 700; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps li { counter-increment: s; background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 18px 14px 60px; margin: 10px 0; position: relative; }
+  .steps li::before { content: counter(s); position: absolute; left: 16px; top: 14px;
+    width: 30px; height: 30px; border-radius: 50%; background: var(--gold); color: #30200B;
+    font-weight: 700; text-align: center; line-height: 30px; }
+  .note { font-size: 14px; color: var(--muted); }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 20px; }
+  @media print { header { -webkit-print-color-adjust: exact; print-color-adjust: exact; } nav { display: none; } }
+  .st { display:inline-block; font-size:12px; font-weight:700; border-radius:20px; padding:2px 10px; white-space:nowrap; }
+  .st.done { background:#E6F0F2; color:var(--teal); }
+  .st.todo { background:#F6ECEC; color:#9B3B3B; }
+  .st.part { background:var(--gold-tint); color:var(--gold-ink); border:1px solid var(--gold); }
+  .progress { display:flex; height:14px; border-radius:8px; overflow:hidden; margin:10px 0 6px; border:1px solid #D8E3E1; }
+  .progress i { display:block; height:100%; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="eyebrow">PEZVO · PLANNING NOTE</div>
+    <h1>Web App (PWA) &amp; User Analytics Plan</h1>
+    <p>Should Pezvo run as a website too, what do we track today, and how can data about
+      customer behaviour help the business grow?</p>
+    <nav>
+      <a href="#progress">Progress</a>
+      <a href="#pwa">1. Web app / PWA</a>
+      <a href="#today">2. What's tracked today</a>
+      <a href="#data">3. Understanding customers</a>
+      <a href="#order">4. Suggested order</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section id="progress">
+  <h2>Progress · 3 Dec 2026</h2>
+  <p class="lead">Step 1 (event tracking) is done and live locally. Step 2 (web app) is built and
+    runs locally; it still needs hosting on a link. Step 3 starts once 3–4 weeks of data exist.</p>
+  <div class="progress" role="img" aria-label="7 done, 2 partly done, 6 still to do">
+    <i style="width:47%;background:var(--teal)"></i><i style="width:13%;background:var(--gold)"></i><i style="width:40%;background:#E3C9C9"></i>
+  </div>
+  <table>
+    <tr><th style="width:55%">Item</th><th>Status</th><th>Notes</th></tr>
+    <tr><td>Event tracking in the app (about 20 actions)</td><td><span class="st done">Done</span></td><td>App opened, screens, service viewed, item added, search, checkout, order placed, coupon and wallet use, Book again, push opened</td></tr>
+    <tr><td>Events API that stores them (no personal data)</td><td><span class="st done">Done</span></td><td>POST /api/events; phone, email, address, name and OTP keys are stripped</td></tr>
+    <tr><td>Admin summary: funnel, top events, searches with no results</td><td><span class="st done">Done</span></td><td>GET /api/admin/analytics/summary; no charts page in the admin portal yet</td></tr>
+    <tr><td>Events confirmed arriving from the app</td><td><span class="st done">Done</span></td><td>Checked from the iPhone simulator</td></tr>
+    <tr><td>Privacy wording at signup (DPDP Act)</td><td><span class="st done">Done</span></td><td>One line under the login buttons; update the Privacy Policy text too</td></tr>
+    <tr><td>Web app builds and runs</td><td><span class="st done">Done</span></td><td>Locally at http://localhost:8090 against the local API</td></tr>
+    <tr><td>Web fixes (no phone-only code on web, wide-screen frame)</td><td><span class="st done">Done</span></td><td>Installable app name and colours in web/manifest.json</td></tr>
+    <tr><td>Google sign-in on web</td><td><span class="st part">Needs one setting</span></td><td>Google's official round button now shows on web. Add http://localhost:8090 (and the live web address) as an Authorised JavaScript origin on the Web OAuth client in Google Cloud Console</td></tr>
+    <tr><td>Analytics charts in the admin portal (or PostHog)</td><td><span class="st part">Partly</span></td><td>Data and summary API exist; dashboards not built</td></tr>
+    <tr><td>Host the web app on a link (e.g. app.pezvo.in)</td><td><span class="st todo">To do</span></td><td>Needs hosting and DNS</td></tr>
+    <tr><td>Simple marketing page with "Book now" for Google search</td><td><span class="st todo">To do</span></td><td>The existing website can carry the button</td></tr>
+    <tr><td>Web push notifications</td><td><span class="st todo">To do</span></td><td>Needs Firebase config (push is still off in the app)</td></tr>
+    <tr><td>Turn off session recording on OTP, payment and address screens</td><td><span class="st todo">To do</span></td><td>Only if a recording tool like PostHog is added</td></tr>
+    <tr><td>Nudges: usual-day reminder, abandoned basket, "1 order to free order"</td><td><span class="st todo">To do</span></td><td>After 3–4 weeks of data</td></tr>
+    <tr><td>A/B tests of wording and offers</td><td><span class="st todo">To do</span></td><td>Needs a feature-flag tool</td></tr>
+  </table>
+</section>
+
+<section id="pwa">
+  <h2><span class="num">1</span>Web app / PWA</h2>
+  <p class="lead">Yes, worth doing. The app is written in Flutter, which can also produce a
+    web version from the same code. It's not a second app to maintain.</p>
+
+  <div class="verdict">
+    <strong>Recommendation:</strong> launch the same app at a link such as
+    <code>app.pezvo.in</code>. The project already has a <code>web/</code> folder with an
+    installable-app setup: "Add to Home Screen" opens it full-screen with the Pezvo name and colours.
+  </div>
+
+  <h3>Why it's worth it</h3>
+  <div class="grid">
+    <div class="card"><h4>Customers can start now</h4>
+      <p>Before the app is in the stores. Share the link on WhatsApp, Instagram, flyers or a
+        QR code on delivery bags.</p></div>
+    <div class="card"><h4>No install needed</h4>
+      <p>Some people won't install an app for a first try. A link in a WhatsApp message
+        converts much better than "download our app".</p></div>
+    <div class="card"><h4>One codebase</h4>
+      <p>Every fix or feature goes to the app and the web at the same time.</p></div>
+    <div class="card"><h4>Instant updates</h4>
+      <p>No app store review for the web version.</p></div>
+  </div>
+
+  <h3>Limits to know about</h3>
+  <table>
+    <tr><th style="width:26%">Area</th><th>What happens on web</th></tr>
+    <tr><td><strong>First load</strong></td>
+      <td>Flutter web downloads about 2–4 MB the first time, so it opens slower than a
+        normal website. It's fast after that.</td></tr>
+    <tr><td><strong>Push notifications</strong></td>
+      <td>They work on Android Chrome. On iPhone they only work if the customer has added it to
+        their home screen (iOS 16.4+), so you'd need SMS or WhatsApp for reminders there.</td></tr>
+    <tr><td><strong>Google search</strong></td>
+      <td>Flutter web is poorly indexed by Google. Keep a simple, fast marketing page for search,
+        and put the "Book now" button on it pointing to the web app.</td></tr>
+    <tr><td><strong>Device features</strong></td>
+      <td>Camera, location, payments and OTP login all work in the browser. A few phone-only
+        bits like haptics are simply skipped.</td></tr>
+  </table>
+  <p class="note"><strong>Effort:</strong> mostly testing and adjusting the layout for wide screens,
+    setting up web push, and hosting it on a link. It's days of work, not weeks.</p>
+</section>
+
+<section id="today">
+  <h2><span class="num">2</span>What's tracked today</h2>
+  <p class="lead">Updated 3 Dec: event tracking is now in place, so the rows that said “No”
+    are recorded. Before that you could see <em>who ordered</em>, but not <em>why the
+    others didn't</em>.</p>
+
+  <table>
+    <tr><th style="width:55%">What</th><th>Tracked?</th></tr>
+    <tr><td>Banner views and taps (home carousel)</td><td><span class="yes">Yes</span></td></tr>
+    <tr><td>Order attribution: which campaign or UTM link brought in an order</td><td><span class="yes">Yes</span></td></tr>
+    <tr><td>Push notifications (Firebase is used for sending them only, with no analytics)</td><td><span class="yes">Sending only</span></td></tr>
+    <tr><td>App opens and how often people come back</td><td><span class="yes">Yes, since 3 Dec</span></td></tr>
+    <tr><td>Which screens people visit and for how long</td><td><span class="yes">Yes, since 3 Dec</span></td></tr>
+    <tr><td>Where people drop off (opened a service but didn't add items, added items but didn't book)</td><td><span class="yes">Yes, since 3 Dec</span></td></tr>
+    <tr><td>Searches, and searches with no results</td><td><span class="yes">Yes, since 3 Dec</span></td></tr>
+    <tr><td>Whether coupons, the wallet or the service switcher get used</td><td><span class="yes">Yes, since 3 Dec</span></td></tr>
+  </table>
+</section>
+
+<section id="data">
+  <h2><span class="num">3</span>Collecting data to understand customer behaviour</h2>
+  <p class="lead">Yes, this is possible, and it's how apps like Swiggy and Urban Company grow.
+    There are three layers.</p>
+
+  <h3>A. Track the key actions (events)</h3>
+  <p>Log each important action with a few details, with no personal data in the events themselves.</p>
+  <div class="events">
+    <span>app_opened</span><span>home_viewed</span><span>service_viewed</span>
+    <span>item_added</span><span>service_switched</span><span>search</span>
+    <span>slot_picked</span><span>coupon_applied</span><span>wallet_used</span>
+    <span>checkout_started</span><span>order_placed</span><span>order_abandoned</span>
+    <span>book_again_tapped</span><span>choose_services_tapped</span>
+    <span>push_opened</span><span>banner_tapped</span>
+  </div>
+  <p class="note">Example details: <code>service_viewed</code> → "Dry Clean";
+    <code>item_added</code> → "Shirt, ₹79"; <code>search</code> → term and whether results were found;
+    <code>order_abandoned</code> → which step it was dropped at.</p>
+
+  <h3>B. Turn the events into insight</h3>
+  <div class="card">
+    <strong>Funnels.</strong> Of 100 people who open the app, how many reach each step? The
+    biggest drop is your first fix. <span class="note">(Numbers below are illustrative.)</span>
+    <div class="funnel">
+      <div style="width:100%">Opened the app <span>100</span></div>
+      <div style="width:85%">Viewed a service <span>70</span></div>
+      <div style="width:70%">Added items <span>40</span></div>
+      <div style="width:58%">Reached the summary <span>25</span></div>
+      <div style="width:48%">Placed an order <span>15</span></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card"><h4>Retention</h4>
+      <p>Of those who ordered in week 1, how many order again in weeks 2, 4 and 8. This is
+        the real health number for a laundry business.</p></div>
+    <div class="card"><h4>Price sensitivity</h4>
+      <p>Do people only order when a coupon exists? If so, you're buying orders rather than
+        building habit.</p></div>
+    <div class="card"><h4>Timing</h4>
+      <p>Which days and slots people book. Use it for pricing (a surcharge at peak times,
+        discounts at quiet ones) and for when to send pushes.</p></div>
+    <div class="card"><h4>Segments</h4>
+      <p>New, regular, "lapsed 30 days" and "high value", each getting different offers.</p></div>
+    <div class="card"><h4>Search with no results</h4>
+      <p>A direct list of services customers want that you don't offer.</p></div>
+  </div>
+
+  <h3>C. Act on it with nudges</h3>
+  <table>
+    <tr><th style="width:45%">When this happens</th><th>Do this</th></tr>
+    <tr><td>No booking 7 days after their last usual pickup</td><td>Push: "Your usual Tuesday pickup?"</td></tr>
+    <tr><td>Basket abandoned</td><td>Reminder after 2 hours</td></tr>
+    <tr><td>Close to a free passport order</td><td>"1 more order to your free order"</td></tr>
+    <tr><td>Unsure which button wording or offer works</td><td>Test two versions and keep whichever converts better</td></tr>
+  </table>
+
+  <h3>Tool choices</h3>
+  <table>
+    <tr><th style="width:26%">Tool</th><th>Good for</th><th style="width:30%">Watch out</th></tr>
+    <tr><td><strong>PostHog</strong><br><span class="yes">Recommended</span></td>
+      <td>Funnels, retention, session recordings, A/B tests and feature flags in one tool. Works for
+        both the Flutter app and the web app. Generous free tier, and it can be self-hosted so the data
+        stays with you.</td>
+      <td>Needs a little setup per event.</td></tr>
+    <tr><td><strong>Firebase Analytics</strong></td>
+      <td>Free, and Firebase is already in the app.</td>
+      <td>Weaker funnels and segments.</td></tr>
+    <tr><td><strong>Own events table in the API</strong></td>
+      <td>The most control.</td>
+      <td>You build the dashboards yourself.</td></tr>
+  </table>
+
+  <h3>Privacy (important in India)</h3>
+  <div class="card">
+    <ul>
+      <li>The <strong>DPDP Act</strong> requires telling users what you collect and why, so add
+        consent wording at signup and in the privacy policy.</li>
+      <li>Use an ID in events, <strong>not</strong> phone numbers or addresses.</li>
+      <li>Turn off session recording on screens with OTP, payment or address.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="order">
+  <h2><span class="num">4</span>Suggested order</h2>
+  <ol class="steps">
+    <li><span class="st done">Done</span> <strong>Add event tracking first.</strong> Every day without it is data lost, and it's also
+      how you'll measure whether the web app works.</li>
+    <li><span class="st part">Built, not hosted</span> <strong>Launch the web app.</strong> Use the link in WhatsApp and Instagram until the store
+      apps are live.</li>
+    <li><span class="st todo">Later</span> <strong>After 3–4 weeks of data,</strong> review the funnel and retention, then build nudges
+      and offers around the biggest drop-off.</li>
+  </ol>
+</section>
+
+</main>
+
+<footer>Pezvo planning note · December 2026</footer>
+</body>
+</html>

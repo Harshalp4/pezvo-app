@@ -1,0 +1,213 @@
+import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
+import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
+
+/// Compose a single-line pickup address from the address parts.
+String? _composeAddress(AddressModel? a) {
+  if (a == null) return null;
+  final parts = [
+    a.addressLine1,
+    if (a.addressLine2 != null && a.addressLine2!.isNotEmpty) a.addressLine2,
+    if (a.city != null && a.city!.isNotEmpty) a.city,
+    if (a.pincode != null && a.pincode!.isNotEmpty) a.pincode,
+  ].where((p) => p != null && p.trim().isNotEmpty).toList();
+  return parts.isEmpty ? null : parts.join(', ');
+}
+
+/// The single primary action an operator card exposes to advance an order to
+/// the next step in the lifecycle. Exactly one is surfaced per card.
+enum OperatorStep {
+  /// Unassigned pickup order — grab it (POST self-assign). Needs [orderId].
+  startPickup,
+
+  /// Assigned pickup, pre-arrival — run the existing pickup door flow
+  /// (navigate → arrived → photos → count → confirm). Needs [assignmentId].
+  goToPickup,
+
+  /// Bag is picked up and in transit — receive it at the facility
+  /// (POST receive-direct, skips drop-OTP). Needs [orderId].
+  receiveAtFacility,
+
+  /// Received at facility, pre-intake — start processing / intake. [orderId].
+  startProcessing,
+
+  /// In process — advance the facility stage (Washing / Ironing / Ready)
+  /// via the existing status update screen. Needs [orderId].
+  advanceStage,
+
+  /// Ready for delivery — take it out yourself (POST self-deliver). [orderId].
+  takeForDelivery,
+
+  /// Out for delivery — run the existing delivery door flow (OTP + COD).
+  /// Needs [assignmentId].
+  deliver,
+
+  /// Nothing actionable right now (waiting on something external). No button.
+  none,
+}
+
+/// A unified, source-agnostic view of one active order for the operator
+/// dashboard. It is built either from a rider [AssignmentModel] (pickup /
+/// delivery legs) or a facility [FacilityOrderModel] (on-floor legs), and it
+/// resolves to exactly one [OperatorStep] so a single "next step" button can
+/// drive it forward.
+class OperatorOrder {
+  final String orderId;
+  final String orderNumber;
+  final String customerName;
+  final int garmentCount;
+
+  /// The rider assignment id, when this order is on a pickup or delivery leg.
+  /// Null while the order sits on the facility floor.
+  final String? assignmentId;
+
+  /// Raw order status (e.g. Pending / PickedUp / InProcess / ReadyForDelivery /
+  /// OutForDelivery) as reported by the source.
+  final String orderStatus;
+
+  /// Sub-stage when InProcess (AtFacility / Washing / Ironing / Ready), else
+  /// null. Used only for display + to pick the advance-stage label.
+  final String? facilityStage;
+
+  final bool isExpressDelivery;
+  final bool isUrgent;
+  // Operational details surfaced on the dashboard card (available for pickup-
+  // stage orders; null once on the facility floor).
+  final String? pickupSlot; // e.g. "Today · 2–4 PM"
+  final String? area; // locality / city
+  final String? addressLine; // full pickup address
+  final String? phone; // customer phone (tap to call)
+  final OperatorStep step;
+
+  const OperatorOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.customerName,
+    required this.garmentCount,
+    this.assignmentId,
+    required this.orderStatus,
+    this.facilityStage,
+    this.isExpressDelivery = false,
+    this.isUrgent = false,
+    this.pickupSlot,
+    this.area,
+    this.addressLine,
+    this.phone,
+    required this.step,
+  });
+
+  /// The status shown on the card. Prefers the facility sub-stage when set.
+  String get displayStatus =>
+      (facilityStage != null && facilityStage!.isNotEmpty)
+          ? facilityStage!
+          : orderStatus;
+
+  // ── Builders ──────────────────────────────────────────────────────────────
+
+  /// Build from a rider pickup assignment. Covers the whole pickup leg:
+  /// pre-arrival → in-progress → in-transit-to-facility.
+  factory OperatorOrder.fromPickupAssignment(AssignmentModel a) {
+    final order = a.order;
+    final orderStatus = order?.status ?? a.status;
+    final OperatorStep step;
+    if (orderStatus == 'PickedUp' || a.status == 'InTransitToFacility') {
+      // Bag collected, heading to the facility — next is receive-direct.
+      step = OperatorStep.receiveAtFacility;
+    } else {
+      // Offered / accepted / arrived / mid-count — the existing pickup door
+      // flow (job detail screen) owns every one of these transitions.
+      step = OperatorStep.goToPickup;
+    }
+    return OperatorOrder(
+      orderId: order?.id ?? '',
+      orderNumber: order?.orderNumber ?? '--',
+      customerName: a.customer?.name ?? 'Customer',
+      garmentCount: order?.garmentCount ?? 0,
+      assignmentId: a.id,
+      orderStatus: orderStatus,
+      isExpressDelivery: order?.isExpressDelivery ?? false,
+      isUrgent: order?.isUrgent ?? false,
+      pickupSlot: order?.pickupSlotDisplay,
+      area: a.address?.city,
+      addressLine: _composeAddress(a.address),
+      phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      step: step,
+    );
+  }
+
+  /// Build from a rider delivery assignment (OutForDelivery leg).
+  factory OperatorOrder.fromDeliveryAssignment(AssignmentModel a) {
+    return OperatorOrder(
+      orderId: a.order?.id ?? '',
+      orderNumber: a.order?.orderNumber ?? '--',
+      customerName: a.customer?.name ?? 'Customer',
+      garmentCount: a.order?.garmentCount ?? 0,
+      assignmentId: a.id,
+      orderStatus: a.order?.status ?? 'OutForDelivery',
+      isExpressDelivery: a.order?.isExpressDelivery ?? false,
+      isUrgent: a.order?.isUrgent ?? false,
+      pickupSlot: a.order?.pickupSlotDisplay,
+      area: a.address?.city,
+      addressLine: _composeAddress(a.address),
+      phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      step: OperatorStep.deliver,
+    );
+  }
+
+  /// Build from a facility-floor order (PickedUp received / InProcess / Ready).
+  factory OperatorOrder.fromFacilityOrder(FacilityOrderModel o) {
+    final status = o.status;
+    final OperatorStep step;
+    String? stage;
+    switch (status) {
+      case 'PickedUp':
+        // Received but not yet taken into processing.
+        step = OperatorStep.startProcessing;
+        break;
+      case 'AtFacility':
+      case 'Washing':
+      case 'Ironing':
+        step = OperatorStep.advanceStage;
+        stage = status;
+        break;
+      case 'InProcess':
+        step = OperatorStep.advanceStage;
+        break;
+      case 'Ready':
+      case 'ReadyForDelivery':
+        step = OperatorStep.takeForDelivery;
+        stage = status == 'Ready' ? 'Ready' : null;
+        break;
+      default:
+        step = OperatorStep.none;
+    }
+    return OperatorOrder(
+      orderId: o.id,
+      orderNumber: o.orderNumber,
+      customerName: o.customerName,
+      garmentCount: o.garmentCount,
+      orderStatus: status,
+      facilityStage: stage,
+      isExpressDelivery: o.isExpressDelivery,
+      isUrgent: o.isUrgent,
+      step: step,
+    );
+  }
+
+  /// Build from an available (unassigned) pickup order the operator can grab.
+  factory OperatorOrder.fromAvailablePickup(AssignmentModel a) {
+    return OperatorOrder(
+      orderId: a.order?.id ?? '',
+      orderNumber: a.order?.orderNumber ?? '--',
+      customerName: a.customer?.name ?? 'Customer',
+      garmentCount: a.order?.garmentCount ?? 0,
+      orderStatus: a.order?.status ?? a.status,
+      isExpressDelivery: a.order?.isExpressDelivery ?? false,
+      isUrgent: a.order?.isUrgent ?? false,
+      pickupSlot: a.order?.pickupSlotDisplay,
+      area: a.address?.city,
+      addressLine: _composeAddress(a.address),
+      phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      step: OperatorStep.startPickup,
+    );
+  }
+}

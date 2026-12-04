@@ -1,0 +1,57 @@
+{
+  "name": "Pezvo",
+  "wordmark": "PEZVO",
+  "tagline": "Freshness, Delivered.",
+  "descriptor": "Premium Laundry & Dry Cleaning",
+  "promise": "Professional Care. Premium Quality. Everyday Convenience.",
+  "essence": "Professional care. Everyday ease.",
+  "version": "2026-11-01",
+  "colors": {
+    "deep_teal": {
+      "hex": "#044F60",
+      "role": "anchor, primary text, dark ground"
+    },
+    "fresh_aqua": {
+      "hex": "#29B6C4",
+      "role": "flow and freshness accents"
+    },
+    "champagne_gold": {
+      "hex": "#D4A35B",
+      "role": "signature and fine details"
+    },
+    "warm_ivory": {
+      "hex": "#F7F5EF",
+      "role": "main light background"
+    },
+    "white": {
+      "hex": "#FFFFFF",
+      "role": "surface and reverse"
+    },
+    "slate_teal": {
+      "hex": "#617B80",
+      "role": "secondary labels"
+    }
+  },
+  "typography": {
+    "primary": "Rubik",
+    "weights": [
+      "Regular",
+      "Bold"
+    ],
+    "accent": "DejaVu Serif Italic"
+  },
+  "logo_minimum_suggested": {
+    "full_print_mm": 90,
+    "full_screen_px": 400,
+    "compact_print_mm": 30,
+    "compact_screen_px": 160
+  },
+  "clear_space": "1/4 of main letter height around complete mark",
+  "voice": [
+    "calm",
+    "clear",
+    "confident",
+    "considerate"
+  ],
+  "status": "Guidance proposed from supplied brief; original logo and tagline retained."
+}

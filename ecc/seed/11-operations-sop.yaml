@@ -1,0 +1,198 @@
+phase:
+  number: 11
+  name: Operations SOP
+  description: >
+    The master flow, written down and trained. Order → Pickup → Intake → Inspection →
+    Photo → Tagging → Sorting → Stain treatment → Wash or dry clean → Dry → Iron and
+    finish → QC → Rewash if needed → Packaging → Dispatch → Delivery → Payment →
+    Feedback. Every stage below is one written SOP with a checklist and a trained owner.
+
+tasks:
+  - key: p11-master-flow
+    title: Write and post the master order flow
+    description: >
+      One page on the wall showing every stage and who owns it. Everything else in this
+      phase is a stage of this flow written out in detail.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-flow-map, title: Draw the end-to-end flow with owners per stage, status: not_started, priority: P0 }
+      - { key: p11-flow-status, title: Map each stage to an order status in the app, status: not_started, priority: P0 }
+      - { key: p11-flow-poster, title: Print and mount it in the hub, status: not_started }
+      - { key: p11-flow-signoff, title: Founder sign-off, status: not_started }
+
+  - key: p11-sop-intake
+    title: SOP — order intake and pickup
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-in-booking, title: Order capture from app, web, WhatsApp and phone, status: not_started }
+      - { key: p11-in-slot, title: Pickup slot confirmation to the customer, status: not_started }
+      - { key: p11-in-rider, title: Rider briefing and bag issue, status: not_started }
+      - { key: p11-in-collect, title: Collection at the door with a signed or digital receipt, status: not_started, priority: P0 }
+      - { key: p11-in-count, title: Piece count agreed with the customer at pickup, status: not_started, priority: P0 }
+
+  - key: p11-sop-inspection
+    title: SOP — garment intake, inspection and photo evidence
+    description: >
+      The single most important SOP in the business. Almost every damage dispute is
+      settled or lost on what was recorded at this stage.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-insp-count, title: Recount at the hub against the pickup count, status: not_started, priority: P0 }
+      - { key: p11-insp-condition, title: Record existing damage, tears, missing buttons, status: not_started, priority: P0 }
+      - { key: p11-insp-stains, title: Record stain type and location per garment, status: not_started, priority: P0 }
+      - { key: p11-insp-photo, title: Photograph every premium or damaged garment, status: not_started, priority: P0 }
+      - { key: p11-insp-carelabel, title: Read and follow the care label, status: not_started, priority: P0 }
+      - { key: p11-insp-reject, title: Rules for refusing a garment we cannot safely clean, status: not_started, priority: P0 }
+      - { key: p11-insp-inform, title: Inform the customer before processing anything doubtful, status: not_started }
+
+  - key: p11-sop-tagging
+    title: SOP — tagging and barcode
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-tag-apply, title: Tag applied to every piece, status: not_started, priority: P0 }
+      - { key: p11-tag-scan, title: Scan at each stage of the flow, status: not_started }
+      - { key: p11-tag-survive, title: Tags proven to survive wash, dry and press, status: not_started, priority: P0 }
+      - { key: p11-tag-lost, title: What to do when a tag comes off, status: not_started }
+
+  - key: p11-sop-sorting
+    title: SOP — sorting
+    description: Sorting prevents colour bleed, fabric damage and cross-contamination. It is not optional at volume.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-sort-fabric, title: Sort by fabric — cotton, synthetic, silk, wool, status: not_started }
+      - { key: p11-sort-colour, title: Sort by colour — whites, lights, darks, status: not_started, priority: P0 }
+      - { key: p11-sort-temp, title: Sort by wash temperature, status: not_started }
+      - { key: p11-sort-service, title: Separate laundry from dry clean from iron-only, status: not_started }
+      - { key: p11-sort-delicate, title: Delicates and high-risk items pulled out for separate handling, status: not_started, priority: P0 }
+      - { key: p11-sort-baskets, title: Colour-coded baskets so sorting cannot be undone by accident, status: not_started }
+
+  - key: p11-sop-stain
+    title: SOP — stain treatment
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-stain-identify, title: Identify stain type before treating, status: not_started }
+      - { key: p11-stain-chart, title: Treatment chart by stain and fabric on the wall, status: not_started, priority: P0 }
+      - { key: p11-stain-test, title: Test on an inconspicuous area first, status: not_started, priority: P0 }
+      - { key: p11-stain-escalate, title: Escalate anything uncertain to the specialist, status: not_started }
+      - { key: p11-stain-record, title: Record what was tried, for the rewash decision later, status: not_started }
+
+  - key: p11-sop-wash
+    title: SOP — washing
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-wash-load, title: Correct load weight, never overloaded, status: not_started, priority: P0 }
+      - { key: p11-wash-programme, title: Programme chart per category, status: not_started }
+      - { key: p11-wash-dosing, title: Chemical dosing measured, not eyeballed, status: not_started, priority: P0 }
+      - { key: p11-wash-temp, title: Temperature limits per fabric, status: not_started }
+      - { key: p11-wash-log, title: Wash log per machine per shift, status: not_started }
+
+  - key: p11-sop-dryclean
+    title: SOP — dry cleaning
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-dc-suitability, title: Confirm the garment is suitable for solvent, status: not_started, priority: P0 }
+      - { key: p11-dc-pretreat, title: Pre-treat before the machine, status: not_started }
+      - { key: p11-dc-load, title: Load limits and cycle selection, status: not_started }
+      - { key: p11-dc-filter, title: Filter and solvent maintenance schedule, status: not_started }
+      - { key: p11-dc-safety, title: Operator safety and ventilation rules, status: not_started, priority: P0 }
+
+  - key: p11-sop-dry
+    title: SOP — drying
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p11-dry-temp, title: Temperature by fabric to avoid shrinkage, status: not_started, priority: P0 }
+      - { key: p11-dry-time, title: Cycle times per category, status: not_started }
+      - { key: p11-dry-lint, title: Lint filter cleaned every cycle, status: not_started }
+      - { key: p11-dry-airdry, title: Items that must be air dried, status: not_started }
+
+  - key: p11-sop-finishing
+    title: SOP — ironing and finishing
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-fin-temp, title: Iron temperature by fabric, status: not_started, priority: P0 }
+      - { key: p11-fin-technique, title: Technique per garment type, status: not_started }
+      - { key: p11-fin-shape, title: Garment shape and crease standards, status: not_started }
+      - { key: p11-fin-hanger, title: Hanging versus folding rules per item, status: not_started }
+      - { key: p11-fin-delicate, title: Pressing rules for silk, zari and embellished garments, status: not_started, priority: P0 }
+
+  - key: p11-sop-qc
+    title: SOP — quality control and rewash
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-qc-station, title: QC station with strong light, status: not_started }
+      - { key: p11-qc-checklist, title: Per-garment QC checklist, status: not_started, priority: P0 }
+      - { key: p11-qc-count, title: Count verified against the order, status: not_started, priority: P0 }
+      - { key: p11-qc-rewash, title: Rewash decision rules and who can authorise, status: not_started }
+      - { key: p11-qc-record, title: Every rewash recorded with a reason, status: not_started, priority: P0 }
+      - { key: p11-qc-escalate, title: Escalation when a garment cannot be brought to standard, status: not_started }
+
+  - key: p11-sop-packaging
+    title: SOP — packaging
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p11-pkg-standard, title: Packing standard per service, status: not_started }
+      - { key: p11-pkg-fold, title: Folding standard, the same every time, status: not_started }
+      - { key: p11-pkg-cover, title: Covers for dry-cleaned garments, status: not_started }
+      - { key: p11-pkg-label, title: Order label and piece count on the outside, status: not_started, priority: P0 }
+      - { key: p11-pkg-check, title: Final scan before it is sealed, status: not_started }
+
+  - key: p11-sop-dispatch
+    title: SOP — dispatch and delivery
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-disp-rack, title: Ready orders racked by delivery slot, status: not_started }
+      - { key: p11-disp-manifest, title: Rider manifest generated per route, status: not_started }
+      - { key: p11-disp-handover, title: Handover scan from hub to rider, status: not_started, priority: P0 }
+      - { key: p11-disp-proof, title: Delivery confirmation with OTP or signature, status: not_started, priority: P0 }
+      - { key: p11-disp-payment, title: Payment collection and same-day reconciliation, status: not_started, priority: P0 }
+      - { key: p11-disp-failed, title: Failed delivery procedure, status: not_started }
+
+  - key: p11-sop-exceptions
+    title: SOP — exceptions
+    description: >
+      These get written before launch, not after the first angry customer. Each one names
+      who decides and what the customer is told.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p11-exc-complaint, title: Complaint handling and response time, status: not_started, priority: P0 }
+      - { key: p11-exc-damage, title: Garment damage — investigation and compensation, status: not_started, priority: P0 }
+      - { key: p11-exc-loss, title: Garment loss — search protocol then settlement, status: not_started, priority: P0 }
+      - { key: p11-exc-delay, title: Delay — proactive notification before the customer asks, status: not_started }
+      - { key: p11-exc-refund, title: Refund authority and process, status: not_started }
+      - { key: p11-exc-recurring, title: Repeat complaint from the same customer, status: not_started }
+
+  - key: p11-sop-daily
+    title: SOP — daily opening and closing
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p11-day-open, title: Opening checklist — machines, water, power, stock, status: not_started }
+      - { key: p11-day-close, title: Closing checklist — machines off, chemicals locked, area clean, status: not_started }
+      - { key: p11-day-cash, title: Daily cash reconciliation, status: not_started, priority: P0 }
+      - { key: p11-day-pending, title: End-of-day review of delayed and pending orders, status: not_started }
+      - { key: p11-day-handover, title: Shift handover note, status: not_started }
+
+  - key: p11-sop-control
+    title: SOP document control
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p11-doc-version, title: Every SOP versioned with an owner and a date, status: not_started }
+      - { key: p11-doc-approve, title: Approved by the operations owner, status: not_started }
+      - { key: p11-doc-display, title: Displayed at the station it applies to, status: not_started }
+      - { key: p11-doc-train, title: Training recorded per person per SOP, status: not_started, priority: P0 }
+      - { key: p11-doc-review, title: Quarterly review cycle set, status: not_started }

@@ -1,0 +1,62 @@
+phase:
+  number: 14
+  name: Team & HR
+  description: >
+    Hired is not trained, and trained is not certified on the SOP. Each role carries all
+    three.
+
+tasks:
+  - key: p14-plan
+    title: Staffing plan and budget
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p14-plan-roles, title: Roles and headcount for launch volume, status: not_started, priority: P0 }
+      - { key: p14-plan-salary, title: Salary bands benchmarked locally, status: not_started }
+      - { key: p14-plan-shifts, title: Shift pattern and coverage, status: not_started }
+      - { key: p14-plan-org, title: Reporting structure, status: not_started }
+
+  - key: p14-hiring
+    title: Hire the launch team
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p14-hire-opsmanager, title: Operations or hub manager, status: not_started, priority: P0 }
+      - { key: p14-hire-washer, title: Machine operators, status: not_started }
+      - { key: p14-hire-dryclean, title: Dry-clean operator, experienced, status: not_started, priority: P0 }
+      - { key: p14-hire-spotter, title: Stain specialist, status: not_started, priority: P0 }
+      - { key: p14-hire-iron, title: Ironing and finishing staff, status: not_started }
+      - { key: p14-hire-qc, title: QC and packing staff, status: not_started }
+      - { key: p14-hire-rider, title: Riders, status: not_started }
+      - { key: p14-hire-cs, title: Customer service, status: not_started }
+      - { key: p14-hire-accounts, title: Accountant, full or part time, status: not_started }
+
+  - key: p14-onboarding
+    title: Onboarding and paperwork
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p14-on-offer, title: Offer letters issued, status: not_started }
+      - { key: p14-on-agreement, title: Employment agreements signed, status: not_started }
+      - { key: p14-on-kyc, title: ID and address proof collected, status: not_started }
+      - { key: p14-on-verify, title: Background and reference check, status: not_started, priority: P0 }
+      - { key: p14-on-bank, title: Bank details for salary, status: not_started }
+      - { key: p14-on-attendance, title: Attendance system in place, status: not_started }
+
+  - key: p14-training
+    title: Training programme
+    description: Nobody touches a customer garment until they are signed off on the relevant SOP.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p14-tr-brand, title: Brand and service standards, status: not_started }
+      - { key: p14-tr-sop, title: SOP training per role, status: not_started, priority: P0 }
+      - { key: p14-tr-machine, title: Machine operation and safety, status: not_started, priority: P0 }
+      - { key: p14-tr-chemical, title: Chemical handling and dosing, status: not_started, priority: P0 }
+      - { key: p14-tr-fabric, title: Fabric and care-label reading, status: not_started, priority: P0 }
+      - { key: p14-tr-stain, title: Stain identification and treatment, status: not_started }
+      - { key: p14-tr-qc, title: QC standard, status: not_started }
+      - { key: p14-tr-software, title: App and barcode system, status: not_started }
+      - { key: p14-tr-customer, title: Customer communication and complaint handling, status: not_started }
+      - { key: p14-tr-safety, title: Fire and emergency drill, status: not_started, priority: P0 }
+      - { key: p14-tr-record, title: Training record signed per person per module, status: not_started, priority: P0 }

@@ -1,0 +1,51 @@
+<div class="login-shell">
+  <div class="login-card">
+    <div class="brand brand--centered">
+      <img src="assets/logo/pezvo-reverse-full.svg" alt="Pezvo" class="brand-image" />
+      <p class="tagline">Freshness, Delivered.</p>
+      <p class="subtag">Operations control center</p>
+    </div>
+
+    @if (step() === 'email') {
+      <label>Admin email</label>
+      <input
+        type="email"
+        [(ngModel)]="email"
+        placeholder="you@example.com"
+        autocomplete="email"
+        (keyup.enter)="sendCode()"
+      />
+
+      <button class="primary" (click)="sendCode()" [disabled]="loading()">
+        {{ loading() ? 'Sending…' : 'Send code' }}
+      </button>
+    } @else {
+      @if (info(); as i) {
+        <div class="info">{{ i }}</div>
+      }
+      <label>Enter code</label>
+      <input
+        type="text"
+        inputmode="numeric"
+        [(ngModel)]="otp"
+        placeholder="6-digit code"
+        autocomplete="one-time-code"
+        (keyup.enter)="verify()"
+      />
+
+      <button class="primary" (click)="verify()" [disabled]="loading()">
+        {{ loading() ? 'Verifying…' : 'Verify & sign in' }}
+      </button>
+
+      <button class="linkbtn" type="button" (click)="changeEmail()">
+        ← Use a different email
+      </button>
+    }
+
+    @if (error(); as e) {
+      <div class="error">{{ e }}</div>
+    }
+
+    <p class="hint">Authorized access only. Admin sign-in is restricted to approved emails.</p>
+  </div>
+</div>

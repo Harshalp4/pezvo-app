@@ -1,0 +1,84 @@
+:host { display: block; }
+
+$accent: #29b6c4;
+$card: #04404d;
+$border: #054a5a;
+$border-soft: #0a5a6b;
+$muted: #7a8fa8;
+$muted-dim: #55708c;
+$text: #e5eef5;
+$text-soft: #c5d4e4;
+$bg: #033b48;
+$green: #27c93f;
+$red: #ef4444;
+
+.breadcrumb { display: flex; align-items: baseline; gap: 10px; margin-bottom: 24px;
+  h1 { font-size: 18px; font-weight: 700; color: $text; margin: 0; }
+  .crumb { font-size: 12px; color: $muted-dim; }
+}
+
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 22px; gap: 16px; flex-wrap: wrap;
+  h2 { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: $text; }
+  p { margin: 0; font-size: 12px; color: $muted-dim; line-height: 1.5; }
+  .head-actions { display: flex; gap: 10px; align-items: center; }
+}
+
+.filter-bar { margin-bottom: 16px; }
+
+.range-seg { display: flex; background: $card; border: 1px solid $border-soft; border-radius: 8px; overflow: hidden; flex-wrap: wrap;
+  .seg { background: transparent; border: none; padding: 6px 12px; font-size: 11px; color: $muted; cursor: pointer; font-family: inherit; font-weight: 600;
+    &:hover { color: $text; }
+    &.active { background: rgba(41, 182, 196,0.15); color: $accent; }
+    & + .seg { border-left: 1px solid $border-soft; }
+  }
+}
+
+.alert { padding: 10px 14px; background: rgba(220,38,38,0.1); border: 1px solid rgba(220,38,38,0.3); border-radius: 8px; color: #fca5a5; font-size: 12px; margin-bottom: 16px; }
+
+.empty { text-align: center; padding: 48px 16px; color: $muted-dim; font-size: 13px; background: $card; border: 1px solid $border; border-radius: 10px; margin-bottom: 16px;
+  div { margin-top: 12px; }
+}
+
+.table-wrap { overflow-x: auto; background: $card; border: 1px solid $border; border-radius: 12px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: $muted-dim; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid $border; }
+td { padding: 10px 14px; color: $text-soft; border-bottom: 1px solid rgba($border,0.5); }
+tr:hover td { background: rgba(41, 182, 196,0.03); }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; }
+.dim { color: $muted; font-size: 12px; }
+
+.cat-chip { display: inline-block; padding: 3px 10px; border-radius: 8px; font-size: 10px; font-weight: 600; background: rgba($accent,0.1); color: $accent; }
+
+.row-actions { display: flex; gap: 6px; }
+
+.btn { padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+.btn-primary { background: $accent; color: $bg; &:hover:not(:disabled) { filter: brightness(1.1); } }
+.btn-ghost { background: transparent; border: 1px solid $border-soft; color: $muted; &:hover:not(:disabled) { color: $text; border-color: rgba(41, 182, 196,0.4); } }
+.btn-sm { padding: 5px 12px; font-size: 11px; }
+.btn-danger { &:hover:not(:disabled) { color: $red; border-color: rgba($red,0.4); } }
+
+.pager { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 14px;
+  background: $card; border: 1px solid $border; border-radius: 0 0 12px 12px; border-top: none;
+}
+.pager-info { font-size: 12px; color: $muted; }
+.pager-btns { display: flex; gap: 6px; }
+
+// Modal
+.modal-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,0.72); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(3px); }
+.modal { background: $card; border: 1px solid rgba(148,163,184,0.18); border-radius: 14px; padding: 22px; width: min(480px,92vw); max-height: 90vh; overflow-y: auto;
+  h3 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: $text; }
+  .field { display: block; margin-bottom: 12px;
+    & > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: $muted; margin-bottom: 6px; font-weight: 600;
+      .req { color: $red; }
+    }
+    input, select { width: 100%; padding: 9px 12px; background: $bg; border: 1px solid $border-soft; color: $text; border-radius: 8px; font-size: 13px; font-family: inherit; outline: none; box-sizing: border-box;
+      &:focus { border-color: $accent; }
+    }
+    select { appearance: none; }
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+}

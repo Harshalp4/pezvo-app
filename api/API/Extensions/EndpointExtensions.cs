@@ -1,0 +1,57 @@
+namespace Pezvo.API.API.Extensions;
+
+using Pezvo.API.API.Endpoints;
+
+public static class EndpointExtensions
+{
+    public static WebApplication MapAllEndpoints(this WebApplication app)
+    {
+        app.MapAuthEndpoints();
+        app.MapUserEndpoints();
+        app.MapAddressEndpoints();
+        app.MapServiceEndpoints();
+        app.MapSlotEndpoints();
+        app.MapOrderEndpoints();
+        app.MapPaymentEndpoints();
+        app.MapRiderEndpoints();
+        app.MapFacilityEndpoints();
+        app.MapAdminEndpoints();
+        app.MapIntegrationEndpoints();
+        app.MapCoinsEndpoints();
+        app.MapReferralEndpoints();
+        app.MapNotificationEndpoints();
+        app.MapHomeEndpoints();
+        app.MapHealthEndpoints();
+        app.MapPhotoEndpoints();
+        app.MapAdminDiscountEndpoints();
+        app.MapStoreEndpoints();
+        app.MapAdminStoreEndpoints();
+        app.MapConfigEndpoints();
+        app.MapWelcomePopupEndpoints();
+        app.MapServiceZoneEndpoints();
+        app.MapAdminServiceZoneEndpoints();
+        app.MapErrorLogEndpoints();
+        app.MapAdminErrorLogEndpoints();
+        app.MapRewardsEndpoints();
+        app.MapWalletEndpoints();
+        app.MapBannerEndpoints();
+        app.MapAdminBannerEndpoints();
+        app.MapFestivalEndpoints();
+        app.MapAdminOrderImportEndpoints();
+        app.MapAdminPromoCodeEndpoints();
+        app.MapAdminGiftCardEndpoints();
+        app.MapAdminConfigEndpoints();
+        app.MapPromoEndpoints();
+        app.MapAdminNotificationEndpoints();
+        app.MapAdminStaffEndpoints();
+        app.MapLeadEndpoints();
+        app.MapAdminLeadEndpoints();
+        app.MapTestimonialEndpoints();
+        app.MapAdminTestimonialEndpoints();
+        app.MapAiEndpoints();
+        app.MapAnalyticsEndpoints();
+        app.MapAdminAnalyticsEndpoints();
+
+        return app;
+    }
+}

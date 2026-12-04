@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "errors": [],
+  "guide_pages": 14,
+  "board_pages": 1,
+  "editable_svg_pages": 15,
+  "original_logo_unchanged": true,
+  "pdf_fonts_embedded": true,
+  "visual_review": "All 14 guide pages and the standalone board were rendered and inspected.",
+  "notes": [
+    "Proposed strategy; no new customer research.",
+    "Existing application images retain dummy contact details.",
+    "Reference documents; no physical print or fabric test."
+  ]
+}

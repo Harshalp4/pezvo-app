@@ -1,0 +1,119 @@
+phase:
+  number: 7
+  name: Machinery & Equipment
+  description: >
+    Ordered is not delivered, delivered is not installed, installed is not commissioned.
+    Each machine carries all four separately.
+
+tasks:
+  - key: p07-spec
+    title: Freeze the machine list and capacities
+    description: >
+      Sized against forecast kg per day, not against the biggest machine the vendor wants
+      to sell. Over-buying capacity is the most common way a new plant runs out of cash.
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p07-spec-volume, title: Agree the design volume in kg per day, status: not_started, priority: P0 }
+      - { key: p07-spec-pieces, title: Agree the design volume in dry-clean pieces per day, status: not_started }
+      - { key: p07-spec-list, title: Final machine list with capacities, status: in_progress }
+      - { key: p07-spec-power, title: Total connected load from the final list, status: not_started, priority: P0 }
+
+  - key: p07-washer
+    title: Commercial washer-extractor
+    description: High spin speed extracts more water and cuts drying cost. Front-load, hard-mount or soft-mount as the floor allows.
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p07-wash-quotes, title: Three comparable quotations, status: in_progress }
+      - { key: p07-wash-select, title: Brand and model selected, status: not_started }
+      - { key: p07-wash-order, title: Purchase order placed, status: not_started }
+      - { key: p07-wash-delivered, title: Delivered, status: not_started }
+      - { key: p07-wash-installed, title: Installed, status: not_started }
+      - { key: p07-wash-commissioned, title: Commissioned and test load run, status: not_started, priority: P0 }
+      - { key: p07-wash-warranty, title: Warranty and AMC documented, status: not_started }
+
+  - key: p07-dryer
+    title: Commercial tumble dryer
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p07-dry-fuel, title: Decide gas versus electric on running cost, status: not_started, priority: P0 }
+      - { key: p07-dry-quotes, title: Three comparable quotations, status: in_progress }
+      - { key: p07-dry-order, title: Purchase order placed, status: not_started }
+      - { key: p07-dry-delivered, title: Delivered, status: not_started }
+      - { key: p07-dry-commissioned, title: Installed and commissioned, status: not_started }
+
+  - key: p07-dryclean
+    title: Dry-cleaning machine
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p07-dc-solvent, title: Decide the solvent type and its handling requirements, status: not_started, priority: P0 }
+      - { key: p07-dc-quotes, title: Three comparable quotations, status: in_progress }
+      - { key: p07-dc-order, title: Purchase order placed, status: not_started }
+      - { key: p07-dc-delivered, title: Delivered, status: not_started }
+      - { key: p07-dc-commissioned, title: Installed and commissioned, status: not_started }
+      - { key: p07-dc-disposal, title: Solvent and waste disposal arrangement in place, status: not_started, priority: P0 }
+
+  - key: p07-boiler
+    title: Steam boiler and distribution
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p07-boil-size, title: Size the boiler against the finishing load, status: not_started }
+      - { key: p07-boil-quotes, title: Quotations obtained, status: not_started }
+      - { key: p07-boil-order, title: Ordered, status: not_started }
+      - { key: p07-boil-install, title: Installed with correct clearances, status: not_started }
+      - { key: p07-boil-approval, title: Any statutory approval or inspection completed, status: not_started, priority: P0 }
+      - { key: p07-boil-commissioned, title: Commissioned and pressure tested, status: not_started }
+
+  - key: p07-finishing
+    title: Finishing equipment
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p07-fin-table, title: Vacuum ironing tables, status: not_started }
+      - { key: p07-fin-iron, title: Steam irons, status: not_started }
+      - { key: p07-fin-press, title: Garment press, status: not_started }
+      - { key: p07-fin-spotting, title: Spotting table with steam and air gun, status: not_started }
+      - { key: p07-fin-form, title: Form finisher or shirt unit if justified by volume, status: not_started, priority: P2 }
+
+  - key: p07-support
+    title: Support equipment
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p07-sup-softener, title: Water softener, status: not_started }
+      - { key: p07-sup-compressor, title: Air compressor, status: not_started }
+      - { key: p07-sup-dosing, title: Chemical dosing system, status: not_started }
+      - { key: p07-sup-scale, title: Weighing scales, calibrated, status: not_started }
+      - { key: p07-sup-racks, title: Garment racks and rails, status: not_started }
+      - { key: p07-sup-trolley, title: Trolleys and laundry bins, status: not_started }
+      - { key: p07-sup-baskets, title: Sorting baskets colour-coded by category, status: not_started }
+      - { key: p07-sup-tables, title: Folding and packing tables, status: not_started }
+
+  - key: p07-it-hardware
+    title: IT and tagging hardware
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p07-it-computer, title: Computers for hub and centre, status: not_started }
+      - { key: p07-it-barcode, title: Barcode or tag printer, status: not_started, priority: P0 }
+      - { key: p07-it-scanner, title: Barcode scanners, status: not_started }
+      - { key: p07-it-tags, title: Garment tags tested through a full wash cycle, status: not_started, priority: P0 }
+      - { key: p07-it-receipt, title: Receipt or POS printer, status: not_started }
+      - { key: p07-it-network, title: Internet connection and router with backup, status: not_started }
+
+  - key: p07-maintenance
+    title: Maintenance regime from day one
+    description: Breakdown history and a service schedule started before the first machine runs, not after the first failure.
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p07-maint-schedule, title: Preventive maintenance schedule per machine, status: not_started }
+      - { key: p07-maint-amc, title: AMC signed for the critical machines, status: not_started }
+      - { key: p07-maint-contacts, title: Service engineer contacts on the wall, status: not_started }
+      - { key: p07-maint-spares, title: Critical spare parts held in stock, status: not_started }
+      - { key: p07-maint-register, title: Machine register with serial numbers and warranty dates, status: not_started }
+      - { key: p07-maint-daily, title: Daily machine cleaning checklist, status: not_started }

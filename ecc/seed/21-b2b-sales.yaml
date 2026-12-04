@@ -1,0 +1,46 @@
+phase:
+  number: 21
+  name: B2B Sales
+  description: >
+    Volume that fills the machines between household peaks. Also the segment that pays
+    late, so credit terms matter as much as rates.
+
+tasks:
+  - key: p21-proposition
+    title: Build the B2B proposition
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p21-prop-ratecard, title: B2B rate card with volume slabs, status: not_started, priority: P0 }
+      - { key: p21-prop-sla, title: SLA on turnaround and quality, status: not_started }
+      - { key: p21-prop-deck, title: Proposal deck and one-pager, status: not_started }
+      - { key: p21-prop-terms, title: Credit terms and limits agreed internally, status: not_started, priority: P0 }
+      - { key: p21-prop-contract, title: Standard B2B contract drafted, status: not_started }
+      - { key: p21-prop-capacity, title: Check the machines can take B2B volume alongside B2C, status: not_started, priority: P0 }
+
+  - key: p21-pipeline
+    title: Build the pipeline by segment
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p21-pipe-hotels, title: Hotels, status: not_started }
+      - { key: p21-pipe-hospitals, title: Hospitals and clinics, status: not_started }
+      - { key: p21-pipe-gyms, title: Gyms, status: not_started }
+      - { key: p21-pipe-salons, title: Salons and spas, status: not_started }
+      - { key: p21-pipe-restaurants, title: Restaurants, for linen and uniforms, status: not_started }
+      - { key: p21-pipe-pg, title: PGs and hostels, status: not_started }
+      - { key: p21-pipe-schools, title: Schools and colleges, status: not_started }
+      - { key: p21-pipe-corporate, title: Corporate offices, status: not_started }
+      - { key: p21-pipe-societies, title: Residential societies as bulk accounts, status: not_started }
+
+  - key: p21-process
+    title: Sales process and discipline
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p21-proc-stages, title: Pipeline stages defined from prospect to won, status: not_started }
+      - { key: p21-proc-owner, title: Named owner for B2B, status: not_started, priority: P0 }
+      - { key: p21-proc-followup, title: Follow-up cadence that is actually kept, status: not_started }
+      - { key: p21-proc-trial, title: Trial or sample order offer, status: not_started }
+      - { key: p21-proc-first, title: First B2B client signed, status: not_started, priority: P0 }
+      - { key: p21-proc-receivable, title: Receivables tracked and chased weekly, status: not_started, priority: P0 }

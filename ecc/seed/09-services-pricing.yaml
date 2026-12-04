@@ -1,0 +1,62 @@
+phase:
+  number: 9
+  name: Services & Pricing
+  description: >
+    Every price must clear its own fully loaded cost. A rate card set by looking at
+    competitors alone is how a laundry grows revenue and loses money.
+
+tasks:
+  - key: p09-catalogue
+    title: Build the service catalogue
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p09-cat-wash, title: Wash and fold, per kg, status: in_progress }
+      - { key: p09-cat-washiron, title: Wash and iron, per kg and per piece, status: in_progress }
+      - { key: p09-cat-iron, title: Steam ironing only, status: not_started }
+      - { key: p09-cat-dryclean, title: Dry cleaning, per piece by garment, status: in_progress }
+      - { key: p09-cat-premium, title: Premium garment care, status: not_started }
+      - { key: p09-cat-saree, title: Sarees, including zari and silk, status: not_started }
+      - { key: p09-cat-suit, title: Suits and blazers, status: not_started }
+      - { key: p09-cat-wedding, title: Wedding and bridal garments, status: not_started }
+      - { key: p09-cat-shoes, title: Shoe cleaning, status: not_started }
+      - { key: p09-cat-bags, title: Bag cleaning, status: not_started }
+      - { key: p09-cat-curtains, title: Curtains, status: not_started }
+      - { key: p09-cat-carpets, title: Carpets, status: not_started }
+      - { key: p09-cat-blankets, title: Blankets and bedding, status: not_started }
+      - { key: p09-cat-linen, title: Bedsheets and household linen, status: not_started }
+
+  - key: p09-pricing
+    title: Set the rate card
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p09-price-cost, title: Load the cost per item from the unit economics, status: not_started, priority: P0 }
+      - { key: p09-price-standard, title: Standard prices set with margin checked per line, status: not_started, priority: P0 }
+      - { key: p09-price-premium, title: Premium tier priced, status: not_started }
+      - { key: p09-price-express, title: Express surcharge priced against the capacity it consumes, status: not_started }
+      - { key: p09-price-b2b, title: B2B rate card with volume slabs, status: not_started }
+      - { key: p09-price-minimum, title: Minimum order value set, status: not_started }
+      - { key: p09-price-delivery, title: Free delivery threshold set, status: not_started }
+      - { key: p09-price-gst, title: GST treatment confirmed per service, status: not_started }
+      - { key: p09-price-approval, title: Founder sign-off on the rate card, status: not_started, priority: P0 }
+
+  - key: p09-tat
+    title: Publish turnaround times
+    description: A promised TAT you cannot hold at volume is a complaint you have already scheduled.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p09-tat-standard, title: Standard TAT per service, status: not_started }
+      - { key: p09-tat-express, title: Express TAT and its cut-off time, status: not_started }
+      - { key: p09-tat-capacity, title: Check the TAT against actual machine capacity, status: not_started, priority: P0 }
+      - { key: p09-tat-premium, title: Longer TAT agreed for premium and delicate items, status: not_started }
+
+  - key: p09-subscription
+    title: Design the subscription plans
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p09-sub-tiers, title: Plan tiers and inclusions, status: not_started }
+      - { key: p09-sub-margin, title: Margin checked at maximum usage, status: not_started, priority: P1 }
+      - { key: p09-sub-terms, title: Rollover, pause and cancellation terms, status: not_started }

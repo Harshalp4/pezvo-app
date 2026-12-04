@@ -1,0 +1,168 @@
+<a class="back" routerLink="/customers">← Back to customers</a>
+
+@if (loading() && !customer()) {
+  <div class="loading">Loading customer…</div>
+}
+@if (error(); as e) {
+  <div class="alert">{{ e }}</div>
+}
+@if (customer(); as c) {
+  <header class="page-head">
+    <div>
+      <div class="title-row">
+        <h1>{{ c.name || 'Unnamed customer' }}</h1>
+        @if (c.isDeleted) {
+          <span class="status-pill deleted">Deleted</span>
+        } @else if (c.isActive) {
+          <span class="status-pill active">Active</span>
+        } @else {
+          <span class="status-pill disabled">Disabled</span>
+        }
+      </div>
+      <div class="meta">
+        <span class="mono">{{ c.phone }}</span>
+        @if (c.email) {
+          <span class="sep">·</span>
+          <span>{{ c.email }}</span>
+        }
+        @if (c.isStudentVerified) {
+          <span class="sep">·</span>
+          <span class="badge student">Student verified</span>
+        }
+      </div>
+    </div>
+    <div class="head-actions">
+      @if (!c.isDeleted) {
+        @if (c.isActive) {
+          <button class="btn" [disabled]="acting()" (click)="disable()">Disable</button>
+        } @else {
+          <button class="btn" [disabled]="acting()" (click)="enable()">Enable</button>
+        }
+        <button class="btn danger" [disabled]="acting()" (click)="softDelete()">Delete</button>
+      } @else {
+        <button class="btn" [disabled]="acting()" (click)="restore()">Restore</button>
+      }
+    </div>
+  </header>
+  @if (actionMsg(); as m) {
+    <div class="notice">{{ m }}</div>
+  }
+
+  <section class="stat-grid">
+    <div class="stat">
+      <div class="label">Total orders</div>
+      <div class="value">{{ c.orderCount }}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Total spent</div>
+      <div class="value">₹{{ c.totalSpent | number:'1.0-0' }}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Avg order value</div>
+      <div class="value">₹{{ c.averageOrderValue | number:'1.0-0' }}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Coin balance</div>
+      <div class="value coins">{{ c.coinBalance }}</div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>Lifecycle</h2>
+      <dl>
+        <dt>Joined</dt>
+        <dd>{{ c.createdAt | date:'d MMM yyyy, h:mm a' }}</dd>
+        @if (c.firstOrderAt) {
+          <dt>First order</dt>
+          <dd>{{ c.firstOrderAt | date:'d MMM yyyy, h:mm a' }}</dd>
+        }
+        @if (c.lastOrderAt) {
+          <dt>Last order</dt>
+          <dd>{{ c.lastOrderAt | date:'d MMM yyyy, h:mm a' }}</dd>
+        }
+      </dl>
+    </div>
+
+    <div class="card">
+      <h2>Loyalty</h2>
+      <dl>
+        <dt>Coin balance</dt>
+        <dd class="coins">{{ c.coinBalance }} coins</dd>
+        <dt>Pezvo Wallet</dt>
+        <dd class="wallet">₹{{ (c.walletBalance ?? 0) | number:'1.0-2' }}</dd>
+        <dt>Student verified</dt>
+        <dd>{{ c.isStudentVerified ? 'Yes' : 'No' }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  @if (!c.isDeleted) {
+    <section class="card wallet-card">
+      <h2>Wallet adjustment</h2>
+      <p class="wallet-sub">
+        Credit or debit this customer's Pezvo Wallet (goodwill, refunds, corrections).
+        Recorded in their wallet history as an admin adjustment. The balance can't go below ₹0.
+      </p>
+      <div class="wallet-form">
+        <select [(ngModel)]="walletDirection" [disabled]="walletSaving()" aria-label="Credit or debit">
+          <option value="credit">Credit (+)</option>
+          <option value="debit">Debit (−)</option>
+        </select>
+        <input type="number" min="0.01" max="10000" step="1" placeholder="Amount ₹"
+               [(ngModel)]="walletAmount" [disabled]="walletSaving()" aria-label="Amount in rupees" />
+        <input type="text" class="reason" maxlength="150" placeholder="Reason (shown in wallet history)"
+               [(ngModel)]="walletReason" [disabled]="walletSaving()" aria-label="Reason" />
+        <button class="btn" [disabled]="walletSaving()" (click)="adjustWallet()">
+          {{ walletSaving() ? 'Saving…' : 'Apply' }}
+        </button>
+      </div>
+      @if (walletMsg(); as m) {
+        <div class="notice">{{ m }}</div>
+      }
+      @if (walletError(); as e) {
+        <div class="alert">{{ e }}</div>
+      }
+    </section>
+  }
+
+  <section class="card orders-card">
+    <h2>Recent orders</h2>
+    @if (c.recentOrders.length === 0) {
+      <div class="empty">No orders yet.</div>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Items</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Placed</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (o of c.recentOrders; track o.id) {
+            <tr>
+              <td class="order-num">{{ o.orderNumber }}</td>
+              <td>{{ o.itemCount }}</td>
+              <td class="amount">₹{{ o.totalAmount | number:'1.0-0' }}</td>
+              <td>
+                <span class="chip"
+                      [style.background]="statusColor(o.status) + '22'"
+                      [style.color]="statusColor(o.status)">
+                  {{ statusLabel(o.status) }}
+                </span>
+              </td>
+              <td class="placed">{{ o.createdAt | date:'d MMM, h:mm a' }}</td>
+              <td>
+                <a class="btn sm ghost" [routerLink]="['/orders', o.id]">View</a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+}

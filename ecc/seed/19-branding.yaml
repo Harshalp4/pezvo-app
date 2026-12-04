@@ -1,0 +1,40 @@
+phase:
+  number: 19
+  name: Branding
+  description: One identity applied everywhere a customer or a bank sees PEZVO.
+
+tasks:
+  - key: p19-identity
+    title: Core brand identity
+    priority: P1
+    status: in_progress
+    subtasks:
+      - { key: p19-id-logo, title: Logo finalised in all formats, status: in_progress }
+      - { key: p19-id-colours, title: Colour palette fixed, status: in_progress }
+      - { key: p19-id-type, title: Typography chosen, status: in_progress }
+      - { key: p19-id-guidelines, title: Brand guidelines document, status: not_started }
+      - { key: p19-id-photography, title: Photography style and a first shoot, status: not_started }
+
+  - key: p19-physical
+    title: Physical brand application
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p19-phy-facade, title: Centre facade and signage, status: not_started }
+      - { key: p19-phy-interior, title: Interior branding, status: not_started }
+      - { key: p19-phy-vehicle, title: Vehicle branding, status: not_started }
+      - { key: p19-phy-uniform, title: Staff and rider uniforms, status: not_started }
+      - { key: p19-phy-packaging, title: Packaging carries the identity correctly, status: not_started }
+      - { key: p19-phy-hub, title: Hub signage and safety signage, status: not_started }
+
+  - key: p19-collateral
+    title: Business collateral
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p19-col-card, title: Visiting cards, status: not_started }
+      - { key: p19-col-letterhead, title: Letterhead, status: not_started }
+      - { key: p19-col-invoice, title: Branded invoice, status: not_started }
+      - { key: p19-col-b2b, title: B2B proposal template, status: not_started }
+      - { key: p19-col-franchise, title: Franchise deck, status: not_started }
+      - { key: p19-col-social, title: Social media profiles set up consistently, status: not_started }

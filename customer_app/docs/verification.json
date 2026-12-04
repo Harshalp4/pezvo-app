@@ -1,0 +1,38 @@
+{
+  "source_files_verified": 174,
+  "original_source_files_changed": 0,
+  "tests_passed": 36,
+  "analyzer_errors": 0,
+  "analyzer_warnings": 0,
+  "analyzer_infos": 295,
+  "phone_viewport": [
+    390,
+    844
+  ],
+  "widget_layout_viewports": [
+    [
+      375,
+      812
+    ],
+    [
+      812,
+      375
+    ],
+    [
+      768,
+      1024
+    ]
+  ],
+  "text_scales": [
+    1,
+    2,
+    3.2
+  ],
+  "modes": [
+    "light",
+    "dark"
+  ],
+  "browser_sample_booking": "passed",
+  "live_backend_tested": false,
+  "ios_device_tested": false
+}

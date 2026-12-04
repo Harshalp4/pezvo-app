@@ -1,0 +1,222 @@
+import 'dart:convert';
+import 'dart:developer' as dev;
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Displays heads-up / full-screen notifications for new & urgent jobs.
+///
+/// Why this exists: Android does NOT show FCM messages while the app is in the
+/// foreground, and SignalR (app-open) events have no OS notification at all. So
+/// both paths route through here to give riders an attention-grabbing alert —
+/// exactly like Uber/Swiggy driver apps:
+///   • `new_jobs`    — high importance, default sound (a normal pickup)
+///   • `urgent_jobs` — MAX importance + full-screen intent + custom loud sound
+///                     (lights up the screen like an incoming call)
+///
+/// Everything is guarded so a platform quirk never crashes the app.
+class LocalNotificationsService {
+  LocalNotificationsService._();
+  static final LocalNotificationsService instance = LocalNotificationsService._();
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+  bool _ready = false;
+
+  static const newJobsChannelId = 'new_jobs';
+  static const urgentJobsChannelId = 'urgent_jobs';
+
+  /// Called when a rider taps an alert (or one is auto-launched via full-screen
+  /// intent) — wired to the router in main so it can deep-link to the alert /
+  /// job. Receives the raw JSON payload string (see [_encodePayload]).
+  static void Function(String? payload)? onTap;
+
+  /// If the app was cold-started by tapping / full-screen-launching a job alert,
+  /// this holds that notification's payload so the router can route to it once
+  /// the app is up. Consumed (and cleared) by [takeLaunchPayload].
+  String? _launchPayload;
+
+  /// Returns and clears any payload the app was cold-launched with. Call once
+  /// after the router is ready.
+  String? takeLaunchPayload() {
+    final p = _launchPayload;
+    _launchPayload = null;
+    return p;
+  }
+
+  Future<void> init() async {
+    if (_ready) return;
+    try {
+      const androidInit =
+          AndroidInitializationSettings('@mipmap/ic_launcher');
+      const iosInit = DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
+      await _plugin.initialize(
+        const InitializationSettings(android: androidInit, iOS: iosInit),
+        onDidReceiveNotificationResponse: (resp) {
+          try {
+            onTap?.call(resp.payload);
+          } catch (e) {
+            dev.log('[LocalNotif] tap handler failed: $e', name: 'LocalNotif');
+          }
+        },
+      );
+
+      await _createChannels();
+      await _requestAndroidPermissions();
+
+      // Cold-start: if the app was launched by tapping / full-screen-launching a
+      // job alert, stash its payload so the router can jump straight to /alert.
+      try {
+        final launch = await _plugin.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp == true) {
+          _launchPayload = launch?.notificationResponse?.payload;
+        }
+      } catch (_) {}
+
+      _ready = true;
+      dev.log('[LocalNotif] initialized', name: 'LocalNotif');
+    } catch (e) {
+      dev.log('[LocalNotif] init failed: $e', name: 'LocalNotif');
+    }
+  }
+
+  /// Encode the alert's routing data into the notification payload. Kept as a
+  /// small JSON blob so a tap / cold-start can rebuild the full-screen alert.
+  static String encodePayload({
+    required bool urgent,
+    String? orderId,
+    String? orderNumber,
+    String? area,
+    String? address,
+    int? itemCount,
+  }) =>
+      jsonEncode({
+        'urgent': urgent,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
+        if (area != null) 'area': area,
+        if (address != null && address.isNotEmpty) 'address': address,
+        if (itemCount != null && itemCount > 0) 'itemCount': itemCount,
+      });
+
+  Future<void> _createChannels() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return;
+
+    // Normal new-pickup channel — audible, high importance, default sound.
+    await android.createNotificationChannel(const AndroidNotificationChannel(
+      newJobsChannelId,
+      'New pickups',
+      description: 'Alerts when a new pickup becomes available.',
+      importance: Importance.high,
+      playSound: true,
+    ));
+
+    // Urgent channel — MAX importance so it heads-up over everything, its own
+    // (loud) sound, and full-screen-capable. The custom sound resource
+    // `urgent_alert` is optional; Android falls back to the default if the
+    // raw asset isn't bundled yet.
+    await android.createNotificationChannel(const AndroidNotificationChannel(
+      urgentJobsChannelId,
+      'Urgent pickups',
+      description: 'Loud, full-screen alerts for urgent (ASAP) pickups.',
+      importance: Importance.max,
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound('urgent_alert'),
+      enableVibration: true,
+      enableLights: true,
+    ));
+  }
+
+  Future<void> _requestAndroidPermissions() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return;
+    // Android 13+ needs runtime POST_NOTIFICATIONS.
+    await android.requestNotificationsPermission();
+  }
+
+  /// Show a job alert. `isUrgent` upgrades it to the loud, full-screen
+  /// incoming-call channel that lights up the screen over the lock screen.
+  Future<void> showJobAlert({
+    required bool isUrgent,
+    required String title,
+    required String body,
+    String? orderId,
+    String? orderNumber,
+    String? area,
+    String? address,
+    int? itemCount,
+  }) async {
+    if (!_ready) await init();
+    try {
+      final androidDetails = AndroidNotificationDetails(
+        isUrgent ? urgentJobsChannelId : newJobsChannelId,
+        isUrgent ? 'Urgent pickups' : 'New pickups',
+        channelDescription:
+            isUrgent ? 'Urgent (ASAP) pickups' : 'New pickups',
+        importance: isUrgent ? Importance.max : Importance.high,
+        priority: isUrgent ? Priority.max : Priority.high,
+        // Urgent jobs ring like an incoming call: a full-screen intent lights
+        // up the screen over the lock screen, categorised as a call so the OS
+        // treats it as time-critical. A normal pickup stays a heads-up banner.
+        fullScreenIntent: isUrgent,
+        category: isUrgent ? AndroidNotificationCategory.call : null,
+        sound: isUrgent
+            ? const RawResourceAndroidNotificationSound('urgent_alert')
+            : null,
+        enableVibration: true,
+        // Urgent alert can't be swiped away without acknowledging it.
+        ongoing: isUrgent,
+        autoCancel: !isUrgent,
+        visibility: NotificationVisibility.public,
+      );
+      final iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        sound: isUrgent ? 'urgent_alert.caf' : null,
+        // timeSensitive breaks through Focus/DND without needing Apple's
+        // special critical-alert entitlement.
+        interruptionLevel: isUrgent
+            ? InterruptionLevel.timeSensitive
+            : InterruptionLevel.active,
+      );
+      await _plugin.show(
+        // Stable-ish id per order so the same job doesn't stack; hashCode of
+        // the orderId keeps it unique per job.
+        orderId?.hashCode ?? DateTime.now().millisecondsSinceEpoch.remainder(100000),
+        title,
+        body,
+        NotificationDetails(android: androidDetails, iOS: iosDetails),
+        payload: encodePayload(
+          urgent: isUrgent,
+          orderId: orderId,
+          orderNumber: orderNumber,
+          area: area,
+          address: address,
+          itemCount: itemCount,
+        ),
+      );
+    } catch (e) {
+      dev.log('[LocalNotif] show failed: $e', name: 'LocalNotif');
+    }
+  }
+
+  /// Cancel the ongoing urgent alert notification for [orderId] (called once the
+  /// rider acknowledges it, so the sticky incoming-call notification clears).
+  Future<void> cancelJobAlert(String? orderId) async {
+    if (orderId == null) return;
+    try {
+      await _plugin.cancel(orderId.hashCode);
+    } catch (_) {}
+  }
+}
+
+final localNotificationsServiceProvider =
+    Provider<LocalNotificationsService>((ref) => LocalNotificationsService.instance);

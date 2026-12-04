@@ -1,0 +1,56 @@
+phase:
+  number: 23
+  name: Launch & First 90 Days
+  description: >
+    Stabilisation, not celebration. The goal of the first 90 days is a repeatable
+    operation, not a big number.
+
+tasks:
+  - key: p23-soft
+    title: Soft launch
+    description: Friends, family and one society first. Small enough that a mistake is survivable.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p23-soft-list, title: Invite list for the soft launch, status: not_started }
+      - { key: p23-soft-orders, title: First 25 real orders delivered, status: not_started, priority: P0 }
+      - { key: p23-soft-feedback, title: Feedback collected from every one of them, status: not_started, priority: P0 }
+      - { key: p23-soft-fix, title: Fixes made before opening wider, status: not_started, priority: P0 }
+
+  - key: p23-milestones
+    title: Order milestones
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p23-mile-25, title: First 25 orders, status: not_started }
+      - { key: p23-mile-50, title: First 50 orders, status: not_started }
+      - { key: p23-mile-100, title: First 100 orders, status: not_started }
+      - { key: p23-mile-250, title: First 250 orders, status: not_started }
+      - { key: p23-mile-500, title: First 500 orders, status: not_started }
+      - { key: p23-mile-1000, title: First 1000 orders, status: not_started }
+
+  - key: p23-measure
+    title: Measure from day one
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p23-mea-orders, title: Orders per day, status: not_started }
+      - { key: p23-mea-revenue, title: Revenue and AOV, status: not_started }
+      - { key: p23-mea-new, title: New versus repeat customers, status: not_started, priority: P0 }
+      - { key: p23-mea-cac, title: CAC by channel, status: not_started }
+      - { key: p23-mea-margin, title: Actual gross margin against plan, status: not_started, priority: P0 }
+      - { key: p23-mea-rewash, title: Rewash percentage, status: not_started, priority: P0 }
+      - { key: p23-mea-complaints, title: Complaints and damage, status: not_started }
+      - { key: p23-mea-ontime, title: On-time delivery percentage, status: not_started, priority: P0 }
+      - { key: p23-mea-rating, title: Google rating, status: not_started }
+
+  - key: p23-reviews
+    title: Founder review checkpoints
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p23-rev-d7, title: Day 7 review, status: not_started }
+      - { key: p23-rev-d15, title: Day 15 review, status: not_started }
+      - { key: p23-rev-d30, title: Day 30 review, status: not_started, priority: P0 }
+      - { key: p23-rev-d60, title: Day 60 review, status: not_started }
+      - { key: p23-rev-d90, title: Day 90 review and the decision on what comes next, status: not_started, priority: P0 }

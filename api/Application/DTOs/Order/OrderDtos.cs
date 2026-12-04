@@ -1,0 +1,160 @@
+namespace Pezvo.API.Application.DTOs.Order;
+
+public record CreateOrderRequest(
+    Guid AddressId,
+    Guid? PickupSlotId,
+    DateOnly? PickupDate,
+    List<OrderItemRequest> Items,
+    bool IsExpressDelivery,
+    string? SpecialInstructions,
+    int CoinsToRedeem,
+    string? CouponCode = null,
+    // Customer chose "As soon as possible" instead of a scheduled slot.
+    bool IsUrgent = false,
+    // Version of the Care & Service Terms the customer accepted at checkout.
+    string? AcceptedTermsVersion = null,
+    Guid? InstallationId = null,
+    // Pay from the rewards wallet (applied last, after all other discounts).
+    bool UseWallet = false,
+    // "cash" | "upi" — how the customer plans to pay after the count.
+    string? PaymentMethod = null);
+
+public record OrderItemRequest(Guid ServiceId, Guid? GarmentTypeId, int Quantity, Guid? ServiceTreatmentId = null);
+
+// ── Admin / telecaller: book a pickup on behalf of a customer over the phone ──
+public record AdminCreateOrderRequest(
+    string CustomerName,
+    string CustomerPhone,
+    Guid? ServiceId,                 // chosen service (recorded for the rider on the rider-counts path)
+    bool RiderCountsAtPickup,        // true → no items now; rider counts at pickup
+    List<OrderItemRequest>? Items,   // used only when RiderCountsAtPickup = false
+    Guid? PickupSlotId,              // null when IsUrgent
+    DateOnly? PickupDate,
+    bool IsUrgent,
+    Guid? AddressId,                 // an existing saved address of the customer
+    AdminOrderAddress? Address,      // OR a new address entered on the call
+    string? SpecialInstructions,
+    Guid? LeadId = null);
+
+public record AdminOrderAddress(
+    string AddressLine1, string? AddressLine2, string City, string Pincode,
+    double? Lat = null, double? Lng = null);
+
+// Walk-in / counter order created by an operator for a customer who dropped
+// items at the shop (may have no app/account). Customer is resolved/created by
+// phone. No coupons/coins. ReturnMethod: "collection" | "delivery".
+public record CounterOrderRequest(
+    string CustomerName,
+    string CustomerPhone,
+    List<OrderItemRequest> Items,
+    string ReturnMethod,
+    bool PaidNow,
+    string? PaymentMethod = null,          // "cash" | "upi" when PaidNow
+    CounterAddressDto? DeliveryAddress = null, // required when ReturnMethod = "delivery"
+    string? SpecialInstructions = null);
+
+public record CounterAddressDto(
+    string AddressLine1,
+    string? AddressLine2,
+    string City,
+    string Pincode);
+
+public record OrderDto(
+    Guid Id, string OrderNumber, string Status, string PaymentStatus,
+    decimal TotalAmount, bool IsExpressDelivery,
+    DateTime CreatedAt, string? PickupSlotDisplay,
+    // Facility sub-stage ("AtFacility"/"Washing"/"Ironing"/"Ready") so the
+    // customer history list can show a mini tracker per order without a
+    // second detail fetch. Null when the order hasn't reached the facility.
+    string? FacilityStage = null,
+    // True when the customer chose "skip count" — bill is TBD until the
+    // rider/facility adds items. The app shows a placeholder instead of ₹0.
+    bool IsAwaitingCount = false,
+    // True when the customer requested an ASAP / urgent pickup.
+    bool IsUrgent = false,
+    // Money breakdown so the orders list can show savings without a detail call.
+    decimal CouponDiscount = 0,
+    decimal CoinDiscount = 0,
+    decimal WalletDiscount = 0,
+    string? AppliedCouponCode = null);
+
+public record OrderDetailDto(
+    Guid Id, string OrderNumber, string Status, string PaymentStatus,
+    decimal SubTotal, decimal CoinDiscount, decimal StudentDiscount,
+    decimal CouponDiscount, decimal AdminDiscount, decimal ExpressCharge, decimal TotalAmount,
+    bool IsExpressDelivery, string? SpecialInstructions,
+    int CoinsEarned, int CoinsRedeemed, string? AppliedCouponCode,
+    List<string> PickupPhotoUrls,
+    string? RazorpayOrderId,
+    DateTime? PickedUpAt, DateTime? DeliveredAt,
+    DateTime CreatedAt,
+    Application.DTOs.User.AddressDto Address,
+    SlotDto? PickupSlot,
+    DateOnly? PickupDate,
+    List<OrderItemDto> Items,
+    List<AssignmentDto> Assignments,
+    Store.FacilityInfoDto? FacilityInfo,
+    // Facility sub-stage ("AtFacility" / "Washing" / "Ironing" / "Ready") and
+    // the full set of stage timestamps. Exposed so the customer tracker can
+    // show progression through processing / ready / out-for-delivery without
+    // having to reconstruct them from the raw OrderStatus enum.
+    string? FacilityStage = null,
+    DateTime? FacilityReceivedAt = null,
+    DateTime? ProcessingStartedAt = null,
+    DateTime? ReadyAt = null,
+    DateTime? OutForDeliveryAt = null,
+    // 4-digit in-app pickup OTP, exposed only while the rider is at the
+    // customer's doorstep.
+    string? PickupOtp = null,
+    // 4-digit plaintext delivery OTP. Populated only while the order is
+    // OutForDelivery so the customer can show it to the rider at the door.
+    // Null in every other state.
+    string? DeliveryOtp = null,
+    // True when the customer chose "skip count" — rider/facility will add
+    // items at pickup and the bill will be calculated then.
+    bool IsAwaitingCount = false,
+    // True when the customer requested an ASAP / urgent pickup; the urgent fee
+    // charged (₹0 when the feature is free).
+    bool IsUrgent = false,
+    decimal UrgentFee = 0,
+    // Amount paid from the rewards wallet (already deducted from TotalAmount).
+    decimal WalletDiscount = 0,
+    // Golden-hour pickup (decided server-side) and the bonus coins it earns on delivery.
+    bool IsGoldenHour = false,
+    int GoldenHourCoins = 0,
+    // What the customer asked for on a skip-count order (applied at count).
+    int CoinsRequested = 0,
+    bool WalletRequested = false,
+    string? AcceptedTermsVersion = null,
+    string? PaymentMethod = null,
+    string? Source = null);
+
+public record OrderItemDto(
+    Guid Id, string ServiceName, string? GarmentTypeName,
+    string? TreatmentName, decimal TreatmentMultiplier,
+    int Quantity, decimal PricePerPiece, decimal Subtotal);
+
+// Date is contextual: in availability listings it's the queried date, in
+// order details it's the booked pickup date. Templates themselves are
+// date-less — see AdminSlotDto for the raw template view.
+public record SlotDto(Guid Id, DateOnly? Date, TimeOnly StartTime, TimeOnly EndTime, int Available,
+    // Golden hour: the one slot per day that earns bonus coins on delivery.
+    bool IsGoldenHour = false, int GoldenHourCoins = 0);
+
+public record AssignmentDto(Guid RiderId, string? RiderName, string Type, string Status, DateTime AssignedAt);
+
+public record UpdateOrderStatusRequest(string Status);
+// Body for PATCH /me/job/{id}/items (rider) and PATCH /facility/orders/{id}/items
+// (facility staff). Replaces the order's items with the supplied list.
+public record UpdateOrderItemsRequest(List<OrderItemRequest> Items);
+// Body for POST /api/orders/{id}/cancel — optional reason captured for
+// analytics. Stored in FacilityNotes today; promote to a dedicated column
+// when we want to slice by reason.
+public record CancelOrderRequest(string? Reason);
+
+public record RescheduleOrderRequest(Guid? PickupSlotId, DateOnly? PickupDate);
+public record ChangeOrderAddressRequest(Guid AddressId);
+
+public record RepeatOrderRequest(Guid OriginalOrderId, Guid AddressId, Guid? PickupSlotId, DateOnly? PickupDate, Guid? InstallationId = null);
+
+public record OrderRatingRequest(int Rating, string? Comment);

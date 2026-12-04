@@ -1,0 +1,88 @@
+phase:
+  number: 3
+  name: Company, Legal & Compliance
+  description: Registrations, policies and cover. Most of it gates the bank loan.
+
+tasks:
+  - key: p03-entity
+    title: Incorporate the legal entity
+    priority: P0
+    status: to_confirm
+    description: The bank will not move past document collection without this.
+    subtasks:
+      - { key: p03-entity-structure, title: Decide the structure (Pvt Ltd / LLP / proprietorship), status: to_confirm }
+      - { key: p03-entity-incorporate, title: Complete incorporation, status: to_confirm }
+      - { key: p03-entity-pan, title: PAN, status: to_confirm }
+      - { key: p03-entity-tan, title: TAN, status: not_started }
+      - { key: p03-entity-moa, title: MOA / AOA on file, status: not_started }
+
+  - key: p03-gst
+    title: GST registration
+    priority: P0
+    status: to_confirm
+    description: Needed for B2B invoicing and for machinery input credit.
+
+  - key: p03-udyam
+    title: Udyam / MSME registration
+    priority: P0
+    status: not_started
+    description: Unlocks the MSME loan schemes and better interest terms.
+
+  - key: p03-bank-account
+    title: Open the current account
+    priority: P0
+    status: not_started
+    description: Must be with the lending bank or the loan account gets messy.
+
+  - key: p03-shops
+    title: Shops & Establishment registration for the hub
+    priority: P1
+    status: not_started
+
+  - key: p03-brand
+    title: Secure the PEZVO brand
+    priority: P1
+    status: to_confirm
+    subtasks:
+      - { key: p03-brand-search, title: Trademark search for conflicts, status: to_confirm }
+      - { key: p03-brand-apply, title: File the trademark application, status: not_started }
+      - { key: p03-brand-domain, title: Confirm pezvo.com ownership and renewal, status: done }
+
+  - key: p03-policies
+    title: Write the customer-facing policies
+    description: >
+      These are what you point at when a customer disputes a damaged saree. Vague policies
+      cost more than the garment.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p03-pol-terms, title: Terms & conditions, status: not_started }
+      - { key: p03-pol-privacy, title: Privacy policy (required for the app stores), status: to_confirm }
+      - { key: p03-pol-cancel, title: Cancellation policy, status: not_started }
+      - { key: p03-pol-refund, title: Refund policy, status: not_started }
+      - { key: p03-pol-damage, title: Garment damage policy with a compensation cap, status: not_started, priority: P0 }
+      - { key: p03-pol-loss, title: Garment loss policy, status: not_started, priority: P0 }
+      - { key: p03-pol-dispute, title: Customer dispute process, status: not_started }
+
+  - key: p03-agreements
+    title: Prepare the standard agreements
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p03-agr-employment, title: Employment agreement template, status: not_started }
+      - { key: p03-agr-nda, title: NDA template, status: not_started }
+      - { key: p03-agr-vendor, title: Vendor agreement template, status: not_started }
+
+  - key: p03-insurance
+    title: Put the insurance cover in place
+    description: >
+      Garment-in-custody cover is the one people forget. A single mishandled bridal
+      lehenga can exceed a month of margin.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p03-ins-fire, title: Fire insurance for the hub, status: not_started }
+      - { key: p03-ins-equipment, title: Equipment insurance, status: not_started }
+      - { key: p03-ins-custody, title: Garment-in-custody cover, status: not_started, priority: P0 }
+      - { key: p03-ins-transit, title: Transit cover for pickup and delivery, status: not_started }
+      - { key: p03-ins-liability, title: Public liability cover, status: not_started }

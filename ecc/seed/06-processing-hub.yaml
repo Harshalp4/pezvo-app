@@ -1,0 +1,124 @@
+phase:
+  number: 6
+  name: Processing Hub
+  description: >
+    The building. Utilities are what actually delay a laundry hub — three-phase power,
+    water and drainage take longer to arrange than the lease does.
+
+tasks:
+  - key: p06-property
+    title: Find and secure the hub property
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-prop-shortlist, title: Shortlist five properties of 800+ sq ft, status: not_started }
+      - { key: p06-prop-power, title: Confirm three-phase power is available at each, status: not_started, priority: P0 }
+      - { key: p06-prop-water, title: Confirm water supply and storage feasibility, status: not_started, priority: P0 }
+      - { key: p06-prop-drainage, title: Confirm drainage can take high-volume effluent, status: not_started, priority: P0 }
+      - { key: p06-prop-access, title: Check vehicle access and loading space, status: not_started }
+      - { key: p06-prop-ground, title: Prefer ground floor — machines are heavy and wet, status: not_started }
+      - { key: p06-prop-expansion, title: Check room to add machines later, status: not_started }
+      - { key: p06-prop-negotiate, title: Negotiate rent, deposit and lock-in, status: not_started }
+      - { key: p06-prop-lease, title: Sign the lease, status: not_started, priority: P0 }
+
+  - key: p06-architect
+    title: Appoint an architect and get the hub layout drawn
+    description: >
+      A laundry hub is a one-way flow — dirty in at one end, clean out at the other, with
+      no crossing. Getting that wrong in concrete is expensive to undo, so it is drawn
+      before any civil work starts.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-arch-appoint, title: Shortlist and appoint an architect or design consultant, status: not_started }
+      - { key: p06-arch-brief, title: Write the design brief with machine list and daily volume, status: not_started }
+      - { key: p06-arch-survey, title: Site survey and measured drawing, status: not_started }
+      - { key: p06-arch-flow, title: Agree the dirty-to-clean one-way flow, status: not_started, priority: P0 }
+      - { key: p06-arch-layout, title: Floor plan with every zone marked, status: not_started }
+      - { key: p06-arch-machine, title: Machine placement drawing with service clearances, status: not_started, priority: P0 }
+      - { key: p06-arch-utility, title: Utility schedule — power, water, drain, steam, exhaust per machine, status: not_started, priority: P0 }
+      - { key: p06-arch-elevation, title: Elevations and finishes, status: not_started }
+      - { key: p06-arch-boq, title: Bill of quantities for the civil contractor, status: not_started }
+      - { key: p06-arch-signoff, title: Founder sign-off on the final drawing, status: not_started, priority: P0 }
+
+  - key: p06-zones
+    title: Lay out every operating zone
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-zone-intake, title: Dirty garment intake and counting, status: not_started }
+      - { key: p06-zone-sorting, title: Sorting area, status: not_started }
+      - { key: p06-zone-stain, title: Stain treatment and spotting station, status: not_started }
+      - { key: p06-zone-wash, title: Washing bay, status: not_started }
+      - { key: p06-zone-dryclean, title: Dry-cleaning bay with solvent handling, status: not_started }
+      - { key: p06-zone-dry, title: Drying area, status: not_started }
+      - { key: p06-zone-iron, title: Ironing and finishing, status: not_started }
+      - { key: p06-zone-qc, title: QC station with good lighting, status: not_started }
+      - { key: p06-zone-packing, title: Packaging area, status: not_started }
+      - { key: p06-zone-dispatch, title: Dispatch and ready-order racking, status: not_started }
+      - { key: p06-zone-chemical, title: Chemical storage, ventilated and locked, status: not_started, priority: P0 }
+      - { key: p06-zone-staff, title: Staff area, washroom and lockers, status: not_started }
+      - { key: p06-zone-office, title: Office and admin desk, status: not_started }
+
+  - key: p06-power
+    title: Electrical work
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-pow-load, title: Calculate total connected load from the machine list, status: not_started, priority: P0 }
+      - { key: p06-pow-apply, title: Apply for the three-phase commercial connection, status: not_started, priority: P0 }
+      - { key: p06-pow-sanction, title: Load sanctioned by the utility, status: not_started, priority: P0 }
+      - { key: p06-pow-panel, title: Main panel, MCB and distribution installed, status: not_started }
+      - { key: p06-pow-earthing, title: Earthing done and tested, status: not_started }
+      - { key: p06-pow-points, title: Machine points wired to the utility schedule, status: not_started }
+      - { key: p06-pow-backup, title: Backup power decided and installed, status: not_started }
+      - { key: p06-pow-meter, title: Separate metering to track cost per kg, status: not_started }
+
+  - key: p06-water
+    title: Water and drainage
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-wat-supply, title: Confirm daily water availability against machine demand, status: not_started, priority: P0 }
+      - { key: p06-wat-tank, title: Storage tank sized for a full day of production, status: not_started }
+      - { key: p06-wat-hardness, title: Test water hardness, status: not_started, priority: P0 }
+      - { key: p06-wat-softener, title: Water softener installed — hard water ruins fabric and machines, status: not_started, priority: P0 }
+      - { key: p06-wat-plumbing, title: High-flow plumbing to each machine, status: not_started }
+      - { key: p06-wat-drain, title: Drainage sized for peak discharge without clogging, status: not_started, priority: P0 }
+      - { key: p06-wat-effluent, title: Effluent handling and any local compliance, status: not_started }
+
+  - key: p06-civil
+    title: Civil work and finishing
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p06-civ-contractor, title: Appoint the civil contractor against the BOQ, status: not_started }
+      - { key: p06-civ-flooring, title: Anti-skid flooring with slope to drains, status: not_started }
+      - { key: p06-civ-plinth, title: Machine plinths and foundations, status: not_started }
+      - { key: p06-civ-partition, title: Partitions between wet and dry zones, status: not_started }
+      - { key: p06-civ-paint, title: Painting and wall finishes, status: not_started }
+      - { key: p06-civ-lighting, title: Lighting, bright at QC and finishing, status: not_started }
+      - { key: p06-civ-complete, title: Civil work signed off, status: not_started }
+
+  - key: p06-ventilation
+    title: Ventilation, steam and safety
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p06-vent-exhaust, title: Exhaust for dryers and the ironing area, status: not_started }
+      - { key: p06-vent-air, title: Cross ventilation for the solvent area, status: not_started, priority: P0 }
+      - { key: p06-vent-boiler, title: Boiler room with correct clearances, status: not_started }
+      - { key: p06-vent-steam, title: Steam lines lagged and pressure tested, status: not_started }
+      - { key: p06-vent-fire, title: Fire extinguishers of the right class installed, status: not_started, priority: P0 }
+      - { key: p06-vent-firenoc, title: Fire NOC where required, status: not_started }
+      - { key: p06-vent-firstaid, title: First aid kit and emergency numbers displayed, status: not_started }
+
+  - key: p06-security
+    title: Security and monitoring
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p06-sec-cctv, title: CCTV covering intake, QC, packing and dispatch, status: not_started }
+      - { key: p06-sec-storage, title: Recording retained for at least 30 days, status: not_started }
+      - { key: p06-sec-locks, title: Locks on chemical store and finished-goods racking, status: not_started }
+      - { key: p06-sec-highvalue, title: Separate secured storage for high-value garments, status: not_started, priority: P0 }

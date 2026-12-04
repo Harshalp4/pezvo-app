@@ -1,0 +1,262 @@
+<title>Pezvo Rewards Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference for the team, read like a policy handbook
+   IDEA a Pezvo bill: every benefit is a line on the receipt, in the order the server applies it
+   PICTURE a large receipt showing a real bill flowing through each discount, ending at what the customer pays
+   COLOUR Pezvo teal #044F60 ground, warm ivory, gold #D4A35B for money earned, gold ink #896026 on light
+   TYPE Rubik 700 for headings and figures, Rubik 400 for text (the app's own face)
+   LAYOUT laptop: title + summary left, receipt right on teal; then white bands. phone: title, receipt, sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f2,#0d2328);--card:light-dark(#ffffff,#13323a);--ink:light-dark(#17323a,#eef3f2);--soft:light-dark(#4d6268,#a9bcbf);--line:light-dark(#e3ddd1,#24454d);--teal:#044F60;--teal2:#07627A;--gold:#D4A35B;--goldink:light-dark(#896026,#e8c48a);--tint:light-dark(#f5ebdc,#2a2a1c);--red:light-dark(#9b3b3b,#f0a3a3);--redtint:light-dark(#f6ecec,#3a2224)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.hero{background:linear-gradient(135deg,var(--teal2),var(--teal));color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 3rem);border-bottom:3px solid var(--gold)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,56px);align-items:center}
+h1{font-size:clamp(34px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px}
+.hero p{color:#d6e7ea;font-size:17px;max-width:34em;margin:0 0 12px}
+.ask{background:rgba(212,163,91,.14);border:1px solid var(--gold);border-radius:14px;padding:14px 16px;margin-top:18px}
+.ask b{color:#F2D9B0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+nav a{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:5px 12px;font-size:14px}
+nav a:hover{border-color:var(--gold);color:#F2D9B0}
+.receipt{background:#fffdf8;color:#17323a;border-radius:16px;padding:20px 20px 16px;box-shadow:0 18px 40px rgba(0,0,0,.25);position:relative;border:1.5px solid var(--gold)}
+.receipt::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:12px;background:radial-gradient(circle at 8px -2px,transparent 8px,#fffdf8 9px) 0 0/16px 12px repeat-x}
+.receipt h3{margin:0;font-size:15px;display:flex;justify-content:space-between;gap:10px}
+.receipt .sub{font-size:13px;color:#5d6f73;margin:2px 0 12px}
+.rl{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px dashed #e0d8c8;font-size:14.5px}
+.rl i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#e6f0f2;color:#044F60}
+.rl.off span:last-child{color:#1f7a4d;font-weight:700;white-space:nowrap}
+.rl small{display:block;color:#6b7c80;font-size:12.5px;line-height:1.3}
+.rl.total{border-top:2px solid #17323a;font-weight:700;font-size:18px;padding-top:10px}
+.rl.total i{background:var(--gold);color:#30200B}
+.rl.earn{border-top:none;color:#896026;font-size:13.5px}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.lead{color:var(--soft);max-width:44em;margin:0 0 20px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0 0 8px;color:var(--soft)}
+.card ul{margin:6px 0 0;padding-left:18px}
+.card li{margin:3px 0}
+.gold{border-color:var(--gold);background:linear-gradient(180deg,var(--tint),var(--card))}
+.fig{font-weight:700;font-size:30px;color:var(--goldink);line-height:1.1}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;border-radius:20px;padding:2px 10px;white-space:nowrap;vertical-align:middle}
+.tag.live{background:#e6f0f2;color:#044F60}.tag.plan{background:var(--tint);color:var(--goldink);border:1px solid var(--gold)}.tag.fix{background:var(--redtint);color:var(--red)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13.5px;color:var(--soft);font-weight:500}
+td.n{white-space:nowrap;font-weight:700}
+.alt{background:light-dark(#f3efe6,#102b31)}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;counter-reset:s}
+.flow div{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--teal2);border-radius:12px;padding:12px;font-size:14.5px}
+.flow div:last-child{border-top-color:var(--gold)}
+.flow b{display:block;font-size:15.5px;margin-bottom:2px}
+.odds{display:grid;gap:8px}
+.odd{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14.5px}
+.bar{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--gold),#F2D9B0)}
+.odd span:last-child{text-align:right;font-weight:700}
+footer{color:var(--soft);font-size:13.5px}
+@media(max-width:900px){.hero .wrap,.grid2{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.grid3,.flow{grid-template-columns:minmax(0,1fr)}table{font-size:13.5px}th,td{padding:7px 5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--soft);font-weight:400}}
+</style>
+
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>How Pezvo rewards, coupons and benefits work</h1>
+      <p>Every benefit a customer can get, what earns it, what it's worth, how it lands on the bill, and where the admin changes it. Numbers come from the current code and settings (4 Dec 2026).</p>
+      <div class="ask"><b>New rule: first order for ₹1.</b> A customer's first order up to ₹250 costs ₹1. Above ₹250 they get ₹249 off. It is planned and not built yet; section 1 has the full rules.</div>
+      <nav>
+        <a href="#first">1. ₹1 first order</a><a href="#bill">2. How a bill is priced</a><a href="#coins">3. Coins</a><a href="#wallet">4. Wallet</a><a href="#coupons">5. Coupons</a><a href="#games">6. Games & loyalty</a><a href="#admin">7. Admin controls</a><a href="#fix">8. To fix</a>
+      </nav>
+    </div>
+    <div class="receipt" role="img" aria-label="Example bill: 4 items ₹316, coins minus ₹10, coupon PEZVO20 minus ₹61, wallet not used because a coupon is on, customer pays ₹245 and earns 24 coins">
+      <h3><span>Example bill</span><span>PZV-…-0031</span></h3>
+      <div class="sub">2 shirts + 1 pant dry clean, 1 saree · regular customer</div>
+      <div class="rl"><i>₹</i><span>Items total</span><span class="n">₹316</span></div>
+      <div class="rl off"><i>1</i><span>Pezvo coins<small>100 coins (max 10% of bill)</small></span><span>−₹10</span></div>
+      <div class="rl off"><i>2</i><span>Coupon PEZVO20<small>20% of ₹306, one code per order</small></span><span>−₹61</span></div>
+      <div class="rl"><i>3</i><span>Pezvo Wallet<small>coupon or wallet, not both: ₹100 kept for later</small></span><span class="n">₹0</span></div>
+      <div class="rl total"><i>=</i><span>Customer pays</span><span>₹245</span></div>
+      <div class="rl earn"><i style="background:#f5ebdc;color:#896026">+</i><span>Coins earned on delivery (1% back)</span><span>+24</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band" id="first">
+  <div class="wrap">
+    <h2>1. First order for ₹1 <span class="tag plan">Planned, not built</span></h2>
+    <p class="lead">The strongest reason to try Pezvo: the whole first order up to ₹250 for one rupee. It replaces the current welcome coupon (WELCOME150, ₹150 off on ₹299+), because it is better for every bill.</p>
+    <div class="grid2">
+      <div class="card gold">
+        <h3>The rule</h3>
+        <ul>
+          <li><b>Who:</b> a customer's first order that isn't cancelled. One per phone number, per address and per device.</li>
+          <li><b>Bill up to ₹250:</b> pays ₹1.</li>
+          <li><b>Bill above ₹250:</b> ₹249 off, pays the rest (₹400 bill pays ₹151).</li>
+          <li><b>Applied automatically</b> by the server. No code to type, and shown on the summary as "First order offer".</li>
+          <li><b>No stacking:</b> no other coupon on this order. Coins and wallet aren't needed on a ₹1 bill; above ₹250 they apply to the remainder.</li>
+          <li><b>Rider-counts orders:</b> applied when the rider finishes counting.</li>
+          <li><b>Cancelled first order:</b> the offer stays available for the next order.</li>
+          <li><b>Minimum items:</b> the usual 3-item minimum still applies.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Worked examples</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Items total</th><th>Offer</th><th>Customer pays</th></tr></thead>
+          <tbody>
+            <tr><td class="n">₹67</td><td>−₹66</td><td class="n">₹1</td></tr>
+            <tr><td class="n">₹180</td><td>−₹179</td><td class="n">₹1</td></tr>
+            <tr><td class="n">₹250</td><td>−₹249</td><td class="n">₹1</td></tr>
+            <tr><td class="n">₹316</td><td>−₹249</td><td class="n">₹67</td></tr>
+            <tr><td class="n">₹600</td><td>−₹249</td><td class="n">₹351</td></tr>
+          </tbody>
+        </table></div>
+        <p style="margin-top:12px">Cost to Pezvo: at most ₹249 per new customer, about ₹150–200 on a typical first order. That is in line with today's WELCOME150 (₹150) but much easier to explain.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h3>To build it</h3>
+      <p>API: an automatic first-order discount in OrderService (first-order check already exists for promo codes), plus a phone, address and device check. App: show it on the summary, home and Offers. Admin: a switch, the ₹250 cap and the ₹1 price in Settings. Turn off WELCOME150 when it goes live.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="bill">
+  <div class="wrap">
+    <h2>2. How a bill is priced</h2>
+    <p class="lead">The server applies benefits in this order, every time the bill is worked out (at booking, and again after the rider counts). The app shows the same maths on the Order Summary.</p>
+    <div class="flow">
+      <div><b>Items total</b>Prices × quantities. Express delivery is free.</div>
+      <div><b>Coins</b>Up to 10% of the bill. 10 coins = ₹1.</div>
+      <div><b>Student</b>20% off for verified students.</div>
+      <div><b>Admin discount</b>A per-customer discount set by the team.</div>
+      <div><b>One coupon</b>A personal coupon or a public promo code.</div>
+      <div><b>Wallet last</b>Pays what is left, up to the balance, only when no coupon is used.</div>
+    </div>
+    <p style="margin-top:14px;color:var(--soft)">Rider-counts orders show "to be calculated at pickup"; coins and wallet are reserved as a wish and applied to the counted bill. If an order is cancelled, everything comes back: coins, wallet money, the coupon and the promo use.</p>
+  </div>
+</section>
+
+<section class="band" id="coins">
+  <div class="wrap">
+    <h2>3. Pezvo coins</h2>
+    <p class="lead">Loyalty points. 10 coins are worth ₹1. They can pay up to 10% of a bill, or be converted into wallet money.</p>
+    <div class="grid3">
+      <div class="card"><div class="fig">1% back</div><h3>On every delivered order</h3><p>₹500 bill earns 50 coins (₹5), credited on delivery.</p></div>
+      <div class="card"><div class="fig">+20</div><h3>Golden hour</h3><p>One pickup slot a day is marked golden. Booking it earns 20 bonus coins on delivery.</p></div>
+      <div class="card"><div class="fig">5 → 50</div><h3>Daily streak</h3><p>Opening the app daily: 5, 5, 10, 10, 15, 20, 50 coins over 7 days, then it repeats.</p></div>
+      <div class="card"><div class="fig">+50</div><h3>Referral</h3><p>When a friend places their first order, both get 50 coins (₹5).</p></div>
+      <div class="card"><div class="fig">100 = ₹10</div><h3>Convert to wallet</h3><p>From 100 coins upward, on the Wallet screen.</p></div>
+      <div class="card"><div class="fig">Tiers</div><h3>Silver → Diamond</h3><p>Gold at 500 coins, Platinum 1,500, Diamond 3,000. Shown on the profile; no extra perks yet.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="wallet">
+  <div class="wrap grid2">
+    <div>
+      <h2>4. Pezvo Wallet</h2>
+      <p class="lead">Real rupees that only Pezvo puts in. Customers can't top it up. It pays automatically at checkout, after every other discount, and the customer can switch it off for an order.</p>
+      <div class="card"><h3>Money goes in from</h3><ul><li>Scratch card wins after delivery (₹10, ₹20 or ₹50)</li><li>Converted coins (100 coins = ₹10)</li><li>Gift cards redeemed with a code</li><li>Refunds when a paid order is cancelled</li><li>Manual credits by the team (customer page in admin)</li></ul></div>
+    </div>
+    <div class="card gold">
+      <h3>Rules</h3>
+      <ul><li>Applied last, never more than the remaining bill</li><li><b>Coupon or wallet, not both</b> (admin switch "Coupon or wallet, not both", on by default). Applying a coupon switches the wallet off ("PEZVO20 applied. Your wallet ₹100 is kept for your next order"). Turning the wallet on removes the coupon, with Undo. The server enforces it too</li><li>Every rupee in or out is a line in the wallet history</li><li>Cancelled order: the wallet part is returned at once</li><li>No expiry today (expiry is still to be decided)</li></ul>
+      <h3 style="margin-top:14px">Gift cards <span class="tag live">Live</span></h3>
+      <p>The admin generates codes (PZGC-XXXX-XXXX) with an amount, quantity, optional expiry and note. The customer types the code on the Wallet screen and the amount is added. Each code works once. Buying gift cards in the app needs online payment first.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="coupons">
+  <div class="wrap">
+    <h2>5. Coupons and promo codes</h2>
+    <p class="lead">One code per order. The app picks the best one the customer owns automatically; they can choose another from the coupon list, which shows their coupons and every public offer.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Type</th><th>How it's given</th><th>Value</th><th>Rules</th></tr></thead>
+      <tbody>
+        <tr><td data-l="Type"><b>Welcome</b> (WELCOME150)</td><td data-l="Given">On sign-up</td><td data-l="Value" class="n">₹150 off</td><td data-l="Rules">Min ₹299, 30 days. To be replaced by the ₹1 first order.</td></tr>
+        <tr><td data-l="Type"><b>Spin win</b></td><td data-l="Given">Daily spin</td><td data-l="Value" class="n">5–25% off</td><td data-l="Rules">Min ₹199, 15 days</td></tr>
+        <tr><td data-l="Type"><b>Scratch win</b></td><td data-l="Given">After delivery</td><td data-l="Value" class="n">10% off</td><td data-l="Rules">Min ₹199, 15 days</td></tr>
+        <tr><td data-l="Type"><b>Wardrobe passport</b> (PASSPORT-…)</td><td data-l="Given">5 different services delivered</td><td data-l="Value" class="n">₹300 off</td><td data-l="Rules">Once per customer</td></tr>
+        <tr><td data-l="Type"><b>Public promo</b> (PEZVO20, FLASH30, banners)</td><td data-l="Given">Admin → Coupons; banners and festive banner can apply them</td><td data-l="Value" class="n">% or ₹ off</td><td data-l="Rules">Optional min, max discount, total and per-person limits, first-order-only flag</td></tr>
+        <tr><td data-l="Type"><b>Student</b></td><td data-l="Given">Verify in Account</td><td data-l="Value" class="n">20% off</td><td data-l="Rules">Every order, before coupons</td></tr>
+        <tr><td data-l="Type"><b>Admin discount</b></td><td data-l="Given">Team sets per customer</td><td data-l="Value" class="n">% or ₹ off</td><td data-l="Rules">Optional usage limit and expiry</td></tr>
+      </tbody>
+    </table></div>
+    <p style="color:var(--soft);margin-top:12px">A used coupon is released and a promo use is given back if the order is cancelled, by the customer or by the team. Every order records which code it used.</p>
+  </div>
+</section>
+
+<section class="band alt" id="games">
+  <div class="wrap grid2">
+    <div>
+      <h2>6. Games and loyalty</h2>
+      <p class="lead">Small reasons to come back. Each lives on Home or the Rewards tab.</p>
+      <div class="card"><h3>Scratch card after every delivery</h3>
+        <div class="odds" aria-label="Scratch card odds">
+          <div class="odd"><span>₹10 wallet</span><div class="bar" style="width:100%"></div><span>30%</span></div>
+          <div class="odd"><span>₹20 wallet</span><div class="bar" style="width:67%"></div><span>20%</span></div>
+          <div class="odd"><span>20 coins</span><div class="bar" style="width:67%"></div><span>20%</span></div>
+          <div class="odd"><span>10% coupon</span><div class="bar" style="width:40%"></div><span>12%</span></div>
+          <div class="odd"><span>Better luck</span><div class="bar" style="width:33%;opacity:.5"></div><span>10%</span></div>
+          <div class="odd"><span>₹50 wallet</span><div class="bar" style="width:27%"></div><span>8%</span></div>
+        </div>
+        <p style="margin-top:10px">Average value about ₹8.40 per delivered order, plus the coupon chance.</p>
+      </div>
+    </div>
+    <div class="grid2" style="align-content:start">
+      <div class="card"><h3>Daily spin</h3><p>One spin a day: 5, 10, 15, 20 or 25% off, or try again (about two in three spins win nothing).</p></div>
+      <div class="card"><h3>Wardrobe passport</h3><p>A stamp for each different service delivered. Five stamps give ₹300 off.</p></div>
+      <div class="card"><h3>Order milestones</h3><p>Badges at 1, 3, 5, 10, 25 and 50 orders (Welcome to Legend).</p></div>
+      <div class="card"><h3>Savings jar</h3><p>Home tile that fills with gold as coupons, coins and wallet save money; next jar every ₹500.</p></div>
+      <div class="card"><h3>Care promise seal</h3><p>Gold seal on the summary and order page with the promise text.</p></div>
+      <div class="card"><h3>Festive banner</h3><p>Seasonal home banner with dates and an optional code it applies.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="admin">
+  <div class="wrap">
+    <h2>7. Where the admin changes things</h2>
+    <p class="lead">Most values live in web admin and change without an app update.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>What</th><th>Where in admin</th><th>Now</th></tr></thead>
+      <tbody>
+        <tr><td data-l="What">Promo codes</td><td data-l="Where">Coupons</td><td data-l="Now">PEZVO20, FLASH30 …</td></tr>
+        <tr><td data-l="What">Gift cards</td><td data-l="Where">Gift cards (+ switch in Settings)</td><td data-l="Now">Off</td></tr>
+        <tr><td data-l="What">Golden hour on/off and coins</td><td data-l="Where">Settings → Golden hour</td><td data-l="Now">On, 20 coins</td></tr>
+        <tr><td data-l="What">Savings jar, festive banner, care promise</td><td data-l="Where">Settings → Customer app extras</td><td data-l="Now">Jar on, banner off, promise on</td></tr>
+        <tr><td data-l="What">Wallet credit or debit for one customer</td><td data-l="Where">Customers → customer page</td><td data-l="Now">Manual</td></tr>
+        <tr><td data-l="What">Per-customer discount</td><td data-l="Where">Customers → discounts</td><td data-l="Now">Manual</td></tr>
+        <tr><td data-l="What">Coin value, earn %, redeem cap, student %, referral coins, spin prizes, streak</td><td data-l="Where">App config (settings table)</td><td data-l="Now">₹0.10, 1%, 10%, 20%, 50, 8 segments, 5–50</td></tr>
+        <tr><td data-l="What">Welcome coupon</td><td data-l="Where">Server settings file (not in admin)</td><td data-l="Now">WELCOME150</td></tr>
+        <tr><td data-l="What">Scratch prizes, passport ₹300</td><td data-l="Where">In code (not in admin)</td><td data-l="Now">See section 6</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band alt" id="fix">
+  <div class="wrap">
+    <h2>8. Things that don't match yet <span class="tag fix">To fix</span></h2>
+    <div class="grid3">
+      <div class="card"><h3>Referral wording</h3><p>The app says "you both get ₹50 off", but each person gets 50 coins (₹5). Change the text, or the reward to ₹50 wallet each.</p></div>
+      <div class="card"><h3>Coin earn setting</h3><p>Settings has coins_earned_percent = 5, but the server reads coin_earn_percent (default 1%). Customers earn 1% today.</p></div>
+      <div class="card"><h3>Prizes in code</h3><p>Scratch prizes, the passport value and the welcome coupon can't be changed from admin. Worth moving to Settings.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap">Pezvo · internal guide · values read from the local Pezvo code and database on 4 December 2026. The ₹1 first order is a plan until it is built and switched on.</div></footer>

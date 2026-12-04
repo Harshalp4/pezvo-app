@@ -1,0 +1,36 @@
+phase:
+  number: 16
+  name: WhatsApp & CRM
+  description: >
+    Most customers in this catchment will order on WhatsApp long before they install an
+    app. Treat it as a primary channel, not a fallback.
+
+tasks:
+  - key: p16-whatsapp
+    title: WhatsApp ordering channel
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p16-wa-number, title: Dedicated business number secured, status: not_started }
+      - { key: p16-wa-account, title: WhatsApp Business account verified, status: not_started }
+      - { key: p16-wa-api, title: Business API or provider selected, status: not_started }
+      - { key: p16-wa-flow, title: Conversation flow designed end to end, status: not_started, priority: P0 }
+      - { key: p16-wa-templates, title: Message templates written and approved, status: not_started }
+      - { key: p16-wa-order, title: Order created in the backend from a WhatsApp conversation, status: not_started, priority: P0 }
+      - { key: p16-wa-status, title: Status updates fire automatically, status: not_started }
+      - { key: p16-wa-payment, title: Payment link sent and paid, status: not_started, priority: P0 }
+      - { key: p16-wa-review, title: Review request after delivery, status: not_started }
+      - { key: p16-wa-human, title: Handover to a human when the flow breaks, status: not_started, priority: P0 }
+
+  - key: p16-crm
+    title: Customer segments and lifecycle
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p16-crm-segments, title: Define the segments — new, repeat, high value, VIP, B2B, status: not_started }
+      - { key: p16-crm-inactive, title: Inactive triggers at 30, 60 and 90 days, status: not_started }
+      - { key: p16-crm-welcome, title: Welcome sequence for a first order, status: not_started }
+      - { key: p16-crm-winback, title: Win-back campaign for lapsed customers, status: not_started }
+      - { key: p16-crm-vip, title: VIP treatment rules, status: not_started }
+      - { key: p16-crm-referral, title: Referral programme, status: not_started }
+      - { key: p16-crm-complaint, title: Flag and follow up complaint customers, status: not_started, priority: P0 }

@@ -1,0 +1,127 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Website enquiries</h1>
+      <p class="sub">
+        Callback requests from pezvo.com. We promise a call within 15 minutes, 9am–9pm.
+      </p>
+    </div>
+    <button class="btn-secondary" (click)="load()" [disabled]="loading()">
+      {{ loading() ? 'Refreshing…' : 'Refresh' }}
+    </button>
+  </header>
+
+  <div class="toolbar">
+    <div class="filters">
+      <button
+        class="chip"
+        [class.on]="filter() === ''"
+        (click)="setFilter('')"
+      >All</button>
+      <button
+        *ngFor="let s of statuses"
+        class="chip"
+        [class.on]="filter() === s"
+        (click)="setFilter(s)"
+      >
+        {{ s }}
+        <span class="count" *ngIf="s === 'New' && newCount() > 0">{{ newCount() }}</span>
+      </button>
+    </div>
+
+    <input
+      class="search"
+      type="search"
+      placeholder="Search name, phone, pincode, service…"
+      [ngModel]="search()"
+      (ngModelChange)="onSearch($event)"
+    />
+  </div>
+
+  <p class="error" *ngIf="error()">{{ error() }}</p>
+
+  <p class="empty" *ngIf="!loading() && visible().length === 0">
+    No enquiries here yet. New callback requests from the website appear immediately.
+  </p>
+
+  <div class="table-wrap" *ngIf="visible().length > 0">
+    <table>
+      <thead>
+        <tr>
+          <th>Received</th>
+          <th>Name</th>
+          <th>Phone</th>
+          <th>Service</th>
+          <th>Area</th>
+          <th>Slot</th>
+          <th>Channel</th>
+          <th>Source</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let l of visible()" [class.overdue]="isOverdue(l)">
+          <td class="mono nowrap">
+            {{ waitLabel(l) }}
+            <span class="flag" *ngIf="isOverdue(l)" title="Past the 15-minute promise">late</span>
+            <div class="muted">{{ l.createdAt | date: 'd MMM, HH:mm' }}</div>
+          </td>
+          <td>
+            <strong>{{ l.name }}</strong>
+            <div class="muted" *ngIf="l.notes">{{ l.notes }}</div>
+          </td>
+          <td class="mono nowrap phone">{{ displayPhone(l) }}</td>
+          <td>{{ l.service || '—' }}</td>
+          <td class="mono">{{ l.pincode || l.area || '—' }}</td>
+          <td>{{ l.preferredSlot || '—' }}</td>
+          <td>
+            <span class="chan" [class.mobile]="isMobile(l.source)">
+              {{ isMobile(l.source) ? '📱 Mobile' : '🌐 Web' }}
+            </span>
+          </td>
+          <td>
+            <span class="src">{{ l.source || 'site' }}</span>
+            <div class="muted utm" *ngIf="l.utm">{{ l.utm }}</div>
+          </td>
+          <td>
+            <select
+              [ngModel]="l.status"
+              (ngModelChange)="setStatus(l, $event)"
+              [disabled]="savingId() === l.id"
+              class="status"
+              [attr.data-status]="l.status"
+            >
+              <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+            </select>
+          </td>
+          <td class="actions nowrap">
+            <a class="act" [href]="telHref(l)" title="Call">Call</a>
+            <a class="act" [href]="whatsappHref(l)" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a>
+            <button
+              *ngIf="perms.has('orders.create')"
+              class="act book"
+              (click)="book(l)"
+              title="Create an order for this customer"
+            >＋ Order</button>
+            <button
+              class="act del"
+              (click)="remove(l)"
+              [disabled]="deletingId() === l.id"
+              title="Delete this enquiry"
+            >🗑</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="pager">
+      <span class="range">{{ rangeLabel() }}</span>
+      <div class="pgbtns">
+        <button (click)="prevPage()" [disabled]="!canPrev() || loading()">‹ Prev</button>
+        <span class="pageno">Page {{ page() }} / {{ pageCount() }}</span>
+        <button (click)="nextPage()" [disabled]="!canNext() || loading()">Next ›</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,239 @@
+// Incoming-call-style full-screen alert for a new/urgent pickup. Takes over the
+// whole screen, loops the siren + vibrates, and can ONLY be dismissed by the
+// rider tapping a button ("On the way" / "Dismiss") — so we know they saw it.
+// Wakes the app even when closed/locked via the Android full-screen intent.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/core/constants/app_colors.dart';
+import 'package:pezvo_operations/core/services/local_notifications_service.dart';
+import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
+import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
+
+class IncomingAlertArgs {
+  final String? orderId;
+  final String? orderNumber;
+  final String? area;
+  final String? address; // full pickup address (where to go)
+  final int? itemCount; // number of garments (what to expect)
+  final bool urgent;
+  const IncomingAlertArgs({
+    this.orderId,
+    this.orderNumber,
+    this.area,
+    this.address,
+    this.itemCount,
+    this.urgent = true,
+  });
+}
+
+class IncomingAlertScreen extends ConsumerStatefulWidget {
+  final IncomingAlertArgs args;
+  const IncomingAlertScreen({super.key, required this.args});
+
+  @override
+  ConsumerState<IncomingAlertScreen> createState() => _IncomingAlertScreenState();
+}
+
+class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+    // Ring until the rider acts (siren + vibration loop, with a safety cap).
+    UrgentAlarmService.instance.start();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  void _stopAndClose() {
+    UrgentAlarmService.instance.stop();
+    // Clear the sticky incoming-call notification now that it's acknowledged.
+    LocalNotificationsService.instance.cancelJobAlert(widget.args.orderId);
+  }
+
+  void _onTheWay() {
+    _stopAndClose();
+    final auth = ref.read(authProvider);
+    // Route to the pickup pool so the rider/operator can grab/start it.
+    if (auth.isOperator) {
+      context.go('/operator/dashboard');
+    } else {
+      context.go('/rider/dashboard');
+    }
+  }
+
+  Future<void> _dismiss() async {
+    // Confirm so an urgent job isn't lost to an accidental tap. The siren keeps
+    // ringing behind the dialog until they actually confirm.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF03222A),
+        title: const Text('Dismiss this pickup?',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        content: Text(
+          'It will stay in the pickup pool for someone else to take. You can still grab it from your dashboard.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Keep alert',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Dismiss',
+                style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    _stopAndClose();
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      final auth = ref.read(authProvider);
+      context.go(auth.isOperator ? '/operator/dashboard' : '/rider/dashboard');
+    }
+  }
+
+  Widget _alertInfoRow(IconData icon, String text, Color accent) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: accent),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600, height: 1.35),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final urgent = widget.args.urgent;
+    final accent = urgent ? const Color(0xFFEF4444) : AppColors.primary;
+    final title = urgent ? '⚡ URGENT pickup' : 'New pickup';
+    final area = widget.args.area;
+    final orderNo = widget.args.orderNumber;
+    // Prefer the full address; fall back to the area/locality.
+    final where = (widget.args.address != null && widget.args.address!.isNotEmpty)
+        ? widget.args.address!
+        : (area ?? '');
+    final items = widget.args.itemCount ?? 0;
+
+    return PopScope(
+      canPop: false, // can't back out — must choose a button
+      child: Scaffold(
+        backgroundColor: const Color(0xFF01161B),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              children: [
+                const Spacer(flex: 2),
+                // Pulsing ring + icon
+                ScaleTransition(
+                  scale: Tween(begin: 0.94, end: 1.08).animate(
+                    CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
+                  ),
+                  child: Container(
+                    width: 128,
+                    height: 128,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent.withValues(alpha: 0.15),
+                      border: Border.all(color: accent, width: 2),
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 40, spreadRadius: 4)],
+                    ),
+                    child: Icon(urgent ? Icons.bolt_rounded : Icons.local_shipping_rounded, color: accent, size: 60),
+                  ),
+                ),
+                const SizedBox(height: 34),
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Text(
+                  urgent
+                      ? 'Respond before someone else does'
+                      : 'A new pickup is ready',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14),
+                ),
+                const SizedBox(height: 20),
+                // At-a-glance detail card: where to go + what to expect.
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (where.isNotEmpty)
+                        _alertInfoRow(Icons.location_on_rounded, where, accent),
+                      if (items > 0) ...[
+                        if (where.isNotEmpty) const SizedBox(height: 12),
+                        _alertInfoRow(Icons.checkroom_rounded,
+                            '$items ${items == 1 ? 'item' : 'items'} to collect', accent),
+                      ],
+                      if (orderNo != null && orderNo.isNotEmpty) ...[
+                        if (where.isNotEmpty || items > 0) const SizedBox(height: 12),
+                        _alertInfoRow(Icons.receipt_long_rounded, 'Order #$orderNo', accent),
+                      ],
+                    ],
+                  ),
+                ),
+                const Spacer(flex: 3),
+                // Primary action — stops the siren, we know they saw it.
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _onTheWay,
+                    icon: const Icon(Icons.two_wheeler_rounded),
+                    label: const Text('On the way'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: _dismiss,
+                  child: Text('Dismiss', style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 15)),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

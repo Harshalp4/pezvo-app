@@ -1,0 +1,39 @@
+00:00 +0: loading /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/core/services/install_attribution_test.dart
+00:00 +0: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/order_pickup_date_test.dart: order date wins over reusable slot date
+00:00 +1: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/order_pickup_date_test.dart: order date wins over reusable slot date
+00:00 +2: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +3: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +4: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +5: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +6: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +7: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +8: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +9: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +10: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +11: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/orders/home_service_picker_test.dart: quick pickup opens scheduling without choosing services
+00:00 +12: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.light 1.0x
+00:00 +13: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.light 2.0x
+00:00 +14: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.light 3.2x
+00:00 +15: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.dark 1.0x
+00:00 +16: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.dark 2.0x
+00:00 +17: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 375.0x812.0 ThemeMode.dark 3.2x
+00:00 +18: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.light 1.0x
+00:00 +19: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.light 2.0x
+00:00 +20: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.light 3.2x
+00:00 +21: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.dark 1.0x
+00:00 +22: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.dark 2.0x
+00:00 +23: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 812.0x375.0 ThemeMode.dark 3.2x
+00:00 +24: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.light 1.0x
+00:00 +25: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.light 2.0x
+00:01 +26: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.light 3.2x
+00:01 +27: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.dark 1.0x
+00:01 +28: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.dark 2.0x
+00:01 +29: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home layout 768.0x1024.0 ThemeMode.dark 3.2x
+00:01 +30: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: home labels and tap targets are accessible
+00:01 +31: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: care requests keep free text, deduplicate, and can be cleared
+00:01 +32: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: care choices persist only after explicit save
+00:01 +33: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: offline preview walks through pickup without placing an order
+00:01 +34: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: Pezvo home visual ThemeMode.light
+00:01 +35: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: Pezvo home visual ThemeMode.dark
+00:01 +36: /Users/harshalpatil/PRESSO/PRESSO/pezvo_app/test/features/home/pezvo_experience_test.dart: (tearDownAll)
+00:01 +36: All tests passed!

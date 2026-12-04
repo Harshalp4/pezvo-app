@@ -1,0 +1,59 @@
+phase:
+  number: 26
+  name: Expansion
+  description: >
+    Navi Mumbai, then Mumbai, Thane and beyond. Nothing opens until the gates below are
+    genuinely passed, because a second centre doubles a problem as easily as a profit.
+
+tasks:
+  - key: p26-gates
+    title: Set the expansion gates
+    description: Written before there is pressure to ignore them.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p26-gate-profit, title: Existing centre profitable for three months, status: not_started, priority: P0 }
+      - { key: p26-gate-utilisation, title: Hub utilisation above the agreed threshold, status: not_started, priority: P0 }
+      - { key: p26-gate-quality, title: Quality metrics at target, status: not_started, priority: P0 }
+      - { key: p26-gate-ontime, title: On-time delivery at target, status: not_started, priority: P0 }
+      - { key: p26-gate-cac, title: CAC within target, status: not_started }
+      - { key: p26-gate-repeat, title: Repeat rate at target, status: not_started, priority: P0 }
+      - { key: p26-gate-cash, title: Cash runway sufficient after the new investment, status: not_started, priority: P0 }
+      - { key: p26-gate-team, title: A trained manager available who is not a founder, status: not_started, priority: P0 }
+
+  - key: p26-capacity
+    title: Hub capacity planning
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p26-cap-current, title: Measure actual hub capacity in kg per day, status: not_started }
+      - { key: p26-cap-headroom, title: Headroom before a second shift is needed, status: not_started }
+      - { key: p26-cap-shift, title: Second shift plan, status: not_started }
+      - { key: p26-cap-hub2, title: Trigger point for a second processing hub, status: not_started, priority: P0 }
+
+  - key: p26-navi
+    title: Navi Mumbai — additional centres
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p26-navi-map, title: Map the next three catchments, status: not_started }
+      - { key: p26-navi-centre2, title: Centre two opened, status: not_started }
+      - { key: p26-navi-centre3, title: Centre three opened, status: not_started }
+
+  - key: p26-mumbai
+    title: Mumbai and Thane
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p26-mum-study, title: Market study for Mumbai, status: not_started }
+      - { key: p26-mum-model, title: Decide hub-and-spoke versus a new local hub, status: not_started, priority: P0 }
+      - { key: p26-mum-thane, title: Thane feasibility, status: not_started }
+
+  - key: p26-beyond
+    title: Beyond Maharashtra
+    priority: P3
+    status: not_started
+    subtasks:
+      - { key: p26-bey-cities, title: Shortlist target cities, status: not_started }
+      - { key: p26-bey-model, title: Confirm the franchise model works at distance, status: not_started }
+      - { key: p26-bey-capital, title: Capital plan for multi-city, status: not_started }

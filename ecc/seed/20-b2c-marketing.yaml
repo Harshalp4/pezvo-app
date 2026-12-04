@@ -1,0 +1,169 @@
+phase:
+  number: 20
+  name: B2C Marketing
+  description: >
+    Every channel PEZVO can realistically use, each with a budget and a cost per acquired
+    customer. A campaign running is not a campaign working — CAC decides.
+
+tasks:
+  - key: p20-foundation
+    title: Marketing foundation
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p20-fnd-positioning, title: Write the one-line positioning used in every ad, status: not_started }
+      - { key: p20-fnd-offer, title: Design the first-order offer and check its margin, status: not_started, priority: P0 }
+      - { key: p20-fnd-budget, title: Monthly marketing budget agreed, status: not_started, priority: P0 }
+      - { key: p20-fnd-cac, title: Target CAC set from the LTV model, status: not_started, priority: P0 }
+      - { key: p20-fnd-tracking, title: Every channel tagged so CAC is attributable, status: not_started, priority: P0 }
+      - { key: p20-fnd-creative, title: Core creative kit — photos, before and after, testimonials, status: not_started }
+
+  - key: p20-gmb
+    title: Google Business Profile and local SEO
+    description: >
+      When someone types "dry cleaner near me", the businesses at the top get the order.
+      This is the highest-intent, lowest-cost channel available.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p20-gmb-create, title: Profile created for the centre, status: not_started, priority: P0 }
+      - { key: p20-gmb-verify, title: Address verified, status: not_started, priority: P0 }
+      - { key: p20-gmb-complete, title: Services, hours, area and photos complete, status: not_started }
+      - { key: p20-gmb-photos, title: Twenty real photos uploaded, status: not_started }
+      - { key: p20-gmb-posts, title: Weekly posting routine, status: not_started }
+      - { key: p20-gmb-reviews, title: Review request built into the delivery flow, status: not_started, priority: P0 }
+      - { key: p20-gmb-respond, title: Every review answered within 48 hours, status: not_started }
+      - { key: p20-gmb-maps, title: Appearing in the local map pack for target keywords, status: not_started }
+
+  - key: p20-seo
+    title: Website SEO
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p20-seo-keywords, title: Keyword list for the catchment, status: not_started }
+      - { key: p20-seo-pages, title: Location and service landing pages, status: not_started }
+      - { key: p20-seo-onpage, title: Titles, meta and schema markup, status: not_started }
+      - { key: p20-seo-speed, title: Page speed and mobile usability, status: not_started }
+      - { key: p20-seo-content, title: Content plan — fabric care and stain guides, status: not_started }
+      - { key: p20-seo-listings, title: Listed on JustDial, Sulekha and local directories, status: not_started }
+
+  - key: p20-meta
+    title: Meta Ads — Facebook and Instagram
+    priority: P1
+    status: in_progress
+    subtasks:
+      - { key: p20-meta-account, title: Business Manager and ad account set up, status: not_started }
+      - { key: p20-meta-pixel, title: Pixel installed and conversions firing, status: not_started, priority: P0 }
+      - { key: p20-meta-audience, title: Geo and interest audiences built for the catchment, status: not_started }
+      - { key: p20-meta-creative, title: Three creative variants per campaign, status: not_started }
+      - { key: p20-meta-campaign, title: First acquisition campaign live, status: in_progress }
+      - { key: p20-meta-retarget, title: Retargeting for site visitors who did not order, status: not_started }
+      - { key: p20-meta-cac, title: CAC measured and compared against target, status: not_started, priority: P0 }
+
+  - key: p20-google-ads
+    title: Google Ads
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p20-gads-account, title: Ads account and conversion tracking set up, status: not_started, priority: P0 }
+      - { key: p20-gads-search, title: Search campaign on high-intent local keywords, status: not_started }
+      - { key: p20-gads-local, title: Local and Maps campaign, status: not_started }
+      - { key: p20-gads-negative, title: Negative keyword list to stop wasted spend, status: not_started }
+      - { key: p20-gads-landing, title: Dedicated landing page per ad group, status: not_started }
+      - { key: p20-gads-cac, title: CAC measured against target, status: not_started, priority: P0 }
+
+  - key: p20-instagram
+    title: Organic social
+    priority: P2
+    status: in_progress
+    subtasks:
+      - { key: p20-ig-profile, title: Instagram profile set up properly, status: in_progress }
+      - { key: p20-ig-calendar, title: Content calendar, status: not_started }
+      - { key: p20-ig-beforeafter, title: Before-and-after stain removal content, status: not_started }
+      - { key: p20-ig-reels, title: Process reels from inside the hub, status: not_started }
+      - { key: p20-ig-testimonial, title: Customer testimonials, status: not_started }
+      - { key: p20-ig-local, title: Engage with local Navi Mumbai pages, status: not_started }
+
+  - key: p20-leaflet
+    title: Leaflets and pamphlets
+    description: >
+      Still the cheapest way to reach a specific building in this catchment. Each drop is
+      coded so response can actually be counted rather than guessed at.
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p20-leaf-design, title: Leaflet designed with one clear offer, status: in_progress }
+      - { key: p20-leaf-variants, title: Separate variants for society drop and hand-out, status: not_started }
+      - { key: p20-leaf-code, title: Unique code or QR per drop zone for attribution, status: not_started, priority: P0 }
+      - { key: p20-leaf-print, title: Print quantity and cost agreed, status: not_started }
+      - { key: p20-leaf-permission, title: Society permission obtained where required, status: not_started }
+      - { key: p20-leaf-distribution, title: Distribution partner or team arranged, status: not_started }
+      - { key: p20-leaf-schedule, title: Drop schedule by society, status: not_started }
+      - { key: p20-leaf-newspaper, title: Newspaper insert in target pin codes, status: not_started }
+      - { key: p20-leaf-measure, title: Response rate and CAC measured per zone, status: not_started, priority: P0 }
+      - { key: p20-leaf-repeat, title: Second drop only to zones that responded, status: not_started }
+
+  - key: p20-society
+    title: Society and community activation
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p20-soc-list, title: Target society list with committee contacts, status: not_started }
+      - { key: p20-soc-permission, title: Permission to set up a stall, status: not_started }
+      - { key: p20-soc-stall, title: Stall kit — banner, samples, sign-up sheet, status: not_started }
+      - { key: p20-soc-weekend, title: Weekend activation calendar, status: not_started }
+      - { key: p20-soc-offer, title: Society-exclusive introductory offer, status: not_started }
+      - { key: p20-soc-whatsapp, title: Get into society WhatsApp groups legitimately, status: not_started }
+      - { key: p20-soc-tieup, title: Tie-up with the committee or facility manager, status: not_started }
+      - { key: p20-soc-standee, title: Standee or notice board presence in the lobby, status: not_started }
+      - { key: p20-soc-events, title: Presence at society events and festivals, status: not_started }
+
+  - key: p20-offline
+    title: Other offline channels
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p20-off-signage, title: Outdoor signage near the centre, status: not_started }
+      - { key: p20-off-shops, title: Cross-promotion with nearby premium shops, status: not_started }
+      - { key: p20-off-gym, title: Tie-ups with gyms, salons and clinics for their customers, status: not_started }
+      - { key: p20-off-corporate, title: Corporate park desk drops, status: not_started }
+      - { key: p20-off-vehicle, title: Branded vehicles as moving advertising, status: not_started }
+      - { key: p20-off-partnership, title: Partnership with builders and property managers, status: not_started }
+
+  - key: p20-referral
+    title: Referral and word of mouth
+    description: The cheapest customer in this business is the one a happy customer sends.
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p20-ref-design, title: Referral offer designed for both sides, status: not_started }
+      - { key: p20-ref-tech, title: Referral codes working in the app, status: not_started }
+      - { key: p20-ref-ask, title: Referral ask built into the delivery moment, status: not_started }
+      - { key: p20-ref-track, title: Referred customers tracked and rewarded, status: not_started }
+      - { key: p20-ref-influencer, title: Local micro-influencer collaborations, status: not_started, priority: P3 }
+
+  - key: p20-retention
+    title: Retention and repeat
+    description: >
+      Acquisition without retention is a bucket with a hole. Repeat rate matters more than
+      new customers after month two.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p20-ret-second, title: Trigger to bring a customer back for a second order, status: not_started, priority: P0 }
+      - { key: p20-ret-subscription, title: Push subscription to frequent customers, status: not_started }
+      - { key: p20-ret-seasonal, title: Seasonal campaigns — monsoon, festive, winter woollens, status: not_started }
+      - { key: p20-ret-lapsed, title: Win-back for 30, 60 and 90 day lapsed customers, status: not_started }
+      - { key: p20-ret-loyalty, title: Loyalty or coins programme, status: not_started }
+
+  - key: p20-measure
+    title: Measure every channel
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p20-mea-dashboard, title: One view of spend, leads and customers by channel, status: not_started, priority: P0 }
+      - { key: p20-mea-cac, title: CAC per channel, status: not_started, priority: P0 }
+      - { key: p20-mea-roas, title: ROAS per campaign, status: not_started }
+      - { key: p20-mea-ltv, title: LTV by acquisition channel, status: not_started }
+      - { key: p20-mea-repeat, title: Repeat rate by channel — some channels bring worse customers, status: not_started, priority: P0 }
+      - { key: p20-mea-cut, title: Monthly review that actually stops the losing channels, status: not_started, priority: P0 }

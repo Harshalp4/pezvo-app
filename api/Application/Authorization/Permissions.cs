@@ -1,0 +1,138 @@
+namespace Pezvo.API.Application.Authorization;
+
+/// <summary>
+/// The RBAC permission catalog + the request-path → required-permission map used
+/// to enforce access centrally on the admin API. Permission keys are grouped by
+/// area; a role is simply a set of these keys. The "Admin" system role holds the
+/// wildcard "*" and passes every check.
+/// </summary>
+public static class Permissions
+{
+    public const string Wildcard = "*";
+
+    // ── Catalog: area → capabilities (key + label) ──────────────────────────
+    public record Capability(string Key, string Label, bool Danger = false);
+    public record Area(string Name, string Icon, IReadOnlyList<Capability> Caps);
+
+    public static readonly IReadOnlyList<Area> Catalog = new List<Area>
+    {
+        new("Dashboard", "📊", new List<Capability> {
+            new("dashboard.view", "View"),
+        }),
+        new("Orders", "📦", new List<Capability> {
+            new("orders.view", "View"),
+            new("orders.create", "Create (phone order)"),
+            new("orders.edit", "Update status"),
+            new("orders.assign", "Assign / reassign"),
+            new("orders.delete", "Delete", Danger: true),
+        }),
+        new("Customers", "👥", new List<Capability> {
+            new("customers.view", "View"),
+            new("customers.manage", "Disable / delete", Danger: true),
+        }),
+        new("Riders", "🛵", new List<Capability> {
+            new("riders.view", "View"),
+            new("riders.manage", "Manage"),
+        }),
+        new("Staff", "👷", new List<Capability> {
+            new("staff.view", "View"),
+            new("staff.manage", "Manage"),
+        }),
+        new("Slots", "🗓️", new List<Capability> {
+            new("slots.view", "View"),
+            new("slots.manage", "Manage"),
+        }),
+        new("Coupons", "🏷️", new List<Capability> {
+            new("coupons.view", "View"),
+            new("coupons.manage", "Manage"),
+        }),
+        new("Service Zones", "📍", new List<Capability> {
+            new("zones.view", "View"),
+            new("zones.manage", "Manage"),
+        }),
+        new("Marketing", "📣", new List<Capability> {
+            new("marketing.manage", "Manage (welcome popup, care terms, notifications)"),
+        }),
+        new("Banners", "🖼️", new List<Capability> {
+            new("banners.view", "View"),
+            new("banners.manage", "Create, schedule, pause, upload media"),
+        }),
+        new("Finance", "💹", new List<Capability> {
+            new("finance.view", "View (P&L, expenses, payouts)"),
+        }),
+        new("Settings", "⚙️", new List<Capability> {
+            new("settings.manage", "Manage"),
+        }),
+        new("Roles & Access", "🛡️", new List<Capability> {
+            new("roles.manage", "Manage roles & permissions"),
+        }),
+    };
+
+    public static readonly IReadOnlyList<string> AllKeys =
+        Catalog.SelectMany(a => a.Caps).Select(c => c.Key).ToList();
+
+    /// <summary>Default permissions for the seeded Telecaller role.</summary>
+    public static readonly IReadOnlyList<string> TelecallerDefaults = new[]
+    {
+        "dashboard.view", "orders.view", "orders.create", "customers.view", "slots.view",
+    };
+
+    /// <summary>
+    /// Resolve the permission an admin request requires, from its method + path.
+    /// Returns null when the path is not a guarded admin resource (in which case
+    /// the caller default-denies non-admins). Longest / most-specific rules win.
+    /// </summary>
+    public static string? RequiredFor(string method, string path)
+    {
+        path = path.ToLowerInvariant();
+        var isGet = method.Equals("GET", StringComparison.OrdinalIgnoreCase);
+        var isDelete = method.Equals("DELETE", StringComparison.OrdinalIgnoreCase);
+
+        // Order-specific (most specific first)
+        if (path.Contains("/admin/orders"))
+        {
+            if (isDelete) return "orders.delete";
+            // Historical / bulk import of pre-app orders is a create action.
+            if (path.Contains("/admin/orders/import") || path.Contains("/admin/orders/historical"))
+                return "orders.create";
+            if (path.Contains("/assign")) return "orders.assign";
+            if (isGet) return "orders.view";
+            // POST to the collection root = create a phone order on behalf of a customer.
+            var isPost = method.Equals("POST", StringComparison.OrdinalIgnoreCase);
+            if (isPost && (path.EndsWith("/admin/orders") || path.EndsWith("/admin/orders/")))
+                return "orders.create";
+            return "orders.edit"; // POST/PUT status changes etc.
+        }
+        if (path.Contains("/admin/dashboard")) return "dashboard.view";
+        if (path.Contains("/admin/customers"))
+            return isGet ? "customers.view" : "customers.manage";
+        if (path.Contains("/admin/riders"))
+            return isGet ? "riders.view" : "riders.manage";
+        if (path.Contains("/admin/staff"))
+            return isGet ? "staff.view" : "staff.manage";
+        if (path.Contains("/admin/slots"))
+            return isGet ? "slots.view" : "slots.manage";
+        if (path.Contains("/admin/promo") || path.Contains("/admin/coupon"))
+            return isGet ? "coupons.view" : "coupons.manage";
+        if (path.Contains("/admin/zone"))
+            return isGet ? "zones.view" : "zones.manage";
+        if (path.Contains("/admin/banner"))
+            return isGet ? "banners.view" : "banners.manage";
+        if (path.Contains("/admin/welcome-popup")
+            || path.Contains("/admin/care-terms")
+            || path.Contains("/admin/notification")
+            || path.Contains("/admin/broadcast"))
+            return "marketing.manage";
+        if (path.Contains("/admin/pnl") || path.Contains("/admin/finance")
+            || path.Contains("/admin/expense") || path.Contains("/admin/payout")
+            || path.Contains("/admin/earnings"))
+            return "finance.view";
+        if (path.Contains("/admin/settings") || path.Contains("/admin/config"))
+            return "settings.manage";
+        if (path.Contains("/admin/roles") || path.Contains("/admin/permissions"))
+            return "roles.manage";
+
+        // Unknown admin path → require full access (Admin only) by default.
+        return "settings.manage";
+    }
+}

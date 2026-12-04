@@ -1,0 +1,86 @@
+phase:
+  number: 15
+  name: Technology
+  description: >
+    Website, apps and the order pipeline. Deployed is not the same as tested end to end,
+    so each surface carries its own proving subtasks.
+
+tasks:
+  - key: p15-website
+    title: Customer website live and proven
+    priority: P0
+    status: in_progress
+    description: >
+      "Website is up" means nothing until a stranger can place and pay for an order on a
+      phone without help.
+    subtasks:
+      - { key: p15-web-domain, title: Domain and SSL ready, status: done }
+      - { key: p15-web-design, title: Design complete, status: done }
+      - { key: p15-web-services, title: Service catalogue loaded, status: in_progress }
+      - { key: p15-web-pricing, title: Pricing loaded and verified against the rate card, status: in_progress }
+      - { key: p15-web-orderflow, title: Order flow works end to end, status: in_progress, priority: P0 }
+      - { key: p15-web-payment, title: Payment gateway tested with a real transaction, status: not_started, priority: P0 }
+      - { key: p15-web-mobile, title: Mobile responsiveness checked on a real handset, status: not_started }
+      - { key: p15-web-analytics, title: Analytics installed, status: not_started }
+      - { key: p15-web-seo, title: SEO basics and Google Business Profile linked, status: not_started }
+      - { key: p15-web-deployed, title: Deployed to production, status: not_started, priority: P0 }
+      - { key: p15-web-tested, title: Tested in production by someone outside the team, status: not_started, priority: P0 }
+
+  - key: p15-app
+    title: Customer mobile app released
+    priority: P1
+    status: in_progress
+    subtasks:
+      - { key: p15-app-build, title: Build complete, status: in_progress }
+      - { key: p15-app-otp, title: OTP login working on a real number, status: to_confirm }
+      - { key: p15-app-order, title: Order placement tested, status: not_started }
+      - { key: p15-app-payment, title: Payment tested, status: not_started }
+      - { key: p15-app-notifications, title: Push notifications delivered on a real device, status: not_started }
+      - { key: p15-app-store, title: Play Store listing approved, status: to_confirm }
+      - { key: p15-app-ios, title: App Store listing approved, status: not_started }
+
+  - key: p15-admin
+    title: Admin application usable by a non-founder
+    priority: P0
+    status: in_progress
+    description: If only the person who built it can run a day on it, it is not done.
+
+  - key: p15-ops
+    title: Hub operations application
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p15-ops-intake, title: Garment intake and counting screen, status: in_progress }
+      - { key: p15-ops-barcode, title: Barcode tagging and scanning proven with real tags, status: not_started, priority: P0 }
+      - { key: p15-ops-status, title: Order status pipeline configurable, status: not_started }
+      - { key: p15-ops-qc, title: QC pass/rewash capture, status: not_started }
+
+  - key: p15-rider
+    title: Rider module
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p15-rider-assign, title: Assignment and route list, status: not_started }
+      - { key: p15-rider-pickup, title: Pickup confirmation with photo, status: not_started }
+      - { key: p15-rider-delivery, title: Delivery confirmation and payment collection, status: not_started }
+
+  - key: p15-whatsapp
+    title: WhatsApp ordering and notifications
+    priority: P1
+    status: not_started
+    description: >
+      Most customers in the catchment will order on WhatsApp before they install anything.
+    subtasks:
+      - { key: p15-wa-business, title: WhatsApp Business API account approved, status: not_started }
+      - { key: p15-wa-templates, title: Message templates approved, status: not_started }
+      - { key: p15-wa-flow, title: Order capture flow tested, status: not_started }
+      - { key: p15-wa-status, title: Status notifications firing on real orders, status: not_started }
+
+  - key: p15-payments
+    title: Payments proven end to end
+    priority: P0
+    status: to_confirm
+    subtasks:
+      - { key: p15-pay-gateway, title: Gateway account live with settlement to the current account, status: not_started, priority: P0 }
+      - { key: p15-pay-refund, title: Refund tested with a real refund, status: not_started, priority: P0 }
+      - { key: p15-pay-cod, title: Cash on delivery reconciliation tested, status: not_started }

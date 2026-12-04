@@ -1,0 +1,78 @@
+phase:
+  number: 1
+  name: Pre-Start & Founder Alignment
+  description: Everything the founders must agree in writing before money is committed.
+
+tasks:
+  - key: p01-vision
+    title: Freeze the PEZVO vision and positioning
+    description: >
+      One paragraph the whole team can repeat. Premium, technology-led, transparent.
+      Everything downstream — pricing, packaging, hiring — is judged against it.
+    priority: P0
+    status: done
+    subtasks:
+      - { key: p01-vision-statement, title: Write the vision statement, status: done }
+      - { key: p01-vision-positioning, title: Confirm premium positioning over budget/mid-market, status: done }
+      - { key: p01-vision-segments, title: Freeze target customer segments, status: to_confirm }
+
+  - key: p01-geography
+    title: Freeze initial geography as Navi Mumbai
+    description: Catchment for the first hub and the first collection centres.
+    priority: P0
+    status: done
+
+  - key: p01-model
+    title: Freeze the business model
+    description: >
+      Central processing hub + collection centres + pickup & delivery + platform,
+      serving B2C and B2B, with franchise as a later layer.
+    priority: P0
+    status: done
+    subtasks:
+      - { key: p01-model-hub, title: Confirm central-hub-first strategy, status: done }
+      - { key: p01-model-ownership, title: Decide owned vs franchise for the first three centres, status: to_confirm }
+
+  - key: p01-targets
+    title: Agree the 3-year and 5-year targets
+    description: Centre count, orders per day, revenue. These become the KPI baselines.
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p01-targets-3y, title: Write the 3-year target, status: not_started }
+      - { key: p01-targets-5y, title: Write the 5-year target, status: not_started }
+      - { key: p01-targets-y1, title: Write year-one objectives, status: not_started }
+
+  - key: p01-ownership
+    title: Confirm shareholding and founder investment
+    description: >
+      Written and signed. Verbal understanding between founders is the single most common
+      thing that unravels a business at exactly the moment it starts working.
+    priority: P0
+    status: to_confirm
+    subtasks:
+      - { key: p01-ownership-split, title: Agree the shareholding split, status: to_confirm }
+      - { key: p01-ownership-capital, title: Confirm each founder's capital commitment, status: to_confirm }
+      - { key: p01-ownership-signed, title: Record it in a signed founders' agreement, status: not_started, priority: P0 }
+
+  - key: p01-responsibilities
+    title: Split founder responsibilities by function
+    description: Technology, operations, finance, marketing, sales — one named owner each.
+    priority: P1
+    status: to_confirm
+    subtasks:
+      - { key: p01-resp-tech, title: Technology owner, status: to_confirm }
+      - { key: p01-resp-ops, title: Operations owner, status: to_confirm }
+      - { key: p01-resp-finance, title: Finance owner, status: to_confirm }
+      - { key: p01-resp-marketing, title: Marketing owner, status: to_confirm }
+      - { key: p01-resp-sales, title: B2B sales owner, status: not_started }
+
+  - key: p01-governance
+    title: Set the review cadence and approval thresholds
+    description: Weekly founder review, monthly management review, and the spend limit above which two founders must sign off.
+    priority: P2
+    status: not_started
+    subtasks:
+      - { key: p01-gov-weekly, title: Fix a weekly founder review slot, status: not_started }
+      - { key: p01-gov-monthly, title: Fix a monthly management review slot, status: not_started }
+      - { key: p01-gov-approval, title: Set the spend threshold needing two signatures, status: not_started }

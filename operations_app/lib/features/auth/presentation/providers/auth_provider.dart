@@ -1,0 +1,136 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/signalr_service.dart';
+import '../../../rider/presentation/providers/rider_provider.dart';
+import '../../../facility/presentation/providers/facility_provider.dart';
+import '../../data/auth_repository.dart';
+import '../../domain/models/auth_state.dart';
+
+final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+  final repository = ref.read(authRepositoryProvider);
+  return AuthNotifier(repository, ref);
+});
+
+class AuthNotifier extends StateNotifier<AuthState> {
+  final AuthRepository _repository;
+  final Ref _ref;
+
+  AuthNotifier(this._repository, this._ref) : super(AuthState.initial);
+
+  /// Request an OTP for the staff [email]. Returns null on success, error
+  /// message on failure (e.g. "Not registered. Contact your admin.").
+  Future<String?> sendOtp(String email) async {
+    state = state.copyWith(isLoading: true, error: null);
+    final response = await _repository.sendOtp(email);
+    state = state.copyWith(isLoading: false);
+    if (response.success) return null;
+    state = state.copyWith(error: response.message);
+    return response.message.isNotEmpty ? response.message : 'Failed to send OTP';
+  }
+
+  Future<void> login(String email, String otp, {String? fcmToken}) async {
+    state = state.copyWith(isLoading: true, error: null);
+
+    final response = await _repository.login(email, otp, fcmToken: fcmToken);
+
+    if (response.success && response.data != null) {
+      // API returns: { data: { accessToken, refreshToken, user: { id, role, name, ... } } }
+      final data = response.data!;
+      final user = data['user'] as Map<String, dynamic>?;
+      final role = user?['role'] as String? ?? data['role'] as String?;
+      final name = user?['name'] as String? ?? data['name'] as String? ?? '';
+      final userId = user?['id']?.toString() ?? data['id']?.toString() ?? '';
+      final phone = user?['phone'] as String? ?? data['phone'] as String?;
+      final userEmail = user?['email'] as String? ?? data['email'] as String? ?? email;
+
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        role: role,
+        userName: name,
+        userId: userId,
+        phone: phone,
+        email: userEmail,
+      );
+    } else {
+      state = state.copyWith(
+        isLoading: false,
+        error: response.message,
+      );
+    }
+  }
+
+  Future<void> checkAuth() async {
+    state = state.copyWith(isLoading: true, error: null, isDegraded: false);
+
+    final token = await _repository.getToken();
+    if (token == null || token.isEmpty) {
+      state = state.copyWith(isLoading: false, isAuthenticated: false);
+      return;
+    }
+
+    final response = await _repository.getMe();
+
+    if (response.success && response.data != null) {
+      // /api/users/me returns: { data: { id, role, name, ... } }
+      final userData = response.data!;
+      final role = userData['role'] as String?;
+      final name = userData['name'] as String? ?? '';
+      final userId = userData['id']?.toString() ?? '';
+      final phone = userData['phone'] as String?;
+      final email = userData['email'] as String?;
+
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        isDegraded: false,
+        role: role,
+        userName: name,
+        userId: userId,
+        phone: phone,
+        email: email,
+      );
+    } else if (response.statusCode == 401 || response.statusCode == 403) {
+      // Real auth failure (and the Dio interceptor already tried a refresh):
+      // the session is genuinely invalid, so clear it and route to /login.
+      await _clearSession();
+      state = const AuthState(isLoading: false, isAuthenticated: false);
+    } else {
+      // Network/timeout (or a transient 5xx): keep the stored token and enter a
+      // degraded state instead of logging the user out. A retry can recover.
+      state = state.copyWith(
+        isLoading: false,
+        isDegraded: true,
+        error: response.message,
+      );
+    }
+  }
+
+  Future<void> logout() async {
+    // 1. Best-effort server-side revoke (refresh tokens + FCM token) while the
+    //    access token is still valid.
+    await _repository.logoutOnServer();
+    // 2. Tear down client-side background work so nothing keeps firing from the
+    //    login screen after logout.
+    await _clearSession();
+    // 3. Reset auth state last so listeners (router guard) redirect to /login.
+    state = AuthState.initial;
+  }
+
+  /// Disconnect SignalR, stop the rider poll timer, reset rider/facility
+  /// providers, and clear stored tokens. Shared by logout and hard 401.
+  Future<void> _clearSession() async {
+    try {
+      await _ref.read(signalRServiceProvider).disconnect();
+    } catch (_) {}
+    try {
+      _ref.read(riderProvider.notifier).stopAndReset();
+    } catch (_) {}
+    _ref.invalidate(riderProvider);
+    _ref.invalidate(facilityOrdersProvider);
+    await _repository.clearToken();
+  }
+
+  void clearError() {
+    state = state.copyWith(error: null);
+  }
+}

@@ -1,0 +1,246 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  background: #022a33;
+  color: #e2e8f0;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: #033b48;
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.brand-image {
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+  display: block;
+}
+
+.brand-tagline {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
+  text-align: center;
+  letter-spacing: 0.2px;
+}
+
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #29b6c4, #1e9aa8);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #04121f;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.brand p {
+  margin: 0;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-heading {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #64748b;
+  padding: 0 10px 6px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+  .icon {
+    font-size: 15px;
+    width: 20px;
+    text-align: center;
+  }
+  &:hover {
+    background: rgba(41, 182, 196, 0.08);
+    color: #f1f5f9;
+  }
+  &.active {
+    background: rgba(41, 182, 196, 0.14);
+    color: #29b6c4;
+    font-weight: 600;
+  }
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.user {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 8px;
+  .avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0891b2, #0e7490);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    color: #fff;
+    font-size: 13px;
+  }
+  .user-name {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .user-role {
+    font-size: 11px;
+    color: #64748b;
+  }
+}
+
+.sidebar-footer button {
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  &:hover {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.3);
+    color: #fca5a5;
+  }
+}
+
+.content {
+  padding: 28px 32px;
+  overflow-y: auto;
+}
+
+/* New-enquiry badge on the sidebar nav item. */
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Global new-enquiry toast — bottom-right, on every page. */
+.lead-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 380px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: #044f60;
+  color: #fff;
+  box-shadow: 0 14px 40px rgba(1, 22, 27, 0.45);
+  animation: lead-toast-in 0.28s ease;
+}
+@keyframes lead-toast-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.lead-toast-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+.lead-toast-body { flex: 1; min-width: 0; }
+.lead-toast-title {
+  font-weight: 800;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lead-toast-more {
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.lead-toast-sub {
+  font-size: 12.5px;
+  opacity: 0.9;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lead-toast-open {
+  border: 0;
+  cursor: pointer;
+  background: #fff;
+  color: #044f60;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 9px;
+}
+.lead-toast-close {
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+  padding: 4px 6px;
+}

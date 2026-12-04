@@ -1,0 +1,93 @@
+phase:
+  number: 10
+  name: Collection Centres
+  description: >
+    The customer-facing shopfront. A small space done well, because this is where the
+    premium positioning is either believed or not.
+
+tasks:
+  - key: p10-model
+    title: Decide the centre model
+    priority: P0
+    status: to_confirm
+    subtasks:
+      - { key: p10-mod-type, title: Owned, FOCO or FOFO for the first centre, status: to_confirm, priority: P0 }
+      - { key: p10-mod-count, title: How many centres in year one, status: not_started }
+      - { key: p10-mod-economics, title: Centre-level P&L model before signing anything, status: not_started, priority: P0 }
+
+  - key: p10-location
+    title: Select the first centre location
+    priority: P0
+    status: in_progress
+    subtasks:
+      - { key: p10-loc-shortlist, title: Shortlist locations with footfall and parking, status: in_progress }
+      - { key: p10-loc-catchment, title: Check household count within walking distance, status: not_started }
+      - { key: p10-loc-visibility, title: Road visibility and signage rights, status: not_started }
+      - { key: p10-loc-distance, title: Distance and travel time to the hub, status: not_started, priority: P0 }
+      - { key: p10-loc-rent, title: Rent negotiated against the centre P&L, status: not_started, priority: P0 }
+      - { key: p10-loc-agreement, title: Agreement signed and deposit paid, status: not_started }
+
+  - key: p10-design
+    title: Shop design and interiors
+    description: >
+      Drawn by a designer, not improvised on site. Customers judge a premium laundry on
+      the counter they hand a garment across.
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p10-des-architect, title: Appoint the interior designer or architect, status: not_started }
+      - { key: p10-des-brief, title: Design brief with brand palette and the operating flow, status: not_started }
+      - { key: p10-des-layout, title: Layout drawing — counter, storage, dirty and clean zones, status: not_started, priority: P0 }
+      - { key: p10-des-segregation, title: Dirty and clean garments physically separated, status: not_started, priority: P0 }
+      - { key: p10-des-counter, title: Counter with inspection space and good lighting, status: not_started }
+      - { key: p10-des-storage, title: Racking sized for a peak day of ready orders, status: not_started }
+      - { key: p10-des-facade, title: Facade and shopfront design, status: not_started }
+      - { key: p10-des-3d, title: 3D visual approved by the founders, status: not_started }
+      - { key: p10-des-boq, title: BOQ and contractor quotes, status: not_started }
+      - { key: p10-des-execution, title: Fit-out completed to drawing, status: not_started }
+
+  - key: p10-branding-centre
+    title: Centre branding and signage
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p10-brand-signage, title: Main signage fabricated and installed, status: not_started }
+      - { key: p10-brand-glass, title: Glass and window graphics, status: not_started }
+      - { key: p10-brand-menu, title: Rate card displayed at the counter, status: not_started }
+      - { key: p10-brand-interior, title: Interior brand elements and wall graphics, status: not_started }
+      - { key: p10-brand-lighting, title: Lighting that flatters the space at night, status: not_started }
+
+  - key: p10-centre-setup
+    title: Centre equipment and systems
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p10-set-furniture, title: Counter, seating and storage installed, status: not_started }
+      - { key: p10-set-pos, title: POS and computer set up, status: not_started }
+      - { key: p10-set-internet, title: Internet with a mobile backup, status: not_started }
+      - { key: p10-set-printer, title: Barcode and receipt printer working, status: not_started }
+      - { key: p10-set-scale, title: Weighing scale, calibrated, status: not_started, priority: P0 }
+      - { key: p10-set-cctv, title: CCTV installed, status: not_started }
+      - { key: p10-set-software, title: Centre software configured and tested, status: not_started, priority: P0 }
+      - { key: p10-set-transfer, title: Hub transfer process tested both ways, status: not_started, priority: P0 }
+
+  - key: p10-centre-people
+    title: Centre staffing
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p10-ppl-manager, title: Centre manager hired, status: not_started }
+      - { key: p10-ppl-staff, title: Counter staff hired, status: not_started }
+      - { key: p10-ppl-training, title: Trained on SOPs, software and customer handling, status: not_started, priority: P0 }
+      - { key: p10-ppl-uniform, title: Uniforms issued, status: not_started }
+
+  - key: p10-centre-open
+    title: Dry run and opening
+    priority: P0
+    status: not_started
+    subtasks:
+      - { key: p10-open-dryrun, title: Two days of dry-run orders through the centre, status: not_started, priority: P0 }
+      - { key: p10-open-fix, title: Fix everything the dry run exposed, status: not_started }
+      - { key: p10-open-gmb, title: Google Business Profile created and verified, status: not_started }
+      - { key: p10-open-date, title: Opening date confirmed, status: not_started }
+      - { key: p10-open-launch, title: Centre open to customers, status: not_started }

@@ -1,0 +1,35 @@
+phase:
+  number: 13
+  name: Packaging
+  description: >
+    The only part of the operation the customer physically holds. Costed per order,
+    because a premium bag that kills the margin is a design failure.
+
+tasks:
+  - key: p13-design
+    title: Design the packaging range
+    priority: P1
+    status: in_progress
+    subtasks:
+      - { key: p13-des-standard, title: Standard order bag, status: in_progress }
+      - { key: p13-des-premium, title: Premium customer bag, status: in_progress }
+      - { key: p13-des-reusable, title: Reusable VIP bag, status: not_started }
+      - { key: p13-des-garment, title: Dry-clean garment cover, status: not_started }
+      - { key: p13-des-suit, title: Suit and blazer cover, status: not_started }
+      - { key: p13-des-saree, title: Saree bag or box, status: not_started }
+      - { key: p13-des-shoe, title: Shoe bag, status: not_started }
+      - { key: p13-des-bulk, title: Curtain, blanket and bedding packaging, status: not_started }
+
+  - key: p13-sourcing
+    title: Source and approve
+    priority: P1
+    status: not_started
+    subtasks:
+      - { key: p13-src-material, title: Material chosen, with an eye on sustainability, status: not_started }
+      - { key: p13-src-sizes, title: Size range finalised, status: not_started }
+      - { key: p13-src-moq, title: MOQ and lead time confirmed, status: not_started }
+      - { key: p13-src-cost, title: Cost per order calculated and accepted, status: not_started, priority: P0 }
+      - { key: p13-src-sample, title: Physical samples received, status: not_started }
+      - { key: p13-src-approve, title: Founder approval on the sample, status: not_started }
+      - { key: p13-src-order, title: First order placed, status: not_started }
+      - { key: p13-src-stock, title: Stock received with reorder level set, status: not_started }

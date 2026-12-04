@@ -1,0 +1,66 @@
+# .NET
+**/bin/
+**/obj/
+**/logs/
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Secrets
+appsettings.Development.json
+firebase-service-account.json
+*.pfx
+*.pem
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flutter
+**/build/
+**/.dart_tool/
+**/.packages
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+
+# Node
+**/node_modules/
+
+# Misc
+*.log
+
+# Secrets (Pezvo)
+**/.env
+**/.env.local
+**/key.properties
+**/*.jks
+**/*.keystore
+**/google-services.json
+**/GoogleService-Info.plist
+**/*service-account*.json
+**/*connstr*.txt
+customer_app/config/*.local.json
+
+# Build output
+**/.next/
+**/dist/
+**/.angular/
+**/tsconfig.tsbuildinfo
+**/*.apk
+**/*.aab
+ecc/data/*.db*
+**/ios/Flutter/flutter_export_environment.sh
+
+# More build/cache (added)
+**/Pods/
+**/.gradle/
+**/.idea/
+**/coverage/
+**/failures/
+**/.symlinks/
+**/ephemeral/
+**/.cxx/
+**/.kotlin/

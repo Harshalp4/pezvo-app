@@ -1,0 +1,11 @@
+{
+  "API_BASE_URL": "",
+  "SUPPORT_PHONE": "",
+  "SUPPORT_EMAIL": "",
+  "PRIVACY_URL": "",
+  "TERMS_URL": "",
+  "ENABLE_FIREBASE": "false",
+  "ENABLE_APPLE_SIGN_IN": "false",
+  "GOOGLE_SERVER_CLIENT_ID": "",
+  "GOOGLE_IOS_CLIENT_ID": ""
+}

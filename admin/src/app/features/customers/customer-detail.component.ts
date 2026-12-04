@@ -1,0 +1,153 @@
+import { Component, OnInit, signal } from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
+import { CustomersService, CustomerDetail, CustomerAccountStatus } from './customers.service';
+import { statusLabel, statusColor } from '../../shared/order-status';
+
+@Component({
+  selector: 'app-customer-detail',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe],
+  templateUrl: './customer-detail.component.html',
+  styleUrl: './customer-detail.component.scss',
+})
+export class CustomerDetailComponent implements OnInit {
+  customerId = '';
+  customer = signal<CustomerDetail | null>(null);
+  loading = signal(false);
+  error = signal<string | null>(null);
+  actionMsg = signal<string | null>(null);
+  acting = signal(false);
+
+  // Wallet adjustment form
+  walletDirection: 'credit' | 'debit' = 'credit';
+  walletAmount: number | null = null;
+  walletReason = '';
+  walletSaving = signal(false);
+  walletMsg = signal<string | null>(null);
+  walletError = signal<string | null>(null);
+
+  readonly statusLabel = statusLabel;
+  readonly statusColor = statusColor;
+
+  constructor(
+    private route: ActivatedRoute,
+    private customersService: CustomersService
+  ) {}
+
+  ngOnInit(): void {
+    this.customerId = this.route.snapshot.paramMap.get('id') ?? '';
+    this.load();
+  }
+
+  load(): void {
+    if (!this.customerId) return;
+    this.loading.set(true);
+    this.error.set(null);
+    this.customersService.detail(this.customerId).subscribe({
+      next: (d) => {
+        this.customer.set(d);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Failed to load customer');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  disable(): void {
+    this.runAction(this.customersService.disable(this.customerId), 'Customer disabled.');
+  }
+
+  enable(): void {
+    this.runAction(this.customersService.enable(this.customerId), 'Customer enabled.');
+  }
+
+  softDelete(): void {
+    if (
+      !confirm(
+        'Delete this customer? They will be blocked from logging in. This can be restored later.'
+      )
+    ) {
+      return;
+    }
+    this.runAction(this.customersService.softDelete(this.customerId), 'Customer deleted.');
+  }
+
+  restore(): void {
+    this.runAction(this.customersService.restore(this.customerId), 'Customer restored.');
+  }
+
+  adjustWallet(): void {
+    const c = this.customer();
+    if (!c) return;
+    this.walletMsg.set(null);
+    this.walletError.set(null);
+    const amt = Math.round(Number(this.walletAmount) * 100) / 100;
+    const reason = this.walletReason.trim();
+    if (!Number.isFinite(amt) || amt <= 0) {
+      this.walletError.set('Enter an amount greater than ₹0.');
+      return;
+    }
+    if (reason.length < 3) {
+      this.walletError.set('Enter a reason (min 3 characters).');
+      return;
+    }
+    const balance = c.walletBalance ?? 0;
+    const signed = this.walletDirection === 'debit' ? -amt : amt;
+    if (balance + signed < 0) {
+      this.walletError.set(`Balance is ₹${balance}; a debit can't take it below ₹0.`);
+      return;
+    }
+    const verb = signed > 0 ? `Credit ₹${amt} to` : `Debit ₹${amt} from`;
+    if (!confirm(`${verb} ${c.name || 'this customer'}'s Pezvo Wallet?\nReason: ${reason}`)) return;
+
+    this.walletSaving.set(true);
+    this.customersService.adjustWallet(this.customerId, signed, reason).subscribe({
+      next: (res) => {
+        const current = this.customer();
+        if (current) this.customer.set({ ...current, walletBalance: res.walletBalance });
+        this.walletMsg.set(
+          `${signed > 0 ? 'Credited' : 'Debited'} ₹${amt}. New balance ₹${res.walletBalance}.`
+        );
+        this.walletAmount = null;
+        this.walletReason = '';
+        this.walletSaving.set(false);
+      },
+      error: (err) => {
+        this.walletError.set(err?.error?.message || 'Wallet adjustment failed');
+        this.walletSaving.set(false);
+      },
+    });
+  }
+
+  private runAction(
+    action$: Observable<CustomerAccountStatus>,
+    successMsg: string
+  ): void {
+    this.acting.set(true);
+    this.actionMsg.set(null);
+    this.error.set(null);
+    action$.subscribe({
+      next: (res) => {
+        const current = this.customer();
+        if (current) {
+          this.customer.set({
+            ...current,
+            isActive: res.isActive,
+            isDeleted: res.isDeleted,
+          });
+        }
+        this.actionMsg.set(successMsg);
+        this.acting.set(false);
+      },
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Action failed');
+        this.acting.set(false);
+      },
+    });
+  }
+}
