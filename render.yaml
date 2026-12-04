@@ -1,0 +1,59 @@
+# Render Blueprint for Pezvo (testing phase: all free).
+# Render → New → Blueprint → pick this repo. Region: Singapore (closest to India).
+# Free web services sleep after ~15 min idle; switch pezvo-api to "starter" at launch.
+services:
+  # ── API (.NET 10, Docker) ──
+  - type: web
+    name: pezvo-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    healthCheckPath: /api/config
+    buildFilter:
+      paths: ["api/**"]
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Neon connection string, pasted by you in the Render dashboard (never committed).
+      # Format: Host=...;Database=...;Username=...;Password=...;SSL Mode=Require
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: JwtSettings__Secret
+        generateValue: true
+      # Admin break-glass password: you set it in the dashboard.
+      - key: AdminAuth__Password
+        sync: false
+      - key: Google__WebClientId
+        value: 495449621994-iepelef8ebsjn651sqtooj3c6fvf86to.apps.googleusercontent.com
+      - key: CorsOrigins
+        value: https://pezvo-admin.onrender.com,https://pezvo-app.onrender.com
+      - key: Email__EnableTestAccounts
+        value: "false"
+
+  # ── Admin portal (Angular, static) ──
+  - type: web
+    name: pezvo-admin
+    runtime: static
+    buildCommand: cd admin && npm ci && npx ng build --configuration production
+    staticPublishPath: ./admin/dist/pezvo_admin/browser
+    buildFilter:
+      paths: ["admin/**"]
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # ── Customer web app (Flutter web, static) ──
+  - type: web
+    name: pezvo-app
+    runtime: static
+    buildCommand: bash customer_app/scripts/render_build_web.sh
+    staticPublishPath: ./customer_app/build/web
+    buildFilter:
+      paths: ["customer_app/**"]
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
