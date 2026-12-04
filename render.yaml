@@ -57,8 +57,7 @@ services:
     runtime: static
     buildCommand: cd admin && npm ci && npx ng build --configuration production
     staticPublishPath: ./admin/dist/pezvo_admin/browser
-    domains:
-      - admin.pezvo.in
+    # Free workspace = 2 custom domains (api + app). Admin stays on onrender.com.
     buildFilter:
       paths: ["admin/**"]
     routes:
