@@ -2678,6 +2678,9 @@ namespace Pezvo.API.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsAdminSession")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsRevoked")
                         .HasColumnType("boolean");
 

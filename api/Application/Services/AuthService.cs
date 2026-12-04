@@ -625,7 +625,7 @@ public class AuthService : IAuthService
 
         // Break-glass password admin → full access (wildcard permission).
         var accessToken = GenerateJwt(user, "Admin", new[] { "*" });
-        var refreshToken = await CreateRefreshTokenAsync(user.Id);
+        var refreshToken = await CreateRefreshTokenAsync(user.Id, adminSession: true);
         var profile = new UserProfileDto(user.Id, user.Phone, user.Name, user.Email,
             user.Role.ToString(), user.IsStudentVerified, user.ReferralCode,
             user.CoinBalance, user.ProfilePhotoUrl, user.Gender, user.DateOfBirth,
@@ -695,8 +695,14 @@ public class AuthService : IAuthService
         }
         else
         {
+            // The same person can also be a customer (same email in the app).
+            // Admin rights come from this session's token, never from changing
+            // their account: a customer stays a Customer. Accounts promoted by
+            // the old behaviour (customer sign-ups, not admin_* accounts) are
+            // put back to Customer.
             var changed = false;
-            if (user.Role != UserRole.Admin) { user.Role = UserRole.Admin; changed = true; }
+            if (user.Role == UserRole.Admin && !user.FirebaseUid.StartsWith("admin_"))
+            { user.Role = UserRole.Customer; changed = true; }
             if (!user.EmailVerified) { user.EmailVerified = true; changed = true; }
             if (changed)
             {
@@ -709,9 +715,9 @@ public class AuthService : IAuthService
             return Result<AuthResponse>.Forbidden("Admin account is deactivated");
 
         var accessToken = GenerateJwt(user, roleName, perms);
-        var refreshToken = await CreateRefreshTokenAsync(user.Id);
+        var refreshToken = await CreateRefreshTokenAsync(user.Id, adminSession: true);
         var profile = new UserProfileDto(user.Id, user.Phone, user.Name, user.Email,
-            user.Role.ToString(), user.IsStudentVerified, user.ReferralCode,
+            UserRole.Admin.ToString(), user.IsStudentVerified, user.ReferralCode,
             user.CoinBalance, user.ProfilePhotoUrl, user.Gender, user.DateOfBirth,
             user.AcceptedTermsVersion);
 
@@ -747,6 +753,7 @@ public class AuthService : IAuthService
         // keeps full access.
         string? adminRole = null;
         IEnumerable<string>? adminPerms = null;
+        var adminSession = storedToken.IsAdminSession || user.Role == UserRole.Admin;
         if (user.Role == UserRole.Admin)
         {
             adminRole = user.Email != null ? _rbac.RoleForEmail(user.Email) : null;
@@ -754,11 +761,20 @@ public class AuthService : IAuthService
                 adminPerms = await _rbac.PermissionsForRoleAsync(adminRole);
             else { adminRole = "Admin"; adminPerms = new[] { "*" }; }
         }
+        else if (storedToken.IsAdminSession)
+        {
+            // Customer who also has admin access: only while still approved.
+            adminRole = user.Email != null ? _rbac.RoleForEmail(user.Email) : null;
+            if (adminRole != null)
+                adminPerms = await _rbac.PermissionsForRoleAsync(adminRole);
+            else
+                return Result<AuthResponse>.Unauthorized("This email is no longer authorised for admin access.");
+        }
 
         var newAccessToken = GenerateJwt(user, adminRole, adminPerms);
-        var newRefreshToken = await CreateRefreshTokenAsync(user.Id);
+        var newRefreshToken = await CreateRefreshTokenAsync(user.Id, adminSession);
         var profile = new UserProfileDto(user.Id, user.Phone, user.Name, user.Email,
-            user.Role.ToString(), user.IsStudentVerified, user.ReferralCode,
+            (adminSession ? UserRole.Admin : user.Role).ToString(), user.IsStudentVerified, user.ReferralCode,
             user.CoinBalance, user.ProfilePhotoUrl, user.Gender, user.DateOfBirth,
             user.AcceptedTermsVersion);
 
@@ -774,7 +790,7 @@ public class AuthService : IAuthService
 
     private static string NormalizeEmail(string email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
-    private async Task<string> CreateRefreshTokenAsync(Guid userId)
+    private async Task<string> CreateRefreshTokenAsync(Guid userId, bool adminSession = false)
     {
         var refreshExpiryDays = _config.GetValue<int>("JwtSettings:RefreshExpiryInDays", 30);
         var rawToken = GenerateRefreshToken();
@@ -785,7 +801,8 @@ public class AuthService : IAuthService
             UserId = userId,
             Token = rawToken,
             TokenHash = HashToken(rawToken),
-            ExpiresAt = DateTime.UtcNow.AddDays(refreshExpiryDays)
+            ExpiresAt = DateTime.UtcNow.AddDays(refreshExpiryDays),
+            IsAdminSession = adminSession,
         };
 
         _context.RefreshTokens.Add(token);
@@ -818,7 +835,11 @@ public class AuthService : IAuthService
         // permission key. The admin API enforces these centrally (see
         // AdminEndpoints permission filter). Admins get the wildcard "*".
         if (adminRole != null)
+        {
             claims.Add(new Claim("admin_role", adminRole));
+            if (user.Role != UserRole.Admin)
+                claims.Add(new Claim(ClaimTypes.Role, UserRole.Admin.ToString()));
+        }
         if (adminPerms != null)
             foreach (var p in adminPerms)
                 claims.Add(new Claim("perm", p));

@@ -9,6 +9,8 @@ public class RefreshToken
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsRevoked { get; set; }
+    /// <summary>Issued by an admin-panel login; refresh keeps admin rights.</summary>
+    public bool IsAdminSession { get; set; }
 
     public User User { get; set; } = null!;
 }
