@@ -1,6 +1,14 @@
 # Render Blueprint for Pezvo (testing phase: all free).
 # Render → New → Blueprint → pick this repo. Region: Singapore (closest to India).
+# pezvo-db is free for 30 days (+14 grace): upgrade it to basic-256mb ($6/mo) before then.
 # Free web services sleep after ~15 min idle; switch pezvo-api to "starter" at launch.
+databases:
+  - name: pezvo-db
+    plan: free
+    region: singapore
+    databaseName: pezvo
+    user: pezvo
+
 services:
   # ── API (.NET 10, Docker) ──
   - type: web
@@ -16,10 +24,11 @@ services:
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
-      # Neon connection string, pasted by you in the Render dashboard (never committed).
-      # Format: Host=...;Database=...;Username=...;Password=...;SSL Mode=Require
-      - key: ConnectionStrings__DefaultConnection
-        sync: false
+      # Render Postgres (private network). The API converts the postgres:// URL.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pezvo-db
+          property: connectionString
       - key: JwtSettings__Secret
         generateValue: true
       # Admin break-glass password: you set it in the dashboard.

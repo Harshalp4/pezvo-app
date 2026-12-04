@@ -17,7 +17,7 @@ public static class ServiceRegistrationExtensions
     {
         // Database
         services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(config.GetConnectionString("DefaultConnection")));
+            options.UseNpgsql(ResolveConnectionString(config)));
 
         // Repositories
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
@@ -98,5 +98,33 @@ public static class ServiceRegistrationExtensions
         services.AddMemoryCache();
 
         return services;
+    }
+
+    /// <summary>
+    /// ConnectionStrings:DefaultConnection, or a postgres:// URL (Render's
+    /// DATABASE_URL), converted to the key=value form Npgsql expects.
+    /// </summary>
+    public static string? ResolveConnectionString(IConfiguration config)
+    {
+        var cs = config.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(cs) || cs.StartsWith("SET_VIA_ENV"))
+            cs = config["DATABASE_URL"];
+        if (string.IsNullOrWhiteSpace(cs)) return cs;
+        if (!cs.StartsWith("postgres://") && !cs.StartsWith("postgresql://")) return cs;
+
+        var uri = new Uri(cs);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        var b = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
+        };
+        // Render's internal host (no dots) is on the private network; external
+        // hosts need TLS.
+        if (uri.Host.Contains('.')) b.SslMode = Npgsql.SslMode.Require;
+        return b.ConnectionString;
     }
 }
