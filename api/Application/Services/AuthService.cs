@@ -579,7 +579,13 @@ public class AuthService : IAuthService
         var expectedUser = _config["AdminAuth:Username"];
         var expectedPass = _config["AdminAuth:Password"];
 
-        if (string.IsNullOrEmpty(expectedUser) || string.IsNullOrEmpty(expectedPass))
+        // Admin access is by approved email + OTP only. The shared password
+        // login stays off unless explicitly enabled (AdminAuth:PasswordLoginEnabled).
+        if (!_config.GetValue<bool>("AdminAuth:PasswordLoginEnabled", false))
+            return Result<AuthResponse>.Unauthorized("Password login is disabled. Use your approved email.");
+
+        if (string.IsNullOrEmpty(expectedUser) || string.IsNullOrEmpty(expectedPass)
+            || expectedPass.StartsWith("SET_VIA_ENV"))
             return Result<AuthResponse>.Failure("Admin auth is not configured");
 
         if (!string.Equals(request.Username, expectedUser, StringComparison.Ordinal)
