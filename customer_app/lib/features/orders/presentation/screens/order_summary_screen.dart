@@ -63,12 +63,17 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     required String? currentCode,
     required List<CouponModel>? coupons,
     required double? base,
+    double? itemsTotal,
+    double beats = 0,
   }) {
     if (_autoCouponTried || coupons == null) return;
     _autoCouponTried = true;
     if (currentCode != null) return;
-    final best = bestCoupon(coupons, base: base);
+    final best = bestCoupon(coupons, base: base, itemsTotal: itemsTotal);
     if (best == null) return;
+    // One offer per order: never swap a bigger student discount for a
+    // smaller coupon.
+    if (base != null && couponDiscountFor(best, base) <= beats) return;
     _autoAppliedCode = best.code;
     // Provider writes must happen after this frame, never during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -574,8 +579,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final needsConsent = acceptedTermsVersion != config.careTermsVersion;
 
     final subtotal = flowState.subtotal;
+    // One offer per order: the student discount counts as the order's
+    // offer, so an applied coupon replaces it (same as OrderService).
+    final studentFull = isStudentVerified ? subtotal * studentDiscountPct : 0.0;
     final studentDiscount =
-        isStudentVerified ? subtotal * studentDiscountPct : 0.0;
+        flowState.couponCode == null ? studentFull : 0.0;
     // Opt-in coin redemption: how many coins the user *could* redeem on this
     // bill (min of balance and the backend's 10%-of-bill cap, in coins).
     final coinBalance =
@@ -612,9 +620,9 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       base:
           flowState.isSkippingItems
               ? null
-              : (subtotal - studentDiscount - coinDiscount)
-                  .clamp(0.0, double.infinity)
-                  .toDouble(),
+              : (subtotal - coinDiscount).clamp(0.0, double.infinity).toDouble(),
+      itemsTotal: subtotal,
+      beats: studentFull,
     );
     double couponDiscount = 0;
     if (appliedCouponCode != null && !flowState.isSkippingItems) {
@@ -628,7 +636,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
           0.0,
           double.infinity,
         );
-        couponDiscount = offer.discountFor(base.toDouble());
+        couponDiscount = offer.discountFor(base.toDouble(), subtotal);
       }
     }
 
@@ -640,18 +648,20 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         .clamp(0.0, double.infinity);
 
     // Pezvo Wallet goes last, after every other discount, same as the API
-    // (WalletService.ApplyToOrderAsync): min(balance, bill), rounded down.
+    // (WalletService.ApplyToOrderAsync): min(balance, bill, per-order limit),
+    // rounded down to whole rupees.
     final walletBalance =
         ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance ?? 0.0;
     // Coupon OR wallet (admin setting): a coupon on the order parks the wallet.
     final exclusive = config.walletCouponExclusive;
     final walletBlocked = exclusive && appliedCouponCode != null;
     final walletActive = flowState.useWallet && !walletBlocked;
+    final walletCap = config.walletCapFor(subtotal);
+    var walletRoom = walletBalance < total ? walletBalance : total.toDouble();
+    if (walletCap != null && walletCap < walletRoom) walletRoom = walletCap;
     final walletUsed =
         walletActive && !flowState.isSkippingItems
-            ? ((walletBalance < total ? walletBalance : total) * 100)
-                    .floorToDouble() /
-                100
+            ? walletRoom.floorToDouble().clamp(0.0, double.infinity).toDouble()
             : 0.0;
     final toPay = (total - walletUsed).clamp(0.0, double.infinity).toDouble();
 
@@ -1012,8 +1022,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                 label:
                                     'Student discount (${config.studentDiscountPercent}%)',
                                 value:
-                                    '-\u{20B9}${studentDiscount.toStringAsFixed(0)}',
-                                valueColor: context.colors.green,
+                                    studentDiscount > 0
+                                        ? '-\u{20B9}${studentDiscount.toStringAsFixed(0)}'
+                                        : 'Coupon used instead',
+                                valueColor:
+                                    studentDiscount > 0
+                                        ? context.colors.green
+                                        : context.colors.textSecondary,
                               ),
                             ],
                             if (flowState.coinsToRedeem > 0) ...[
@@ -1184,6 +1199,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // ── PEZVO WALLET ──
                     _WalletRow(
                       used: walletUsed,
+                      cap: walletCap,
                       blockedBy: walletBlocked ? appliedCouponCode : null,
                     ),
 
@@ -1600,14 +1616,13 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
     final flowState = ref.watch(createOrderFlowProvider);
     if (flowState.isSkippingItems) return null;
     final config = ref.watch(appConfigProvider);
-    final isStudent = ref.watch(authProvider).user?.isStudentVerified ?? false;
     final subtotal = flowState.subtotal;
-    final studentDisc =
-        isStudent ? subtotal * config.studentDiscountPercent / 100.0 : 0.0;
+    // Bill a coupon works on: coins off, no student discount (a coupon
+    // replaces it).
     final coinDisc = flowState.coinDiscountFor(
       coinValueRupees: config.coinValueRupees,
     );
-    return (subtotal - studentDisc - coinDisc)
+    return (subtotal - coinDisc)
         .clamp(0.0, double.infinity)
         .toDouble();
   }
@@ -1659,20 +1674,14 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
       Color subtitleColor = context.colors.textSecondary;
       if (!flowState.isSkippingItems && applied != null) {
         final config = ref.watch(appConfigProvider);
-        final isStudent =
-            ref.watch(authProvider).user?.isStudentVerified ?? false;
         final subtotal = flowState.subtotal;
-        final studentDisc =
-            isStudent ? subtotal * config.studentDiscountPercent / 100.0 : 0.0;
+        // A coupon replaces the student discount (one offer per order).
         final coinDisc = flowState.coinDiscountFor(
           coinValueRupees: config.coinValueRupees,
         );
-        final base = (subtotal - studentDisc - coinDisc).clamp(
-          0.0,
-          double.infinity,
-        );
-        if (base >= applied.min) {
-          final disc = applied.discountFor(base.toDouble());
+        final base = (subtotal - coinDisc).clamp(0.0, double.infinity);
+        if (subtotal >= applied.min) {
+          final disc = applied.discountFor(base.toDouble(), subtotal);
           if (disc > 0) {
             final kept = _keptInWallet(base.toDouble(), disc);
             subtitle =
@@ -1686,7 +1695,7 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
             subtitle = 'Applied to your order';
           }
         } else {
-          final need = (applied.min - base).ceil();
+          final need = (applied.min - subtotal).ceil();
           subtitle =
               'Add \u{20B9}$need more to use this coupon (min \u{20B9}${applied.min.toInt()})';
           subtitleColor = context.colors.amber;
@@ -1778,7 +1787,12 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
         ...promos.map((p) => p.code),
       ]) {
         final d =
-            _resolveOffer(code, usable, allPromos)?.discountFor(base) ?? 0;
+            _resolveOffer(
+              code,
+              usable,
+              allPromos,
+            )?.discountFor(base, ref.watch(createOrderFlowProvider).subtotal) ??
+            0;
         if (d > bestDisc) {
           bestDisc = d;
           bestCode = code;
@@ -2647,13 +2661,22 @@ class _PickupRow extends StatelessWidget {
 /// For count-at-pickup orders the amount used is decided once the bill is
 /// known (up to the balance), so we say "up to".
 class _WalletRow extends ConsumerWidget {
-  const _WalletRow({this.used = 0, this.blockedBy});
+  const _WalletRow({this.used = 0, this.cap, this.blockedBy});
+
+  /// Most wallet money this order may use (admin limit); null = no limit.
+  final double? cap;
 
   /// Coupon that parks the wallet (coupon OR wallet), if any.
   final String? blockedBy;
 
   /// Rupees taken from the wallet on this bill (0 on count-at-pickup).
   final double used;
+
+  /// Count-at-pickup: the bill is unknown, so only the ₹ limit applies.
+  double _maxRupees(WidgetRef ref, double balance) {
+    final max = ref.read(appConfigProvider).walletMaxRupeesPerOrder;
+    return max > 0 && max < balance ? max : balance;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2698,9 +2721,9 @@ class _WalletRow extends ConsumerWidget {
                   Text(
                     on
                         ? (skip
-                            ? 'Up to ${rupees(balance)} off your final bill'
+                            ? 'Up to ${rupees(_maxRupees(ref, balance))} off your final bill'
                             : used > 0
-                            ? '${rupees(used)} used on this bill · ${rupees(balance - used)} left'
+                            ? '${rupees(used)} used on this bill · ${rupees(balance - used)} left for next orders'
                             : '${rupees(balance)} available')
                         : blockedBy != null
                         ? '${rupees(balance)} kept for later · not used with a coupon'
@@ -2710,6 +2733,11 @@ class _WalletRow extends ConsumerWidget {
                       color: on ? GoldTones.text(context) : c.textSecondary,
                     ),
                   ),
+                  if (on && cap != null && !skip && balance > used)
+                    Text(
+                      'Up to ${rupees(cap!)} of wallet money per order',
+                      style: TextStyle(fontSize: 11, color: c.textSecondary),
+                    ),
                 ],
               ),
             ),
@@ -2824,9 +2852,10 @@ class _Offer {
   final double? max;
 
   /// Same maths as the API (OrderService): % rounded to 2dp, capped at max;
-  /// flat never more than the bill.
-  double discountFor(double base) {
-    if (base < min) return 0;
+  /// flat never more than the bill. The minimum is checked on the items
+  /// total ([itemsTotal], defaults to [base]).
+  double discountFor(double base, [double? itemsTotal]) {
+    if ((itemsTotal ?? base) < min) return 0;
     var d =
         percent
             ? double.parse((base * value / 100).toStringAsFixed(2))

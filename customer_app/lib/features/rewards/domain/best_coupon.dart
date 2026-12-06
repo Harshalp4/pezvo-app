@@ -37,6 +37,7 @@ bool _isPercent(CouponModel c) => c.type == '0' || c.type == 'PercentDiscount';
 CouponModel? bestCoupon(
   Iterable<CouponModel> coupons, {
   double? base,
+  double? itemsTotal,
   DateTime? now,
 }) {
   final at = now ?? DateTime.now();
@@ -51,7 +52,8 @@ CouponModel? bestCoupon(
     CouponModel? best;
     var bestSaving = 0.0;
     for (final c in usable) {
-      if (base < c.minOrderAmount) continue;
+      // The minimum is checked on the items total, like the API.
+      if ((itemsTotal ?? base) < c.minOrderAmount) continue;
       final saving = couponDiscountFor(c, base);
       if (saving > bestSaving) {
         best = c;

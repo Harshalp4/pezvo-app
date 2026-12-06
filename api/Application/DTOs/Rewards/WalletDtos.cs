@@ -14,8 +14,22 @@ public record WalletTransactionDto(
 
 public record WalletDto(
     decimal Balance,
-    List<WalletTransactionDto> Transactions
+    List<WalletTransactionDto> Transactions,
+    // Welcome money still unspent, and when it lapses (null = none left).
+    decimal WelcomeRemaining = 0,
+    DateTime? WelcomeExpiresAt = null,
+    // Most wallet money one order can use: % of the items total, and a ₹ cap
+    // (0 = no limit).
+    decimal MaxPercentPerOrder = 0,
+    decimal MaxRupeesPerOrder = 0
 );
+
+/// <summary>Admin-editable wallet rules (AppConfig). 0 turns a rule off.</summary>
+public record WalletRules(
+    decimal WelcomeAmount,
+    int WelcomeExpiryDays,
+    decimal MaxPercentPerOrder,
+    decimal MaxRupeesPerOrder);
 
 public record ConvertCoinsRequest(int Coins);
 

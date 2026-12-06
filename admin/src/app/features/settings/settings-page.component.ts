@@ -195,6 +195,12 @@ export class SettingsPageComponent implements OnInit {
     { key: 'express_charge_percent', label: 'Express delivery charge', hint: '% of the bill for express (set 0 to make it free)', def: '0' },
     { key: 'min_order_value', label: 'Minimum order value (₹)', hint: 'Orders below this amount are charged this minimum. Set 0 to disable.', def: '0' },
 
+    // ── Wallet rules ──
+    { key: 'welcome_wallet_amount', label: 'Welcome wallet money (₹)', hint: 'Added to the wallet of every new customer at sign-up. Set 0 to stop.', def: '300' },
+    { key: 'welcome_wallet_expiry_days', label: 'Welcome money valid for (days)', hint: 'Unspent welcome money is taken back after this many days. Set 0 for no expiry.', def: '90' },
+    { key: 'wallet_max_percent_per_order', label: 'Wallet use per order (% of items)', hint: 'Most of one order the wallet can pay, as % of the items total. Set 0 for no % limit.', def: '20' },
+    { key: 'wallet_max_rupees_per_order', label: 'Wallet use per order (max ₹)', hint: 'Most wallet money one order can use. With 20% and ₹75, ₹300 lasts 4+ orders. Set 0 for no ₹ limit.', def: '75' },
+
     // ── Taxes / GST ──
     { key: 'tax_enabled', label: 'GST / tax applicable', hint: 'Type true to charge GST on invoices, or false for a plain bill with no tax. Currently false — no tax is applied.', def: 'false', type: 'text' },
     { key: 'tax_percent', label: 'GST rate (%)', hint: 'Total GST %, split as CGST + SGST on the tax invoice. Only used when tax is applicable. Confirm the correct rate with your CA.', def: '0' },

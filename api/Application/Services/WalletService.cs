@@ -30,6 +30,9 @@ public class WalletService : IWalletService
 
     public async Task<Result<WalletDto>> GetWalletAsync(Guid userId)
     {
+        if (await ExpireWelcomeIfDueAsync(userId))
+            await _db.SaveChangesAsync();
+
         var balance = await _db.Users
             .Where(u => u.Id == userId)
             .Select(u => (decimal?)u.WalletBalance)
@@ -52,7 +55,11 @@ public class WalletService : IWalletService
         var dtos = txns.Select(w => new WalletTransactionDto(
             w.Id, w.Amount, w.Type.ToString(), w.Description, w.OrderId, w.OrderNumber, w.CreatedAt)).ToList();
 
-        return Result<WalletDto>.Success(new WalletDto(balance.Value, dtos));
+        var rules = await GetRulesAsync();
+        var (welcomeLeft, welcomeEnds) = await WelcomeLeftAsync(userId, balance.Value, rules);
+        return Result<WalletDto>.Success(new WalletDto(balance.Value, dtos,
+            welcomeLeft, welcomeLeft > 0 ? welcomeEnds : null,
+            rules.MaxPercentPerOrder, rules.MaxRupeesPerOrder));
     }
 
     public async Task<Result<WalletDto>> ConvertCoinsAsync(Guid userId, int coins)
@@ -163,6 +170,7 @@ public class WalletService : IWalletService
         var held = order.WalletDiscount;
 
         decimal target = 0m;
+        await ExpireWelcomeIfDueAsync(order.UserId);
         // Coupon OR wallet (admin: wallet_coupon_exclusive, default on): an
         // order that carries a coupon or promo code doesn't take wallet money.
         var hasCode = order.CouponId != null || order.PromoCodeId != null;
@@ -172,7 +180,11 @@ public class WalletService : IWalletService
             var user = await _db.Users.FindAsync(order.UserId);
             var available = (user?.WalletBalance ?? 0m) + held;
             target = Math.Max(0m, Math.Min(available, payable));
-            target = Math.Round(target, 2, MidpointRounding.ToZero);
+            // Per-order limit (admin): e.g. 20% of the items total, max ₹75,
+            // so the welcome money spreads over several orders.
+            var cap = await MaxWalletForOrderAsync(order.SubTotal);
+            if (cap.HasValue) target = Math.Min(target, cap.Value);
+            target = Math.Floor(target);
         }
 
         var delta = target - held;
@@ -213,5 +225,100 @@ public class WalletService : IWalletService
             $"Refund for cancelled order {order.OrderNumber}", order.Id);
         order.WalletDiscount = 0m;
         order.TotalAmount += refund;
+    }
+
+    // ── Welcome money and per-order limit ──────────────────────────────────
+
+    public async Task<WalletRules> GetRulesAsync()
+    {
+        var keys = new[] { "welcome_wallet_amount", "welcome_wallet_expiry_days",
+            "wallet_max_percent_per_order", "wallet_max_rupees_per_order" };
+        var cfg = await _db.AppConfigs
+            .Where(c => c.IsActive && keys.Contains(c.Key))
+            .ToDictionaryAsync(c => c.Key, c => c.Value);
+        decimal dec(string key, decimal fallback) =>
+            cfg.TryGetValue(key, out var v)
+            && decimal.TryParse(v, System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0
+                ? d : fallback;
+        return new WalletRules(
+            WelcomeAmount: dec("welcome_wallet_amount", 300),
+            WelcomeExpiryDays: (int)dec("welcome_wallet_expiry_days", 90),
+            MaxPercentPerOrder: dec("wallet_max_percent_per_order", 20),
+            MaxRupeesPerOrder: dec("wallet_max_rupees_per_order", 75));
+    }
+
+    public async Task<decimal?> MaxWalletForOrderAsync(decimal itemsTotal)
+    {
+        var rules = await GetRulesAsync();
+        decimal? cap = null;
+        if (rules.MaxPercentPerOrder > 0)
+            cap = Math.Floor(Math.Max(itemsTotal, 0m) * rules.MaxPercentPerOrder / 100m);
+        if (rules.MaxRupeesPerOrder > 0)
+            cap = Math.Min(cap ?? decimal.MaxValue, rules.MaxRupeesPerOrder);
+        return cap;
+    }
+
+    public async Task GrantWelcomeCreditAsync(Guid userId)
+    {
+        var rules = await GetRulesAsync();
+        if (rules.WelcomeAmount <= 0) return;
+        var already = await _db.WalletTransactions
+            .AnyAsync(w => w.UserId == userId && w.Type == WalletTxnType.WelcomeBonus);
+        if (already) return;
+
+        var days = rules.WelcomeExpiryDays > 0 ? $" · use within {rules.WelcomeExpiryDays} days" : "";
+        await AddTransactionAsync(userId, rules.WelcomeAmount, WalletTxnType.WelcomeBonus,
+            $"Welcome money{days}");
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Welcome wallet ₹{Amount} credited to {UserId}", rules.WelcomeAmount, userId);
+    }
+
+    /// <summary>
+    /// Welcome money not yet spent. Order payments are taken from the welcome
+    /// money first (net of refunds), so it's what's left of it, capped by the
+    /// balance. Zero once it has expired.
+    /// </summary>
+    private async Task<(decimal Left, DateTime? EndsAt)> WelcomeLeftAsync(Guid userId, decimal balance, WalletRules rules)
+    {
+        var welcome = await _db.WalletTransactions.AsNoTracking()
+            .Where(w => w.UserId == userId && w.Type == WalletTxnType.WelcomeBonus)
+            .OrderBy(w => w.CreatedAt)
+            .Select(w => new { w.Amount, w.CreatedAt })
+            .FirstOrDefaultAsync();
+        if (welcome == null) return (0m, null);
+
+        var expired = await _db.WalletTransactions
+            .AnyAsync(w => w.UserId == userId && w.Type == WalletTxnType.WelcomeExpired);
+        if (expired) return (0m, null);
+
+        var netPaid = -await _db.WalletTransactions
+            .Where(w => w.UserId == userId && w.CreatedAt >= welcome.CreatedAt
+                && (w.Type == WalletTxnType.OrderPayment || w.Type == WalletTxnType.OrderPaymentReversal))
+            .SumAsync(w => (decimal?)w.Amount) ?? 0m;
+
+        var left = Math.Clamp(welcome.Amount - Math.Max(netPaid, 0m), 0m, Math.Max(balance, 0m));
+        DateTime? ends = rules.WelcomeExpiryDays > 0 ? welcome.CreatedAt.AddDays(rules.WelcomeExpiryDays) : null;
+        return (left, ends);
+    }
+
+    /// <summary>
+    /// Takes back unspent welcome money once its days are up. Returns true when
+    /// it wrote a ledger row (caller saves).
+    /// </summary>
+    private async Task<bool> ExpireWelcomeIfDueAsync(Guid userId)
+    {
+        var rules = await GetRulesAsync();
+        if (rules.WelcomeExpiryDays <= 0) return false;
+        var balance = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.WalletBalance).FirstOrDefaultAsync();
+        if (balance is not > 0) return false;
+
+        var (left, ends) = await WelcomeLeftAsync(userId, balance.Value, rules);
+        if (left <= 0 || ends == null || ends > DateTime.UtcNow) return false;
+
+        await AddTransactionAsync(userId, -left, WalletTxnType.WelcomeExpired, "Welcome money expired");
+        _logger.LogInformation("Welcome wallet ₹{Left} expired for {UserId}", left, userId);
+        return true;
     }
 }

@@ -10,5 +10,7 @@ public enum WalletTxnType
     OrderPayment = 4,
     OrderPaymentReversal = 5,
     AdminAdjustment = 6,
-    GiftCard = 7
+    GiftCard = 7,
+    WelcomeBonus = 8,
+    WelcomeExpired = 9
 }

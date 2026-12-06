@@ -92,5 +92,9 @@ public static class PublicConfigPolicy
         "care_promise_text",
         "gift_cards_enabled",
         "wallet_coupon_exclusive",
+        "wallet_max_rupees_per_order",
+        "wallet_max_percent_per_order",
+        "welcome_wallet_expiry_days",
+        "welcome_wallet_amount",
     ];
 }

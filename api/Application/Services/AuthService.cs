@@ -24,6 +24,7 @@ public class AuthService : IAuthService
     private readonly IEmailOtpService _email;
     private readonly IMemoryCache _cache;
     private readonly IRbacService _rbac;
+    private readonly IWalletService _wallet;
     private readonly ILogger<AuthService> _logger;
 
     // Shared client for fetching Apple's public JWKS (Sign in with Apple).
@@ -37,8 +38,10 @@ public class AuthService : IAuthService
         IEmailOtpService email,
         IMemoryCache cache,
         IRbacService rbac,
+        IWalletService wallet,
         ILogger<AuthService> logger)
     {
+        _wallet = wallet;
         _userRepo = userRepo;
         _context = context;
         _config = config;
@@ -86,6 +89,9 @@ public class AuthService : IAuthService
             await _userRepo.AddAsync(user);
             await _userRepo.SaveChangesAsync();
             _logger.LogInformation("New user created via OTP: {UserId} with phone {Phone}", user.Id, phone);
+
+            // Welcome money: ₹300 (admin: welcome_wallet_amount) in the wallet.
+            await _wallet.GrantWelcomeCreditAsync(user.Id);
 
             // Welcome offer: one-time first-order coupon (acquisition incentive).
             // Reuses the existing coupon engine; values are config-driven so they
@@ -180,6 +186,9 @@ public class AuthService : IAuthService
             await _userRepo.AddAsync(user);
             await _userRepo.SaveChangesAsync();
             _logger.LogInformation("New user created via email OTP: {UserId} with email {Email}", user.Id, email);
+
+            // Welcome money: ₹300 (admin: welcome_wallet_amount) in the wallet.
+            await _wallet.GrantWelcomeCreditAsync(user.Id);
 
             // Welcome offer: one-time first-order coupon (acquisition incentive).
             // Reuses the existing coupon engine; values are config-driven so they
@@ -375,6 +384,9 @@ public class AuthService : IAuthService
             await _userRepo.SaveChangesAsync();
             _logger.LogInformation("New user created via Google: {UserId} with email {Email}", user.Id, email);
 
+            // Welcome money: ₹300 (admin: welcome_wallet_amount) in the wallet.
+            await _wallet.GrantWelcomeCreditAsync(user.Id);
+
             // Welcome offer: one-time first-order coupon (acquisition incentive).
             // Reuses the existing coupon engine; values are config-driven so they
             // can be tuned without a code change. Loyalty coins are unaffected.
@@ -527,6 +539,9 @@ public class AuthService : IAuthService
             await _userRepo.AddAsync(user);
             await _userRepo.SaveChangesAsync();
             _logger.LogInformation("New user created via Apple: {UserId} with email {Email}", user.Id, email);
+
+            // Welcome money: ₹300 (admin: welcome_wallet_amount) in the wallet.
+            await _wallet.GrantWelcomeCreditAsync(user.Id);
 
             // Welcome offer: one-time first-order coupon (acquisition incentive).
             // Reuses the existing coupon engine; values are config-driven so they

@@ -34,4 +34,17 @@ public interface IWalletService
     /// it. Does NOT call SaveChanges.
     /// </summary>
     Task RefundOrderAsync(Order order);
+
+    /// <summary>
+    /// Credits the one-time welcome money (AppConfig welcome_wallet_amount) to a
+    /// new customer. Safe to call twice. Saves its own changes.
+    /// </summary>
+    Task GrantWelcomeCreditAsync(Guid userId);
+
+    /// <summary>
+    /// Most wallet money one order may use for an items total of
+    /// <paramref name="itemsTotal"/> (wallet_max_percent_per_order and
+    /// wallet_max_rupees_per_order). Null = no limit.
+    /// </summary>
+    Task<decimal?> MaxWalletForOrderAsync(decimal itemsTotal);
 }

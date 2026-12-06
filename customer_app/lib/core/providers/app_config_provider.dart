@@ -59,6 +59,27 @@ class AppConfigState {
   /// Coupon OR wallet on one order (admin Settings; default on).
   bool get walletCouponExclusive =>
       getBool('wallet_coupon_exclusive', fallback: true);
+
+  /// Most wallet money one order may use (admin Settings): % of the items
+  /// total and a ₹ cap. 0 = no limit. Same rule as WalletService.
+  double get walletMaxPercentPerOrder =>
+      getDouble('wallet_max_percent_per_order', fallback: 20);
+  double get walletMaxRupeesPerOrder =>
+      getDouble('wallet_max_rupees_per_order', fallback: 75);
+
+  /// null = no limit.
+  double? walletCapFor(double itemsTotal) {
+    double? cap;
+    if (walletMaxPercentPerOrder > 0) {
+      cap = (itemsTotal * walletMaxPercentPerOrder / 100).floorToDouble();
+    }
+    if (walletMaxRupeesPerOrder > 0) {
+      cap = cap == null || walletMaxRupeesPerOrder < cap
+          ? walletMaxRupeesPerOrder
+          : cap;
+    }
+    return cap;
+  }
   String get festiveBannerTitle =>
       _text('festive_banner_title', 'Festive wardrobe care');
   String get festiveBannerSubtitle => _text(

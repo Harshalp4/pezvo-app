@@ -223,8 +223,10 @@ public class OrderService : IOrderService
                 await _coinsRepo.AddAsync(redeemLedger);
             }
 
-            // Student discount
-            decimal studentDiscount = user.IsStudentVerified ? subTotal * studentDiscountPct : 0;
+            // Student discount. One offer per order: the student discount counts
+            // as the order's offer, so a coupon or promo code replaces it.
+            var hasCode = !string.IsNullOrWhiteSpace(request.CouponCode);
+            decimal studentDiscount = user.IsStudentVerified && !hasCode ? subTotal * studentDiscountPct : 0;
 
             // Admin per-user custom discount
             var userDiscount = isSkipItems ? null : await _context.Set<UserDiscount>()
@@ -273,7 +275,7 @@ public class OrderService : IOrderService
                     // UpdateOrderItemsAsync. Add-items orders compute + enforce now.
                     if (!isSkipItems)
                     {
-                        if (afterOtherDiscounts < coupon.MinOrderAmount)
+                        if (subTotal < coupon.MinOrderAmount)
                             return Result<OrderDetailDto>.Failure($"Minimum order amount for this coupon is ₹{coupon.MinOrderAmount}.");
 
                         couponDiscount = ComputeRewardDiscount(coupon.Type, coupon.Value, null, afterOtherDiscounts);
@@ -314,7 +316,7 @@ public class OrderService : IOrderService
 
                     // Add-items: enforce the minimum against the known bill now.
                     // Skip-count: defer the min check to the pickup finalize.
-                    if (!isSkipItems && afterOtherDiscounts < promo.MinOrderAmount)
+                    if (!isSkipItems && subTotal < promo.MinOrderAmount)
                         return Result<OrderDetailDto>.Failure($"Minimum order amount for this coupon is ₹{promo.MinOrderAmount}.");
 
                     // Atomic total-cap guard: one conditional UPDATE so the global
@@ -1095,8 +1097,12 @@ public class OrderService : IOrderService
                 }
             }
 
-            // STUDENT
-            studentDiscount = (user?.IsStudentVerified ?? false) ? subTotal * studentPct : 0m;
+            // STUDENT — one offer per order: a code held on the order replaces
+            // it; if that code is released below (minimum not met), the student
+            // discount comes back.
+            var studentFull = (user?.IsStudentVerified ?? false) ? subTotal * studentPct : 0m;
+            var holdsCode = order.CouponId.HasValue || order.PromoCodeId.HasValue;
+            studentDiscount = holdsCode ? 0m : studentFull;
 
             // ADMIN per-user custom discount — deferred from booking, applied and
             // consumed (UsageCount++) exactly once here.
@@ -1170,6 +1176,9 @@ public class OrderService : IOrderService
                     }
                 }
             }
+
+            if (holdsCode && couponNotAppliedMessage != null)
+                studentDiscount = studentFull;
 
             order.CoinDiscount = coinDiscount;
             order.StudentDiscount = studentDiscount;
