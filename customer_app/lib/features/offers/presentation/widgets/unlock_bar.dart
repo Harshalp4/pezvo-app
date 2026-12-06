@@ -38,6 +38,11 @@ class UnlockBar extends ConsumerWidget {
             )
             .toList();
     if (candidates.isEmpty) return const SizedBox.shrink();
+    // Another code is already on the order (one offer per order): don't
+    // push a different offer at the customer.
+    if (code != null && !candidates.any((r) => r.isApplied(code))) {
+      return const SizedBox.shrink();
+    }
     final OfferRibbon r =
         candidates.where((r) => r.isApplied(code)).firstOrNull ??
         candidates.first;

@@ -60,7 +60,7 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   EngagementTiles(),
                   SizedBox(height: 12),
-                  FreeOrderCard(),
+                  FreeOrderCard(margin: EdgeInsets.zero),
                 ],
               ),
       // Only counted items are a draft worth resuming; Book starts fresh and

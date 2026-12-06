@@ -761,11 +761,19 @@ class HomeServiceTiles extends ConsumerStatefulWidget {
 
 class _HomeServiceTilesState extends ConsumerState<HomeServiceTiles>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _intro = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
+  // Created in initState: a lazy controller first touched in dispose()
+  // would look up TickerMode on a deactivated element and throw.
+  late final AnimationController _intro;
   bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _intro = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+  }
 
   @override
   void dispose() {

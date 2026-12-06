@@ -10,8 +10,18 @@ import '../../../orders/presentation/providers/create_order_provider.dart';
 import '../../data/engagement.dart';
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 String _date(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 String _ordinal(int n) {
@@ -24,7 +34,13 @@ String _ordinal(int n) {
 /// free order (a personal coupon worth up to ₹cap). Data from
 /// GET /api/rewards/loyalty-card; hidden when the admin turns it off.
 class FreeOrderCard extends ConsumerWidget {
-  const FreeOrderCard({super.key});
+  const FreeOrderCard({
+    super.key,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16),
+  });
+
+  /// Outer margin: 16 on its own screen, zero inside an already padded area.
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,13 +48,19 @@ class FreeOrderCard extends ConsumerWidget {
     if (card == null || (!card.enabled && !card.hasReward)) {
       return const SizedBox.shrink();
     }
-    return FreeOrderCardView(card: card);
+    return FreeOrderCardView(card: card, margin: margin);
   }
 }
 
 class FreeOrderCardView extends ConsumerWidget {
-  const FreeOrderCardView({super.key, required this.card, this.now});
+  const FreeOrderCardView({
+    super.key,
+    required this.card,
+    this.now,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16),
+  });
   final LoyaltyCardModel card;
+  final EdgeInsets margin;
   final DateTime? now;
 
   void _use(BuildContext context, WidgetRef ref) {
@@ -68,28 +90,29 @@ class FreeOrderCardView extends ConsumerWidget {
     final String sub;
     if (card.hasReward) {
       title = 'Your free order is ready';
-      sub =
-          'Worth up to $cap · use by ${_date(card.rewardExpiresAt ?? today)}';
+      sub = 'Worth up to $cap · use by ${_date(card.rewardExpiresAt ?? today)}';
     } else {
       final left = needed - count;
       title = 'Every ${_ordinal(needed + 1)} order free';
       final drop = card.nextDropOff;
       final days = drop == null ? null : drop.difference(today).inDays;
-      sub = count == 0
-          ? 'Order $needed times within ${card.windowDays} days '
-              '(${rupees(card.minOrderAmount)}+ each). '
-              'The next one is free, up to $cap.'
-          : '$left more order${left == 1 ? '' : 's'} of '
-              '${rupees(card.minOrderAmount)}+ for a free order'
-              '${days != null && days >= 0 ? ' · first stamp lasts $days more day${days == 1 ? '' : 's'}' : ''}';
+      sub =
+          count == 0
+              ? 'Order $needed times within ${card.windowDays} days '
+                  '(${rupees(card.minOrderAmount)}+ each). '
+                  'The next one is free, up to $cap.'
+              : '$left more order${left == 1 ? '' : 's'} of '
+                  '${rupees(card.minOrderAmount)}+ for a free order'
+                  '${days != null && days >= 0 ? ' · first stamp lasts $days more day${days == 1 ? '' : 's'}' : ''}';
     }
 
     return Semantics(
-      label: card.hasReward
-          ? '$title. $sub'
-          : '$title. $count of $needed stamps. $sub',
+      label:
+          card.hasReward
+              ? '$title. $sub'
+              : '$title. $count of $needed stamps. $sub',
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
+        margin: margin,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
           color: card.hasReward ? AppColors.primary : c.surface,
@@ -115,9 +138,8 @@ class FreeOrderCardView extends ConsumerWidget {
               sub,
               style: TextStyle(
                 fontSize: 12.5,
-                color: card.hasReward
-                    ? const Color(0xFFF2D9B0)
-                    : c.textSecondary,
+                color:
+                    card.hasReward ? const Color(0xFFF2D9B0) : c.textSecondary,
               ),
             ),
             const SizedBox(height: 12),
@@ -172,12 +194,13 @@ class _Stamp extends StatelessWidget {
           width: 1.5,
         ),
       ),
-      child: filled
-          ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
-          : Text(
-              '$index',
-              style: TextStyle(fontSize: 12, color: c.textSecondary),
-            ),
+      child:
+          filled
+              ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
+              : Text(
+                '$index',
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
     );
   }
 }
