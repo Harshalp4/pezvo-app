@@ -126,7 +126,13 @@ void main() {
       addTearDown(c.dispose);
       await tester.pumpWidget(_app(c, const OfferRibbonBar(screen: 'home')));
       await tester.pumpAndSettle();
-      expect(find.text('20% off your first order, up to ₹150'), findsOneWidget);
+      expect(
+        find.textContaining(
+          '20% off your first order, up to ₹150',
+          findRichText: true,
+        ),
+        findsWidgets,
+      );
       expect(find.text('APPLY'), findsOneWidget);
       expect(find.byTooltip('Pause offers'), findsNothing);
       expect(

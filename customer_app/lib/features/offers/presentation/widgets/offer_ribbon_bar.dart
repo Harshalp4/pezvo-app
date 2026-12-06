@@ -360,15 +360,23 @@ class _SingleRibbon extends ConsumerWidget {
                         _RibbonIcon(style: style, palette: p),
                         const SizedBox(width: 9),
                         Expanded(
-                          child: Text(
-                            ribbon.text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: p.text,
+                          child: _MarqueeText(
+                            text: TextSpan(
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.text,
+                              ),
+                              children: [
+                                TextSpan(text: ribbon.text),
+                                if (ribbon.code != null)
+                                  TextSpan(
+                                    text: ' · ${ribbon.code}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -641,6 +649,87 @@ class _TickerRibbonState extends ConsumerState<_TickerRibbon>
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One line of text that scrolls sideways when it does not fit, like the
+/// ticker. Short text stays still; reduced motion shows it with an ellipsis.
+class _MarqueeText extends StatefulWidget {
+  const _MarqueeText({required this.text});
+  final TextSpan text;
+
+  @override
+  State<_MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<_MarqueeText>
+    with SingleTickerProviderStateMixin {
+  static const _gap = 40.0;
+  static const _speed = 30.0; // logical px per second
+  AnimationController? _c;
+  double _loop = 0;
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  void _ensure(double loop) {
+    if (_c != null && _loop == loop) return;
+    _loop = loop;
+    _c?.dispose();
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (loop / _speed * 1000).round()),
+    )..repeat();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tp = TextPainter(
+          text: widget.text,
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout();
+        final still = Text.rich(
+          widget.text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+        if (tp.width <= box.maxWidth ||
+            MediaQuery.of(context).disableAnimations) {
+          _c?.stop();
+          return still;
+        }
+        _ensure(tp.width + _gap);
+        final line = Text.rich(widget.text, maxLines: 1, softWrap: false);
+        return ClipRect(
+          child: SizedBox(
+            height: tp.height,
+            child: AnimatedBuilder(
+              animation: _c!,
+              builder:
+                  (context, _) => OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    maxWidth: double.infinity,
+                    child: Transform.translate(
+                      offset: Offset(-_c!.value * _loop, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [line, const SizedBox(width: _gap), line],
+                      ),
+                    ),
+                  ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
