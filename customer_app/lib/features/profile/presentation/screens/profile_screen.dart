@@ -14,6 +14,10 @@ import '../providers/profile_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/theme/theme_provider.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
+import 'package:pezvo_app/features/offers/presentation/providers/offer_ribbons_provider.dart'
+    show offerRewardsCardSashProvider;
+import 'package:pezvo_app/features/offers/presentation/widgets/corner_sash.dart';
+import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -98,102 +102,118 @@ class ProfileScreen extends ConsumerWidget {
 
             const SizedBox(height: 20),
 
-            // ── Coins Card ──
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: context.colors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.colors.cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Text('🪙', style: TextStyle(fontSize: 20)),
-                      const SizedBox(width: 8),
-                      const Text('Pezvo Coins', style: AppTextStyles.heading3),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+            const OfferRibbonBar(
+              screen: 'profile',
+              margin: EdgeInsets.only(bottom: 12),
+            ),
+
+            // ── Coins Card ── (sash when an offer targets it)
+            OfferRewardsSash(
+              child: Container(
+                // Extra right space so the sash never covers the tier badge.
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  ref.watch(offerRewardsCardSashProvider) != null ? 54 : 16,
+                  16,
+                ),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.colors.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('🪙', style: TextStyle(fontSize: 20)),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Pezvo Coins',
+                          style: AppTextStyles.heading3,
                         ),
-                        decoration: BoxDecoration(
-                          color: tierColor.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: tierColor.withOpacity(0.4),
-                            width: 0.8,
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tierColor.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: tierColor.withOpacity(0.4),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            tierName,
+                            style: AppTextStyles.caption.copyWith(
+                              color: tierColor,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1,
+                            ),
                           ),
                         ),
-                        child: Text(
-                          tierName,
-                          style: AppTextStyles.caption.copyWith(
-                            color: tierColor,
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '$coins',
+                          style: TextStyle(
+                            fontSize: 28,
                             fontWeight: FontWeight.bold,
-                            letterSpacing: 1,
+                            color: context.colors.textPrimary,
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(
+                            'coins',
+                            style: AppTextStyles.body.copyWith(
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            '≈ ₹$coinsValue',
+                            style: AppTextStyles.body.copyWith(
+                              color: AppColors.green,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!isPlatinum) ...[
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: tierProgress.clamp(0.0, 1.0),
+                          backgroundColor: context.colors.border,
+                          valueColor: AlwaysStoppedAnimation(tierColor),
+                          minHeight: 6,
+                        ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
+                      const SizedBox(height: 6),
                       Text(
-                        '$coins',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: context.colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
-                        child: Text(
-                          'coins',
-                          style: AppTextStyles.body.copyWith(
-                            color: context.colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          '≈ ₹$coinsValue',
-                          style: AppTextStyles.body.copyWith(
-                            color: AppColors.green,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        '$coinsToNext coins to $nextTierName',
+                        style: AppTextStyles.caption.copyWith(
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
-                  ),
-                  if (!isPlatinum) ...[
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: tierProgress.clamp(0.0, 1.0),
-                        backgroundColor: context.colors.border,
-                        valueColor: AlwaysStoppedAnimation(tierColor),
-                        minHeight: 6,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$coinsToNext coins to $nextTierName',
-                      style: AppTextStyles.caption.copyWith(
-                        color: context.colors.textSecondary,
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
 

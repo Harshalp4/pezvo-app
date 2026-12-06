@@ -12,6 +12,8 @@ import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart'
 import 'package:pezvo_app/features/orders/presentation/providers/order_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/features/orders/presentation/widgets/operational_otp_banner.dart';
+import '../../../offers/presentation/widgets/next_order_card.dart';
+import '../../../offers/presentation/widgets/offer_ribbon_bar.dart';
 
 class OrderTrackerScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -402,6 +404,14 @@ class _TrackerContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Offer ribbon only when an admin put one on `orders`; never a
+          // discount on this running order (applies to the next booking).
+          const OfferRibbonBar(
+            screen: 'orders',
+            forceStyle: 'teal',
+            navigateOnApply: false,
+            margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
+          ),
           // Cancelled orders have no live timeline; surface an explicit banner
           // so the generic "Pickup scheduled" fallback copy below doesn't
           // mislead. (The status card still renders for layout consistency.)
@@ -587,6 +597,9 @@ class _TrackerContent extends StatelessWidget {
 
           // Rider card
           if (rider != null) _RiderCard(assignment: rider),
+
+          // Dashed "NEXT ORDER" card for `order_card` ribbons.
+          const NextOrderCard(margin: EdgeInsets.fromLTRB(16, 16, 16, 0)),
 
           const SizedBox(height: 24),
         ],

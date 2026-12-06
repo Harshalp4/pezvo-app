@@ -26,6 +26,8 @@ import 'package:pezvo_app/features/orders/presentation/screens/invoice_viewer_sc
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/features/orders/presentation/widgets/operational_otp_banner.dart';
+import '../../../offers/presentation/widgets/next_order_card.dart';
+import '../../../offers/presentation/widgets/offer_ribbon_bar.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -483,8 +485,16 @@ class _OrderDetailContent extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Offer ribbon only for `orders` ribbons (next booking).
+                      const OfferRibbonBar(
+                        screen: 'orders',
+                        forceStyle: 'teal',
+                        navigateOnApply: false,
+                        margin: EdgeInsets.only(bottom: 12),
+                      ),
                       _OrderStatusHero(order: order),
                       const CarePromiseSeal(margin: EdgeInsets.only(top: 12)),
+                      const NextOrderCard(margin: EdgeInsets.only(top: 12)),
                       const SizedBox(height: 18),
                       // ITEMS section — grouped by service
                       _SectionHeader(title: 'ITEMS'),

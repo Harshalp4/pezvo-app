@@ -36,6 +36,8 @@ public static class EndpointExtensions
         app.MapWalletEndpoints();
         app.MapBannerEndpoints();
         app.MapAdminBannerEndpoints();
+        app.MapOfferRibbonEndpoints();
+        app.MapAdminOfferRibbonEndpoints();
         app.MapFestivalEndpoints();
         app.MapAdminOrderImportEndpoints();
         app.MapAdminPromoCodeEndpoints();

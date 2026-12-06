@@ -18,6 +18,8 @@ import 'package:pezvo_app/features/home/presentation/widgets/home_quick_book.dar
 import 'package:pezvo_app/features/orders/presentation/screens/service_selection_screen.dart'
     show bookableServicesProvider;
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/offers/presentation/widgets/corner_sash.dart';
+import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────
 
@@ -205,6 +207,10 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
+            const OfferRibbonBar(
+              screen: 'services',
+              margin: EdgeInsets.only(bottom: 10),
+            ),
             TextField(
               controller: _search,
               onChanged: (v) {
@@ -315,14 +321,24 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
                           Expanded(
                             child:
                                 k < shown.length
-                                    ? _ServiceTileCard(
-                                      service: shown[k],
-                                      turnaround: _turnaround(shown[k], config),
-                                      matchedItems: _matchedItems(shown[k], q),
-                                      onTap:
-                                          () => context.push(
-                                            '${_base(context)}/${shown[k].id}',
-                                          ),
+                                    ? OfferServiceSash(
+                                      serviceId: shown[k].id,
+                                      radius: 18,
+                                      child: _ServiceTileCard(
+                                        service: shown[k],
+                                        turnaround: _turnaround(
+                                          shown[k],
+                                          config,
+                                        ),
+                                        matchedItems: _matchedItems(
+                                          shown[k],
+                                          q,
+                                        ),
+                                        onTap:
+                                            () => context.push(
+                                              '${_base(context)}/${shown[k].id}',
+                                            ),
+                                      ),
                                     )
                                     : const SizedBox(),
                           ),
@@ -333,11 +349,15 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
                 )
             else
               for (final s in shown)
-                _ServiceRow(
-                  service: s,
-                  turnaround: _turnaround(s, config),
-                  matchedItems: _matchedItems(s, q),
-                  onTap: () => context.push('${_base(context)}/${s.id}'),
+                OfferServiceSash(
+                  serviceId: s.id,
+                  radius: 18,
+                  child: _ServiceRow(
+                    service: s,
+                    turnaround: _turnaround(s, config),
+                    matchedItems: _matchedItems(s, q),
+                    onTap: () => context.push('${_base(context)}/${s.id}'),
+                  ),
                 ),
             const SizedBox(height: 8),
             Text(
@@ -882,6 +902,10 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
+        const OfferRibbonBar(
+          screen: 'services',
+          margin: EdgeInsets.only(bottom: 10),
+        ),
         // Slim promise line instead of a big hero card: more room for items.
         ServicePromiseStrip(
           readyIn: _turnaround(service, config),

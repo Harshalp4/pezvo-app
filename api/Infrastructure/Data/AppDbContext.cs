@@ -37,6 +37,7 @@ public class AppDbContext : DbContext
     public DbSet<UserStreak> UserStreaks => Set<UserStreak>();
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<BannerDailyStat> BannerDailyStats => Set<BannerDailyStat>();
+    public DbSet<OfferRibbon> OfferRibbons => Set<OfferRibbon>();
     public DbSet<GamePlay> GamePlays => Set<GamePlay>();
     public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
     public DbSet<PromoRedemption> PromoRedemptions => Set<PromoRedemption>();

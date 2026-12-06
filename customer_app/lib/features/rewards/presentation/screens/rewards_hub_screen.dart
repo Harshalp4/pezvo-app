@@ -14,6 +14,8 @@ import '../widgets/coupons_list.dart';
 import '../widgets/milestones_card.dart';
 import '../widgets/games_hub_card.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+import '../../../offers/presentation/widgets/corner_sash.dart';
+import '../../../offers/presentation/widgets/offer_ribbon_bar.dart';
 
 class RewardsHubScreen extends ConsumerWidget {
   const RewardsHubScreen({super.key});
@@ -69,9 +71,17 @@ class RewardsHubScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
+              const OfferRibbonBar(
+                screen: 'rewards',
+                margin: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
-                child: _WalletAndProgress(),
+                // Sash on the wallet card when an offer asks for it.
+                child: OfferRewardsSash(
+                  radius: 18,
+                  child: _WalletAndProgress(),
+                ),
               ),
               const SizedBox(height: 16),
               const Padding(

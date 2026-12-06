@@ -16,6 +16,10 @@ import '../widgets/home_quick_book.dart';
 import '../widgets/home_engagement.dart';
 import '../../../rewards/data/engagement.dart';
 import '../widgets/promo_carousel.dart';
+import '../../../offers/presentation/widgets/corner_sash.dart';
+import '../../../offers/presentation/widgets/offer_side_tab.dart';
+import '../../../offers/presentation/widgets/offer_ticket.dart';
+import '../../../offers/presentation/providers/offer_ribbons_provider.dart';
 import '../../../rewards/presentation/providers/rewards_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -33,7 +37,7 @@ class HomeScreen extends ConsumerWidget {
     // delivered, regular, lapsed). Until it's known, nothing extra shows.
     final moment = ref.watch(homeMomentProvider).valueOrNull;
     final isNew = moment == HomeMoment.newCustomer;
-    return PezvoHomeView(
+    final home = PezvoHomeView(
       name: name,
       greeting: homeGreeting(moment, name),
       showIntro: isNew,
@@ -52,21 +56,30 @@ class HomeScreen extends ConsumerWidget {
       hasDraft: draft.totalItemCount > 0,
       draftItems: draft.totalItemCount,
       careCount: care.valueOrNull?.length ?? 0,
-      header: HomeAddressHeader(
-        onAddress: () => context.push('/profile/addresses'),
-        onSupport: () => context.push('/profile/support'),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Offer ribbon / ticket at the very top (nothing when no offer).
+          const OfferHomeTop(margin: EdgeInsets.only(bottom: 12)),
+          HomeAddressHeader(
+            onAddress: () => context.push('/profile/addresses'),
+            onSupport: () => context.push('/profile/support'),
+          ),
+        ],
       ),
       // One booking card: for regulars it becomes the gold "Same as last
       // time?" card with the time chips inside it.
-      bookingCard: QuickBookCard(
-        onMoreTimes: () => context.push('/order/slots'),
-        // Book goes straight to the summary; what they're sending is an
-        // optional row there. Leftover uncounted services from an earlier
-        // visit are dropped so the booking starts clean.
-        onContinue: (hasAddress) {
-          ref.read(createOrderFlowProvider.notifier).clearUncountedServices();
-          context.push(hasAddress ? '/order/summary' : '/order/address');
-        },
+      bookingCard: OfferBookCardSash(
+        child: QuickBookCard(
+          onMoreTimes: () => context.push('/order/slots'),
+          // Book goes straight to the summary; what they're sending is an
+          // optional row there. Leftover uncounted services from an earlier
+          // visit are dropped so the booking starts clean.
+          onContinue: (hasAddress) {
+            ref.read(createOrderFlowProvider.notifier).clearUncountedServices();
+            context.push(hasAddress ? '/order/summary' : '/order/address');
+          },
+        ),
       ),
       serviceTiles: Column(
         children: [
@@ -139,7 +152,15 @@ class HomeScreen extends ConsumerWidget {
         } catch (_) {
           /* Inline retry state. */
         }
+        ref.invalidate(offerRibbonsProvider);
       },
+    );
+    // Side "OFFERS" tab on the right edge (nothing when no side-tab offer).
+    return Stack(
+      children: [
+        home,
+        const Positioned(right: 0, top: 180, child: OfferSideTab()),
+      ],
     );
   }
 }

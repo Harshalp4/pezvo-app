@@ -28,6 +28,10 @@ import '../../../../core/widgets/gold.dart';
 import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/utils/slot_format.dart';
 import '../../../rewards/data/engagement.dart';
+import '../../../offers/presentation/widgets/corner_sash.dart'
+    show OfferServiceSash;
+import '../../../offers/presentation/providers/offer_ribbons_provider.dart'
+    show offerBookCardSashProvider;
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
@@ -336,14 +340,20 @@ class _QuickBookCardState extends ConsumerState<QuickBookCard> {
                         ),
                       ),
             ),
-            TextButton(
-              onPressed: widget.onMoreTimes,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                foregroundColor: repeat ? Colors.white : null,
+            // Leave room for the offer sash in the card's top-right corner.
+            Padding(
+              padding: EdgeInsets.only(
+                right: ref.watch(offerBookCardSashProvider) != null ? 46 : 0,
               ),
-              child: const Text('More times'),
+              child: TextButton(
+                onPressed: widget.onMoreTimes,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  foregroundColor: repeat ? Colors.white : null,
+                ),
+                child: const Text('More times'),
+              ),
             ),
           ],
         ),
@@ -784,31 +794,35 @@ class _HomeServiceTilesState extends ConsumerState<HomeServiceTiles>
         for (var i = 0; i < services.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
           Expanded(
-            child: _ServiceTile(
-              item: services[i],
-              intro: CurvedAnimation(
-                parent: _intro,
-                curve: Interval(
-                  i * .12,
-                  (i * .12 + .55).clamp(0, 1),
-                  curve: Curves.easeOutCubic,
+            child: OfferServiceSash(
+              serviceId: services[i].id,
+              radius: 18,
+              child: _ServiceTile(
+                item: services[i],
+                intro: CurvedAnimation(
+                  parent: _intro,
+                  curve: Interval(
+                    i * .12,
+                    (i * .12 + .55).clamp(0, 1),
+                    curve: Curves.easeOutCubic,
+                  ),
                 ),
-              ),
-              pricePop: CurvedAnimation(
-                parent: _intro,
-                curve: Interval(
-                  (.45 + i * .1).clamp(0, 1),
-                  1,
-                  curve: Curves.elasticOut,
+                pricePop: CurvedAnimation(
+                  parent: _intro,
+                  curve: Interval(
+                    (.45 + i * .1).clamp(0, 1),
+                    1,
+                    curve: Curves.elasticOut,
+                  ),
                 ),
+                onTap: () {
+                  Analytics().track('home_service_tapped', {
+                    'service_name': services[i].name,
+                    'position': i + 1,
+                  });
+                  widget.onTap(services[i].id);
+                },
               ),
-              onTap: () {
-                Analytics().track('home_service_tapped', {
-                  'service_name': services[i].name,
-                  'position': i + 1,
-                });
-                widget.onTap(services[i].id);
-              },
             ),
           ),
         ],

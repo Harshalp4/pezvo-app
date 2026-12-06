@@ -109,4 +109,7 @@ class ApiConstants {
 
   // Banners
   static const String banners = '/api/banners';
+
+  // Offer ribbons (admin-managed text offers shown across screens)
+  static const String offerRibbons = '/api/offer-ribbons';
 }

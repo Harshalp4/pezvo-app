@@ -43,6 +43,7 @@ export class ShellComponent implements OnInit {
     { section: 'Marketing', label: 'Coupons', icon: '🎟️', route: '/coupons', perm: 'coupons.view' },
     { section: 'Marketing', label: 'Gift cards', icon: '🎁', route: '/gift-cards', perm: 'coupons.view' },
     { section: 'Marketing', label: 'Banners', icon: '🖼️', route: '/banners', perm: 'banners.view' },
+    { section: 'Marketing', label: 'Offer ribbons', icon: '🎀', route: '/offer-ribbons', perm: 'banners.view' },
     { section: 'Marketing', label: 'Welcome Popup', icon: '🎉', route: '/welcome-popup', perm: 'marketing.manage' },
     { section: 'Marketing', label: 'Care Terms', icon: '📋', route: '/care-terms', perm: 'marketing.manage' },
     { section: 'Marketing', label: 'Broadcast', icon: '📣', route: '/broadcast', perm: 'marketing.manage' },

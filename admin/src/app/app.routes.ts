@@ -170,6 +170,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'offer-ribbons',
+        canActivate: [permissionGuard],
+        data: { perm: 'banners.view' },
+        loadComponent: () =>
+          import('./features/offer-ribbons/offer-ribbons-page.component').then(
+            (m) => m.OfferRibbonsPageComponent
+          ),
+      },
+      {
         path: 'service-zones',
         canActivate: [permissionGuard],
         data: { perm: 'zones.view' },

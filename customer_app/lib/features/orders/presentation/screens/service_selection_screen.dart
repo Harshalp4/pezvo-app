@@ -14,6 +14,8 @@ import 'package:pezvo_app/features/orders/presentation/widgets/pricing_choice.da
 import 'package:pezvo_app/features/services/data/services_repository.dart';
 import 'package:pezvo_app/features/services/domain/models/fallback_services.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import '../../../offers/presentation/widgets/corner_sash.dart';
+import '../../../offers/presentation/widgets/offer_ribbon_bar.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
 // ─── Category filter ──────────────────────────────────────────────────────────
@@ -89,6 +91,10 @@ class _ServiceSelectionScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
+          const OfferRibbonBar(
+            screen: 'services',
+            margin: EdgeInsets.symmetric(horizontal: 14),
+          ),
 
           // Category tabs (matching mockup tab-row style)
           Container(
@@ -191,15 +197,19 @@ class _ServiceSelectionScreenState
                             for (var i = 0; i < entry.services.length; i++) ...[
                               if (i > 0) const SizedBox(width: 8),
                               Expanded(
-                                child: _ServiceGridCard(
-                                  service: entry.services[i],
-                                  isSelected: selectedIds.contains(
-                                    entry.services[i].id,
+                                child: OfferServiceSash(
+                                  serviceId: entry.services[i].id,
+                                  radius: 14,
+                                  child: _ServiceGridCard(
+                                    service: entry.services[i],
+                                    isSelected: selectedIds.contains(
+                                      entry.services[i].id,
+                                    ),
+                                    onTap:
+                                        () => flowNotifier.toggleService(
+                                          entry.services[i],
+                                        ),
                                   ),
-                                  onTap:
-                                      () => flowNotifier.toggleService(
-                                        entry.services[i],
-                                      ),
                                 ),
                               ),
                             ],

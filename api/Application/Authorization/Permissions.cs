@@ -88,6 +88,11 @@ public static class Permissions
         var isGet = method.Equals("GET", StringComparison.OrdinalIgnoreCase);
         var isDelete = method.Equals("DELETE", StringComparison.OrdinalIgnoreCase);
 
+        // Offer ribbons are banner-family marketing content. Checked first so no
+        // broader rule below can ever claim the path.
+        if (path.Contains("/admin/offer-ribbons"))
+            return isGet ? "banners.view" : "banners.manage";
+
         // Order-specific (most specific first)
         if (path.Contains("/admin/orders"))
         {

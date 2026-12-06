@@ -31,6 +31,8 @@ import 'package:pezvo_app/features/orders/domain/models/slot_model.dart';
 import 'package:pezvo_app/features/home/presentation/widgets/home_quick_book.dart'
     show nextSlotsProvider;
 import 'package:pezvo_app/core/constants/app_colors.dart';
+import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
+import 'package:pezvo_app/features/offers/presentation/widgets/unlock_bar.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
 export 'package:pezvo_app/features/rewards/domain/best_coupon.dart'
@@ -696,6 +698,14 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                   children: [
                     const SizedBox(height: 6),
 
+                    // ── OFFER RIBBON (green "You're saving" once applied) ──
+                    OfferRibbonBar(
+                      screen: 'summary',
+                      appliedSaving: couponDiscount,
+                      navigateOnApply: false,
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    ),
+
                     // ── MISSING ITEMS BANNER ──
                     if (missingSlot || missingAddress)
                       _MissingItemsBanner(
@@ -1086,6 +1096,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // skip-count bookings the coupon is recorded and applied by
                     // the backend to the final bill once the rider counts items.
                     const SizedBox(height: 12),
+                    // Offer minimum not met yet: "Add ₹X more to use CODE".
+                    UnlockBar(
+                      subtotal: subtotal,
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    ),
                     _CouponAccordion(
                       controller: _couponController,
                       autoAppliedCode: _autoAppliedCode,
