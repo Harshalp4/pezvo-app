@@ -80,19 +80,14 @@ final hiddenOfferRibbonsProvider =
 bool _live(OfferRibbon r, DateTime now) =>
     r.endsAt == null || r.endsAt!.isAfter(now);
 
-/// Ribbons for one screen token, live and not hidden today.
+/// Ribbons for one screen token that are live now. Customers can't hide
+/// offers, so anything hidden with the old close button shows again.
 final offerRibbonsForScreenProvider =
     Provider.family<List<OfferRibbon>, String>((ref, screen) {
       final feed = ref.watch(offerFeedProvider);
-      final hidden = ref.watch(hiddenOfferRibbonsProvider);
       final now = feed.now();
       return feed.items
-          .where(
-            (r) =>
-                r.screens.contains(screen) &&
-                !hidden.contains(r.hideKey) &&
-                _live(r, now),
-          )
+          .where((r) => r.screens.contains(screen) && _live(r, now))
           .toList();
     });
 
