@@ -24,7 +24,7 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             Cfg("delivery_hours_standard", "48", "int", "Standard delivery hours", ts),
             Cfg("delivery_hours_specialty", "72", "int", "Specialty (shoes/bags) delivery hours", ts),
             Cfg("delivery_hours_express", "24", "int", "Express delivery hours", ts),
-            Cfg("referral_bonus_coins", "50", "int", "Coins awarded per referral (both sides)", ts),
+            Cfg("referral_bonus_coins", "500", "int", "Coins awarded per referral (both sides, after the first delivered order)", ts),
             Cfg("coins_earned_percent", "5", "int", "Percent of order earned as coins", ts),
             Cfg("min_order_items", "3", "int", "Minimum garments per order", ts),
             Cfg("loyalty_gold_threshold", "500", "int", "Coins needed for Gold tier", ts),
@@ -44,7 +44,7 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
 
             // ── Refer Config ──
             Cfg("refer_title", "Refer & Earn \u20B950", "string", "Referral banner title", ts),
-            Cfg("refer_subtitle", "Both you and your friend get \u20B950 off", "string", "Referral banner subtitle", ts),
+            Cfg("refer_subtitle", "You and your friend each get \u20B950 in coins after their first delivery", "string", "Referral banner subtitle", ts),
             Cfg("refer_share_text", "Hey! I use Pezvo for laundry \u2014 it's amazing! \uD83D\uDC55\u2728\n\nGet fresh laundry delivered to your door.\nUse my referral code and we both get \u20B950 off!\n\nCode: {code}", "string", "Referral share message ({code} replaced at runtime)", ts),
 
             // ── Spin Wheel Segments ──

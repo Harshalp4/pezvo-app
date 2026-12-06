@@ -171,10 +171,11 @@ public class WalletService : IWalletService
 
         decimal target = 0m;
         await ExpireWelcomeIfDueAsync(order.UserId);
-        // Coupon OR wallet (admin: wallet_coupon_exclusive, default on): an
-        // order that carries a coupon or promo code doesn't take wallet money.
-        var hasCode = order.CouponId != null || order.PromoCodeId != null;
-        var useWallet = order.WalletRequested && !(hasCode && await WalletCouponExclusiveAsync());
+        // One offer per order (admin: wallet_coupon_exclusive, default on): an
+        // order that carries a coupon, promo code or student discount doesn't
+        // take wallet money. Coins are earned money and may still be used.
+        var hasOffer = order.CouponId != null || order.PromoCodeId != null || order.StudentDiscount > 0;
+        var useWallet = order.WalletRequested && !(hasOffer && await WalletCouponExclusiveAsync());
         if (useWallet)
         {
             var user = await _db.Users.FindAsync(order.UserId);

@@ -13,6 +13,7 @@ public class RewardsService : IRewardsService
     private readonly AppDbContext _db;
     private readonly IWalletService _wallet;
     private readonly ILogger<RewardsService> _logger;
+    private readonly IReferralService _referrals;
     private static readonly Random _rng = new();
 
     // Wardrobe passport: distinct services delivered needed for the reward.
@@ -44,8 +45,9 @@ public class RewardsService : IRewardsService
     // Streak daily rewards (day 1-7, then repeats)
     private static readonly int[] _streakRewards = [5, 5, 10, 10, 15, 20, 50];
 
-    public RewardsService(AppDbContext db, IWalletService wallet, ILogger<RewardsService> logger)
+    public RewardsService(AppDbContext db, IWalletService wallet, ILogger<RewardsService> logger, IReferralService referrals)
     {
+        _referrals = referrals;
         _db = db;
         _wallet = wallet;
         _logger = logger;
@@ -357,6 +359,19 @@ public class RewardsService : IRewardsService
         {
             DiscardPendingChanges();
             _logger.LogError(ex, "Delivery rewards: loyalty card failed for order {OrderNumber}", order.OrderNumber);
+        }
+
+        // 4. Share & earn: a pending referral pays both sides when the friend's
+        //    first order is delivered. Only Pending referrals pay, so this runs
+        //    at most once per friend.
+        try
+        {
+            await _referrals.RewardReferralAsync(order.UserId);
+        }
+        catch (Exception ex)
+        {
+            DiscardPendingChanges();
+            _logger.LogError(ex, "Delivery rewards: referral reward failed for order {OrderNumber}", order.OrderNumber);
         }
 
         // 4. Wardrobe passport reward coupon (once per user)

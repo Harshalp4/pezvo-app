@@ -509,20 +509,9 @@ public class OrderService : IOrderService
             await NotifyNewJobAvailableAsync(
                 order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount);
 
-            // Reward referral on first order (uses the shared DbContext)
-            try
-            {
-                var priorOrderCount = await _context.Orders
-                    .CountAsync(o => o.UserId == userId && o.Id != order.Id);
-                if (priorOrderCount == 0)
-                {
-                    await _referralService.RewardReferralAsync(userId);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Referral reward failed for user {UserId} — order still placed", userId);
-            }
+            // Referral rewards are paid on the first DELIVERED order
+            // (RewardsService.OnOrderDeliveredAsync), so placing and cancelling
+            // an order can't earn them.
 
             var result = await _orderRepo.GetOrderWithDetailsAsync(order.Id);
 
@@ -1784,6 +1773,14 @@ public class OrderService : IOrderService
             var discount = await _context.Set<UserDiscount>().FindAsync(order.UserDiscountId.Value);
             if (discount != null && discount.UsageCount > 0) discount.UsageCount--;
         }
+    }
+
+    public async Task ReleaseBenefitsBeforeDeleteAsync(Guid orderId)
+    {
+        var order = await _context.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null || order.Status is OrderStatus.Cancelled or OrderStatus.Delivered) return;
+        await ReleaseOrderBenefitsAsync(order);
+        await _context.SaveChangesAsync();
     }
 
     public async Task<Result<OrderDetailDto>> CancelOrderAsync(Guid orderId, Guid userId, string? reason)

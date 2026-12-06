@@ -222,8 +222,10 @@ public static class AdminEndpoints
         });
 
         // Hard-delete an order (clearing dummy/test data). Admin-only.
-        group.MapDelete("/orders/{id:guid}", async (Guid id, IAdminService adminService) =>
+        group.MapDelete("/orders/{id:guid}", async (Guid id, IAdminService adminService, IOrderService orderService) =>
         {
+            // Give back what an open order holds (coins, wallet, codes) first.
+            await orderService.ReleaseBenefitsBeforeDeleteAsync(id);
             var result = await adminService.DeleteOrderAsync(id);
             return result.ToResult();
         });

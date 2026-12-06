@@ -91,18 +91,22 @@ public class UserService : IUserService
 
     public async Task<Result<SavingsDto>> GetSavingsAsync(Guid userId)
     {
-        var orders = await _orderRepo.Query().Where(o => o.UserId == userId).ToListAsync();
+        // Cancelled orders saved the customer nothing.
+        var orders = await _orderRepo.Query()
+            .Where(o => o.UserId == userId && o.Status != OrderStatus.Cancelled).ToListAsync();
         var coinSavings = orders.Sum(o => o.CoinDiscount);
         var studentSavings = orders.Sum(o => o.StudentDiscount);
         var adminSavings = orders.Sum(o => o.AdminDiscount);
         // Coupon/promo discounts count toward lifetime savings too.
         var couponSavings = orders.Sum(o => o.CouponDiscount);
+        // Wallet money spent on orders (welcome bonus etc.) is a saving too.
+        var walletSavings = orders.Sum(o => o.WalletDiscount);
         // Count every non-cancelled order so the home strip reflects the
         // customer's total lifetime order count, matching what they see in
         // My Orders. (Cancelled orders shouldn't count toward the tally.)
         var orderCount = orders.Count(o => o.Status != OrderStatus.Cancelled);
         return Result<SavingsDto>.Success(new SavingsDto(
-            coinSavings + studentSavings + adminSavings + couponSavings,
+            coinSavings + studentSavings + adminSavings + couponSavings + walletSavings,
             coinSavings,
             studentSavings,
             adminSavings,

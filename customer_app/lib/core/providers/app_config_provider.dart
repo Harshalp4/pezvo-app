@@ -124,7 +124,7 @@ class AppConfigState {
       getInt('delivery_hours_specialty', fallback: 72);
   int get deliveryHoursExpress =>
       getInt('delivery_hours_express', fallback: 24);
-  int get referralBonusCoins => getInt('referral_bonus_coins', fallback: 50);
+  int get referralBonusCoins => getInt('referral_bonus_coins', fallback: 500);
   int get coinsEarnedPercent => getInt('coins_earned_percent', fallback: 5);
   int get minOrderItems => getInt('min_order_items', fallback: 3);
   // Minimum order value (rupees) surfaced at booking for skip-count orders.
@@ -185,11 +185,14 @@ class AppConfigState {
 
   List<dynamic> get trustStrip => getJsonList('trust_strip');
   List<dynamic> get howItWorks => getJsonList('how_it_works');
+  /// Rupee value of the referral bonus (coins × coin value), e.g. 500 → 50.
+  String get referralBonusRupees =>
+      (referralBonusCoins * coinValueRupees).toStringAsFixed(0);
   String get referTitle =>
-      getString('refer_title') ?? 'Refer & Earn \u{20B9}50';
+      getString('refer_title') ?? 'Refer & Earn \u{20B9}$referralBonusRupees';
   String get referSubtitle =>
       getString('refer_subtitle') ??
-      'Both you and your friend get \u{20B9}50 off';
+      'You and your friend each get \u{20B9}$referralBonusRupees in coins after their first delivery';
   String get referShareText => getString('refer_share_text') ?? '';
   List<dynamic> get spinSegments => getJsonList('spin_segments');
   List<dynamic> get orderMilestones => getJsonList('order_milestones');

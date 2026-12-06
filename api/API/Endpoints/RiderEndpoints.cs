@@ -1087,7 +1087,7 @@ public static class RiderEndpoints
             IRepository<Order> orderRepo,
             IRepository<User> userRepo,
             IRepository<CoinsLedger> coinsRepo,
-            IConfiguration config,
+            IRepository<AppConfig> appConfigRepo,
             IRealtimePusher pusher,
             INotificationService notifService,
             IRewardsService rewardsService) =>
@@ -1159,9 +1159,17 @@ public static class RiderEndpoints
                 // deliveries.
                 if (order.CoinsEarned == 0)
                 {
-                    var earnSettings = config.GetSection("OrderSettings");
-                    var coinEarnPct = earnSettings.GetValue<decimal>("CoinEarnPercent", 1) / 100m;
-                    var earnCoinsPerRupee = earnSettings.GetValue<int>("CoinsPerRupee", 10);
+                    // Same admin-editable rates as OrderService (AppConfig in
+                    // the DB), so a change in the admin portal reaches rider
+                    // deliveries too.
+                    var earnCfg = await appConfigRepo.Query()
+                        .Where(c => c.Key == "coin_earn_percent" || c.Key == "coins_per_rupee")
+                        .ToDictionaryAsync(c => c.Key, c => c.Value);
+                    var coinEarnPct = (earnCfg.TryGetValue("coin_earn_percent", out var ep)
+                        && decimal.TryParse(ep, System.Globalization.NumberStyles.Number,
+                            System.Globalization.CultureInfo.InvariantCulture, out var epv) ? epv : 1m) / 100m;
+                    var earnCoinsPerRupee = earnCfg.TryGetValue("coins_per_rupee", out var cr)
+                        && int.TryParse(cr, out var crv) ? crv : 10;
                     var coinsEarned = (int)(order.TotalAmount * coinEarnPct * earnCoinsPerRupee);
                     if (coinsEarned > 0)
                     {

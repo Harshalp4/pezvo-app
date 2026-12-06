@@ -234,7 +234,7 @@ export class SettingsPageComponent implements OnInit {
     { key: 'festival_hero_image_mobile_url', label: 'Festival — hero background (mobile)', hint: 'URL of a text-free square-ish photo, 1080×1080. Leave blank to reuse the desktop one.', def: '', type: 'text' },
     { key: 'festival_hero_video_url', label: 'Festival — hero background video', hint: 'Optional URL of a short silent MP4 (6–10 s, under 8 MB). Upload it in Banners as a video and paste the link. Blank = the website plays its usual care film under the festive copy.', def: '', type: 'text' },
     { key: 'festival_tips', label: 'Festival — care tips (JSON)', hint: 'JSON array of up to 6 short tips for the landing page, e.g. ["Air zari sarees before storing", "…"]. Real garment-care advice only.', def: '', type: 'text' },
-    { key: 'referral_bonus_coins', label: 'Referral bonus', hint: 'Coins given to referrer and friend on first order', def: '50' },
+    { key: 'referral_bonus_coins', label: 'Referral bonus', hint: 'Coins given to referrer and friend after the friend\'s first delivered order (10 coins = ₹1)', def: '500' },
     { key: 'upi_vpa', label: 'UPI ID (VPA)', hint: 'Merchant UPI ID for the pay-by-QR feature, e.g. pezvo@okhdfcbank. Leave blank to hide the UPI button.', def: '', type: 'text' },
     { key: 'upi_payee_name', label: 'UPI payee name', hint: "Name shown in the customer's UPI app at payment", def: 'Pezvo', type: 'text' },
     { key: 'lead_alert_emails', label: 'New-enquiry alert emails', hint: 'Comma-separated emails alerted by email whenever a callback/enquiry arrives — the fallback for when nobody has the admin portal open. Leave blank to disable.', def: '', type: 'text' },

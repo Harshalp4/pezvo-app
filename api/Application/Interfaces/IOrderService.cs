@@ -31,4 +31,7 @@ public interface IOrderService
     Task<Result<OrderDetailDto>> RepeatOrderAsync(Guid userId, RepeatOrderRequest request);
     Task<Result<bool>> SubmitRatingAsync(Guid userId, Guid orderId, int rating, string? comment);
     Task<Result<List<SlotDto>>> GetAvailableSlotsAsync(DateOnly date);
+    /// Before an admin hard-deletes an open order: give back the coins, wallet
+    /// money, coupon and promo use it holds (no-op for cancelled/delivered).
+    Task ReleaseBenefitsBeforeDeleteAsync(Guid orderId);
 }

@@ -53,6 +53,17 @@ public class ReferralService : IReferralService
         var existingReferral = await _referralRepo.AnyAsync(r => r.ReferredUserId == userId);
         if (existingReferral) return Result<bool>.Failure("Referral already applied");
 
+        // Referral codes are for new customers: once someone has placed an
+        // order (not cancelled) it's too late to apply one.
+        var hasOrdered = await _dbContext.Orders.AnyAsync(o =>
+            o.UserId == userId && o.Status != OrderStatus.Cancelled);
+        if (hasOrdered) return Result<bool>.Failure("Referral codes can only be used before your first order");
+
+        // No two-way referrals: if you referred this person, you can't use their code.
+        var circular = await _referralRepo.AnyAsync(r =>
+            r.ReferrerUserId == userId && r.ReferredUserId == referrer.Id);
+        if (circular) return Result<bool>.Failure("You can't use the code of someone you referred");
+
         await _referralRepo.AddAsync(new Referral
         {
             Id = Guid.NewGuid(),
@@ -88,7 +99,7 @@ public class ReferralService : IReferralService
 
         var configEntry = await _dbContext.AppConfigs
             .FirstOrDefaultAsync(c => c.Key == "referral_bonus_coins");
-        var rewardCoins = int.TryParse(configEntry?.Value, out var parsed) ? parsed : 50;
+        var rewardCoins = int.TryParse(configEntry?.Value, out var parsed) ? parsed : 500;
         referral.Status = ReferralStatus.Completed;
         referral.CoinsEarned = rewardCoins;
         _referralRepo.Update(referral);

@@ -53,9 +53,19 @@ public static class UserEndpoints
             if (contentType is not ("image/jpeg" or "image/jpg" or "image/png" or "image/webp"))
                 return Results.BadRequest(ApiResponse.Fail("Invalid file type. Allowed: JPG, PNG, WEBP."));
 
-            using var stream = file.OpenReadStream();
-            var url = await blobService.UploadPhotoAsync(
-                stream, file.FileName, contentType ?? "image/jpeg", $"student-ids/{userId}/");
+            string url;
+            try
+            {
+                using var stream = file.OpenReadStream();
+                url = await blobService.UploadPhotoAsync(
+                    stream, file.FileName, contentType ?? "image/jpeg", $"student-ids/{userId}/");
+            }
+            catch (Exception)
+            {
+                // Storage outage: tell the customer to retry instead of a bare 500.
+                return Results.Json(ApiResponse.Fail("Couldn't upload your college ID right now. Please try again in a few minutes."),
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
 
             var result = await userService.SubmitStudentVerificationAsync(userId, new StudentVerifyRequest(url));
             return result.ToResult();

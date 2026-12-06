@@ -50,7 +50,7 @@ class ReferEarnScreen extends ConsumerWidget {
                   const SizedBox(height: 6),
                   Text(
                     'Share your code. Your friend gets a welcome bonus, '
-                    'and you earn Pezvo Coins when they place their first order.',
+                    'and you earn Pezvo Coins when their first order is delivered.',
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body.copyWith(
                       color: context.colors.textSecondary,
@@ -144,7 +144,7 @@ class ReferEarnScreen extends ConsumerWidget {
                   SizedBox(height: 14),
                   _HowStep(
                     number: '2',
-                    text: 'They enter it and place their first order.',
+                    text: 'They enter it when they sign up and get their first order delivered.',
                   ),
                   SizedBox(height: 14),
                   _HowStep(

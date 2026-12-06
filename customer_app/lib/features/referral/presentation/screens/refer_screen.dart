@@ -33,7 +33,7 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
   void _shareCode(String code, int bonusCoins, double coinRate) {
     final rupeeValue = (bonusCoins * coinRate).toStringAsFixed(0);
     final text =
-        'Hey! Try Pezvo for laundry pickup & delivery. Use my code $code to get \u20B9$rupeeValue off your first order! \u{1F455}\u2728';
+        'Hey! Try Pezvo for laundry pickup & delivery. Use my code $code when you sign up and get \u20B9$rupeeValue in Pezvo coins after your first order! \u{1F455}\u2728';
     Share.share(text);
   }
 
@@ -126,7 +126,7 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
-                                        'Share your code. Both you and your friend\nget $bonusCoins coins (\u20B9$rupeeValue value) on their first order.',
+                                        'Share your code. Both you and your friend\nget $bonusCoins coins (\u20B9$rupeeValue) once their first order is delivered.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontSize: 12,
@@ -395,7 +395,7 @@ class _ReferralRow extends StatelessWidget {
     if (isCompleted) {
       subtitle = 'Joined ${_formatDate(entry.createdAt)}';
     } else {
-      subtitle = 'Pending first order';
+      subtitle = 'Waiting for their first delivery';
     }
 
     return Padding(

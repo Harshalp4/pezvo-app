@@ -188,11 +188,11 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("412aa49c-816c-a430-9e8a-9afad61dca2e"),
-                            Description = "Coins awarded per referral (both sides)",
+                            Description = "Coins awarded per referral (both sides, after the first delivered order)",
                             IsActive = true,
                             Key = "referral_bonus_coins",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "50",
+                            Value = "500",
                             ValueType = "int"
                         },
                         new
@@ -332,7 +332,7 @@ namespace Pezvo.API.Migrations
                             IsActive = true,
                             Key = "refer_subtitle",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "Both you and your friend get ₹50 off",
+                            Value = "You and your friend each get ₹50 in coins after their first delivery",
                             ValueType = "string"
                         },
                         new
