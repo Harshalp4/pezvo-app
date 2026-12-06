@@ -201,6 +201,14 @@ export class SettingsPageComponent implements OnInit {
     { key: 'wallet_max_percent_per_order', label: 'Wallet use per order (% of items)', hint: 'Most of one order the wallet can pay, as % of the items total. Set 0 for no % limit.', def: '20' },
     { key: 'wallet_max_rupees_per_order', label: 'Wallet use per order (max ₹)', hint: 'Most wallet money one order can use. With 20% and ₹75, ₹300 lasts 4+ orders. Set 0 for no ₹ limit.', def: '75' },
 
+    // ── Loyalty stamp card: every Nth order free ──
+    { key: 'loyalty_free_order_enabled', label: 'Free order stamp card', hint: 'Type true to run the stamp card (every Nth order free), or false to stop issuing new free orders.', def: 'true', type: 'text' },
+    { key: 'loyalty_orders_needed', label: 'Orders for a free order', hint: 'Delivered orders needed on the card. 5 = the 6th order is free.', def: '5' },
+    { key: 'loyalty_min_order_amount', label: 'Stamp minimum (₹ items total)', hint: 'Only orders with at least this items total earn a stamp.', def: '300' },
+    { key: 'loyalty_window_days', label: 'Stamp card window (days)', hint: 'Stamps older than this drop off the card.', def: '60' },
+    { key: 'loyalty_reward_cap', label: 'Free order worth up to (₹)', hint: 'The free order is a personal coupon worth up to this much.', def: '300' },
+    { key: 'loyalty_reward_valid_days', label: 'Free order valid for (days)', hint: 'Days the customer has to use the free order.', def: '30' },
+
     // ── Taxes / GST ──
     { key: 'tax_enabled', label: 'GST / tax applicable', hint: 'Type true to charge GST on invoices, or false for a plain bill with no tax. Currently false — no tax is applied.', def: 'false', type: 'text' },
     { key: 'tax_percent', label: 'GST rate (%)', hint: 'Total GST %, split as CGST + SGST on the tax invoice. Only used when tax is applicable. Confirm the correct rate with your CA.', def: '0' },

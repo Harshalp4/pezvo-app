@@ -104,6 +104,7 @@ class ApiConstants {
   static const String walletConvertCoins = '/api/wallet/convert-coins';
   static const String rewardsSummary = '/api/rewards/summary';
   static const String passport = '/api/rewards/passport';
+  static const String loyaltyCard = '/api/rewards/loyalty-card';
   static const String gamesBase =
       '/api/rewards/games'; // /{gameType}/status|play
 

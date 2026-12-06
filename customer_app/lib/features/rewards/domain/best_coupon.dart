@@ -45,6 +45,9 @@ CouponModel? bestCoupon(
       coupons
           .where((c) => !c.isUsed && c.expiresAt.isAfter(at))
           .where((c) => !_isFreeDelivery(c) && c.value > 0)
+          // The free order (stamp card) is kept for when the customer
+          // chooses it, never auto-applied to a small bill.
+          .where((c) => c.source != 'loyalty')
           .toList();
   if (usable.isEmpty) return null;
 

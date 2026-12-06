@@ -44,6 +44,12 @@ public static class RewardsEndpoints
 
         // ── Streak ───────────────────────────────────────────────────────
 
+        group.MapGet("/loyalty-card", async (ClaimsPrincipal user, IRewardsService svc) =>
+        {
+            var result = await svc.GetLoyaltyCardAsync(user.GetUserId());
+            return result.ToResult();
+        });
+
         group.MapGet("/streak", async (ClaimsPrincipal user, IRewardsService svc) =>
         {
             var result = await svc.GetStreakAsync(user.GetUserId());

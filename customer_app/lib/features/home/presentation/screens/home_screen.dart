@@ -14,6 +14,7 @@ import '../widgets/pezvo_home_view.dart';
 import '../widgets/care_preferences_sheet.dart';
 import '../widgets/home_quick_book.dart';
 import '../widgets/home_engagement.dart';
+import '../../../rewards/presentation/widgets/free_order_card.dart';
 import '../../../rewards/data/engagement.dart';
 import '../widgets/promo_carousel.dart';
 import '../../../offers/presentation/widgets/corner_sash.dart';
@@ -50,7 +51,18 @@ class HomeScreen extends ConsumerWidget {
               )
               ? const DeliveredScratchCard()
               : null,
-      engagement: moment == null || isNew ? null : const EngagementTiles(),
+      // Regulars: engagement tiles plus the stamp card (every 6th order free).
+      engagement:
+          moment == null || isNew
+              ? null
+              : const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  EngagementTiles(),
+                  SizedBox(height: 12),
+                  FreeOrderCard(),
+                ],
+              ),
       // Only counted items are a draft worth resuming; Book starts fresh and
       // drops services picked without counts.
       hasDraft: draft.totalItemCount > 0,

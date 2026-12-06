@@ -20,6 +20,12 @@ public class RewardsService : IRewardsService
     private const string PassportCouponSource = "passport";
     private const decimal PassportCouponValue = 300m;
 
+    // Loyalty stamp card: the Nth qualifying order within the window earns a
+    // free order (a personal flat coupon, capped). Admin-editable AppConfig.
+    public const string LoyaltyCouponSource = "loyalty";
+    private readonly record struct LoyaltyRules(
+        bool Enabled, int Needed, decimal MinOrder, int WindowDays, decimal RewardCap, int ValidDays);
+
     // Spin wheel reward table (weighted)
     // ~28% win rate = ~2 real rewards per 7 daily spins
     // ~72% "Better Luck" across 3 segments
@@ -342,7 +348,18 @@ public class RewardsService : IRewardsService
             _logger.LogError(ex, "Delivery rewards: golden-hour coins failed for order {OrderNumber}", order.OrderNumber);
         }
 
-        // 3. Wardrobe passport reward coupon (once per user)
+        // 3. Loyalty stamp card: every Nth order free
+        try
+        {
+            await IssueFreeOrderIfEarnedAsync(order.UserId);
+        }
+        catch (Exception ex)
+        {
+            DiscardPendingChanges();
+            _logger.LogError(ex, "Delivery rewards: loyalty card failed for order {OrderNumber}", order.OrderNumber);
+        }
+
+        // 4. Wardrobe passport reward coupon (once per user)
         try
         {
             await IssuePassportRewardIfEarnedAsync(order.UserId);
@@ -432,6 +449,94 @@ public class RewardsService : IRewardsService
             stamps,
             coupon != null,
             coupon));
+    }
+
+    // ── Loyalty stamp card ───────────────────────────────────────────────────
+
+    private async Task<LoyaltyRules> GetLoyaltyRulesAsync()
+    {
+        var cfg = await _db.AppConfigs
+            .Where(c => c.IsActive && c.Key.StartsWith("loyalty_"))
+            .ToDictionaryAsync(c => c.Key, c => c.Value);
+        decimal dec(string key, decimal fallback) =>
+            cfg.TryGetValue(key, out var v)
+            && decimal.TryParse(v, System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0
+                ? d : fallback;
+        var enabled = !cfg.TryGetValue("loyalty_free_order_enabled", out var e)
+            || !string.Equals(e?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+        return new LoyaltyRules(
+            enabled,
+            Needed: Math.Max(1, (int)dec("loyalty_orders_needed", 5)),
+            MinOrder: dec("loyalty_min_order_amount", 300),
+            WindowDays: Math.Max(1, (int)dec("loyalty_window_days", 60)),
+            RewardCap: dec("loyalty_reward_cap", 300),
+            ValidDays: Math.Max(1, (int)dec("loyalty_reward_valid_days", 30)));
+    }
+
+    /// <summary>
+    /// Stamps on the current card: delivered orders with an items total of at
+    /// least the minimum, delivered within the window and after the last free
+    /// order was earned. The free order itself never stamps.
+    /// </summary>
+    private async Task<List<LoyaltyStampDto>> GetLoyaltyStampsAsync(Guid userId, LoyaltyRules r)
+    {
+        var since = DateTime.UtcNow.AddDays(-r.WindowDays);
+        var loyaltyCoupons = _db.Coupons.Where(c => c.UserId == userId && c.Source == LoyaltyCouponSource);
+        var lastReward = await loyaltyCoupons.MaxAsync(c => (DateTime?)c.CreatedAt);
+        if (lastReward.HasValue && lastReward.Value > since) since = lastReward.Value;
+        var loyaltyIds = loyaltyCoupons.Select(c => c.Id);
+
+        var rows = await _db.Orders.AsNoTracking()
+            .Where(o => o.UserId == userId && o.Status == OrderStatus.Delivered
+                && o.DeliveredAt != null && o.DeliveredAt > since
+                && o.SubTotal >= r.MinOrder
+                && (o.CouponId == null || !loyaltyIds.Contains(o.CouponId.Value)))
+            .OrderBy(o => o.DeliveredAt)
+            .Select(o => new { o.OrderNumber, o.SubTotal, DeliveredAt = o.DeliveredAt!.Value })
+            .ToListAsync();
+        return rows.Select(o => new LoyaltyStampDto(
+            o.OrderNumber, o.SubTotal, o.DeliveredAt, o.DeliveredAt.AddDays(r.WindowDays))).ToList();
+    }
+
+    private async Task IssueFreeOrderIfEarnedAsync(Guid userId)
+    {
+        var rules = await GetLoyaltyRulesAsync();
+        if (!rules.Enabled || rules.RewardCap <= 0) return;
+        var stamps = await GetLoyaltyStampsAsync(userId, rules);
+        if (stamps.Count < rules.Needed) return;
+
+        _db.Coupons.Add(new Coupon
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Code = GenerateCouponCode("FREE"),
+            Type = RewardType.FlatDiscount,
+            Value = rules.RewardCap,
+            MinOrderAmount = 0,
+            Source = LoyaltyCouponSource,
+            IsUsed = false,
+            ExpiresAt = DateTime.UtcNow.AddDays(rules.ValidDays),
+            CreatedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Loyalty: free order (up to ₹{Cap}) earned by {UserId}", rules.RewardCap, userId);
+    }
+
+    public async Task<Result<LoyaltyCardDto>> GetLoyaltyCardAsync(Guid userId)
+    {
+        var r = await GetLoyaltyRulesAsync();
+        var stamps = r.Enabled ? await GetLoyaltyStampsAsync(userId, r) : new List<LoyaltyStampDto>();
+        var now = DateTime.UtcNow;
+        var reward = await _db.Coupons.AsNoTracking()
+            .Where(c => c.UserId == userId && c.Source == LoyaltyCouponSource && !c.IsUsed && c.ExpiresAt > now)
+            .OrderBy(c => c.ExpiresAt)
+            .Select(c => new { c.Code, c.Value, c.ExpiresAt })
+            .FirstOrDefaultAsync();
+        return Result<LoyaltyCardDto>.Success(new LoyaltyCardDto(
+            r.Enabled, r.Needed, r.MinOrder, r.WindowDays, r.RewardCap, r.ValidDays,
+            Math.Min(stamps.Count, r.Needed), stamps.Take(r.Needed).ToList(),
+            reward?.Code, reward?.Value, reward?.ExpiresAt));
     }
 
     // ── Home-screen summary ──────────────────────────────────────────────────

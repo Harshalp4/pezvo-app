@@ -21,6 +21,7 @@ public interface IRewardsService
 
     // Wardrobe passport + home-screen summary
     Task<Result<PassportDto>> GetPassportAsync(Guid userId);
+    Task<Result<LoyaltyCardDto>> GetLoyaltyCardAsync(Guid userId);
     Task<Result<RewardsSummaryDto>> GetSummaryAsync(Guid userId);
 
     // Streak

@@ -11,7 +11,7 @@ import '../widgets/spin_wheel_card.dart';
 import '../widgets/daily_streak_card.dart';
 import '../widgets/scratch_cards_strip.dart';
 import '../widgets/coupons_list.dart';
-import '../widgets/milestones_card.dart';
+import '../widgets/free_order_card.dart';
 import '../widgets/games_hub_card.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import '../../../offers/presentation/widgets/corner_sash.dart';
@@ -101,8 +101,8 @@ class RewardsHubScreen extends ConsumerWidget {
               // Scratch cards (all, including revealed)
               const ScratchCardsStrip(),
               const SizedBox(height: 16),
-              // Order milestones
-              const MilestonesCard(),
+              // Stamp card: every 6th order free
+              const FreeOrderCard(),
               const SizedBox(height: 16),
               // Active coupons
               const CouponsList(),

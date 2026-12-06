@@ -63,6 +63,25 @@ public record CheckInResultDto(
 
 // ── Coupons ──────────────────────────────────────────────────────────────────
 
+// ── Loyalty stamp card: every Nth order free ───────────────────────────────
+
+public record LoyaltyStampDto(string OrderNumber, decimal ItemsTotal, DateTime DeliveredAt, DateTime DropsOffAt);
+
+public record LoyaltyCardDto(
+    bool Enabled,
+    int OrdersNeeded,
+    decimal MinOrderAmount,
+    int WindowDays,
+    decimal RewardCap,
+    int RewardValidDays,
+    int Count,
+    List<LoyaltyStampDto> Stamps,
+    // Earned and not used yet: the free-order coupon.
+    string? RewardCode,
+    decimal? RewardValue,
+    DateTime? RewardExpiresAt
+);
+
 public record CouponDto(
     Guid Id,
     string Code,

@@ -167,6 +167,88 @@ final passportProvider = FutureProvider<PassportModel?>((ref) async {
   }
 });
 
+/// Loyalty stamp card (GET /api/rewards/loyalty-card): every Nth order free.
+class LoyaltyStamp {
+  const LoyaltyStamp({
+    required this.orderNumber,
+    required this.itemsTotal,
+    required this.deliveredAt,
+    required this.dropsOffAt,
+  });
+  final String orderNumber;
+  final double itemsTotal;
+  final DateTime deliveredAt;
+  final DateTime dropsOffAt;
+}
+
+class LoyaltyCardModel {
+  const LoyaltyCardModel({
+    required this.enabled,
+    required this.ordersNeeded,
+    required this.minOrderAmount,
+    required this.windowDays,
+    required this.rewardCap,
+    required this.rewardValidDays,
+    required this.count,
+    required this.stamps,
+    this.rewardCode,
+    this.rewardValue,
+    this.rewardExpiresAt,
+  });
+  final bool enabled;
+  final int ordersNeeded;
+  final double minOrderAmount;
+  final int windowDays;
+  final double rewardCap;
+  final int rewardValidDays;
+  final int count;
+  final List<LoyaltyStamp> stamps;
+  final String? rewardCode;
+  final double? rewardValue;
+  final DateTime? rewardExpiresAt;
+
+  bool get hasReward => rewardCode != null;
+
+  /// When the oldest stamp drops off the card (null = no stamps).
+  DateTime? get nextDropOff => stamps.isEmpty ? null : stamps.first.dropsOffAt;
+
+  factory LoyaltyCardModel.fromJson(Map<String, dynamic> j) {
+    DateTime? d(dynamic v) =>
+        v is String ? DateTime.tryParse(v)?.toLocal() : null;
+    return LoyaltyCardModel(
+      enabled: j['enabled'] as bool? ?? false,
+      ordersNeeded: (j['ordersNeeded'] as num?)?.toInt() ?? 5,
+      minOrderAmount: _num(j['minOrderAmount']),
+      windowDays: (j['windowDays'] as num?)?.toInt() ?? 60,
+      rewardCap: _num(j['rewardCap']),
+      rewardValidDays: (j['rewardValidDays'] as num?)?.toInt() ?? 30,
+      count: (j['count'] as num?)?.toInt() ?? 0,
+      stamps: [
+        for (final s in (j['stamps'] as List? ?? const []))
+          if (s is Map<String, dynamic>)
+            LoyaltyStamp(
+              orderNumber: s['orderNumber'] as String? ?? '',
+              itemsTotal: _num(s['itemsTotal']),
+              deliveredAt: d(s['deliveredAt']) ?? DateTime.now(),
+              dropsOffAt: d(s['dropsOffAt']) ?? DateTime.now(),
+            ),
+      ],
+      rewardCode: j['rewardCode'] as String?,
+      rewardValue: (j['rewardValue'] as num?)?.toDouble(),
+      rewardExpiresAt: d(j['rewardExpiresAt']),
+    );
+  }
+}
+
+final loyaltyCardProvider = FutureProvider<LoyaltyCardModel?>((ref) async {
+  try {
+    final res = await ref.watch(dioProvider).get(ApiConstants.loyaltyCard);
+    return LoyaltyCardModel.fromJson(_data(res.data));
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Converts coins to wallet rupees. Returns the updated wallet, or throws
 /// with the server's message.
 Future<WalletModel> convertCoinsToWallet(WidgetRef ref, int coins) async {
@@ -181,4 +263,5 @@ void refreshEngagement(WidgetRef ref) {
   ref.invalidate(walletProvider);
   ref.invalidate(rewardsSummaryProvider);
   ref.invalidate(passportProvider);
+  ref.invalidate(loyaltyCardProvider);
 }
