@@ -26,7 +26,7 @@ class OfferRibbon {
     this.cornerOnRewardsCard = false,
     this.endsAt,
     this.showCountdown = false,
-    this.dismissible = true,
+    this.dismissible = false,
   });
 
   final String id;
@@ -157,7 +157,8 @@ class OfferRibbon {
       cornerOnRewardsCard: flag('cornerOnRewardsCard'),
       endsAt: DateTime.tryParse(str('endsAt') ?? '')?.toUtc(),
       showCountdown: flag('showCountdown'),
-      dismissible: flag('dismissible', fallback: true),
+      // Offers can't be hidden by the customer (no ✕ on ribbons).
+      dismissible: false,
     );
   }
 }

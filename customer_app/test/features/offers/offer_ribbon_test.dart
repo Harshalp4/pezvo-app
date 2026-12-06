@@ -217,21 +217,9 @@ void main() {
       expect(find.text('You\'re saving ₹120 with PEZVO20'), findsOneWidget);
     });
 
-    testWidgets('dismiss hides the ribbon for today', (tester) async {
-      final c = _container([_item('a')]);
-      addTearDown(c.dispose);
-      await tester.pumpWidget(_app(c, const OfferRibbonBar(screen: 'home')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Hide for today'));
-      await tester.pumpAndSettle();
-      expect(find.text('APPLY'), findsNothing);
-      final prefs = await SharedPreferences.getInstance();
-      final key = c.read(offerFeedProvider).items.single.hideKey;
-      expect(prefs.getString(key), isNotNull);
-    });
-
-    testWidgets('no close button when not dismissible', (tester) async {
-      final c = _container([_item('a', dismissible: false)]);
+    testWidgets('ribbons never show a close button', (tester) async {
+      // The server may still send dismissible: true; the app ignores it.
+      final c = _container([_item('a', dismissible: true)]);
       addTearDown(c.dispose);
       await tester.pumpWidget(_app(c, const OfferRibbonBar(screen: 'home')));
       await tester.pumpAndSettle();

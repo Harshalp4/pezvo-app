@@ -289,10 +289,6 @@ interface RibbonForm {
                   <input type="checkbox" [(ngModel)]="form.showCountdown" />
                   Show countdown (last 7 days before the end)
                 </label>
-                <label class="check">
-                  <input type="checkbox" [(ngModel)]="form.dismissible" />
-                  Customer can hide it (✕)
-                </label>
               </div>
             </section>
 
@@ -354,7 +350,6 @@ interface RibbonForm {
                         <span class="r-text">{{ form.text || 'Your offer text' }}</span>
                         <span class="r-code" *ngIf="previewCode" [style.borderColor]="colors.accent">{{ previewCode }}</span>
                         <span class="r-chip" *ngIf="countdownPreview" [style.borderColor]="colors.accent">{{ countdownPreview }}</span>
-                        <span class="r-x" *ngIf="form.dismissible">✕</span>
                       </div>
                     </ng-template>
                   </ng-container>
@@ -873,7 +868,7 @@ export class OfferRibbonsPageComponent implements OnInit {
       endLocal: '',
       audience: 'everyone',
       showCountdown: false,
-      dismissible: true,
+      dismissible: false,
       style: 'gold',
       displayOrder: 0,
     };
@@ -901,7 +896,7 @@ export class OfferRibbonsPageComponent implements OnInit {
       endLocal: utcIsoToIstLocal(r.endsAt),
       audience: r.audience ?? 'everyone',
       showCountdown: !!r.showCountdown,
-      dismissible: r.dismissible ?? true,
+      dismissible: false,
       style: r.style ?? 'gold',
       displayOrder: r.displayOrder ?? 0,
     };
@@ -1005,7 +1000,7 @@ export class OfferRibbonsPageComponent implements OnInit {
       startsAt: istLocalToUtcIso(f.startLocal),
       endsAt: istLocalToUtcIso(f.endLocal),
       showCountdown: f.showCountdown,
-      dismissible: f.dismissible,
+      dismissible: false,
       displayOrder: Number(f.displayOrder) || 0,
       isActive,
     };
