@@ -13,6 +13,11 @@ String? _composeAddress(AddressModel? a) {
   return parts.isEmpty ? null : parts.join(', ');
 }
 
+DateTime? _slotTime(String? date, String? hhmm) {
+  if (date == null || hhmm == null) return null;
+  return DateTime.tryParse('${date}T$hhmm:00'); // local time
+}
+
 /// The single primary action an operator card exposes to advance an order to
 /// the next step in the lifecycle. Exactly one is surfaced per card.
 enum OperatorStep {
@@ -78,6 +83,17 @@ class OperatorOrder {
   final String? phone; // customer phone (tap to call)
   final OperatorStep step;
 
+  // Practical details for the person at the door / on the floor.
+  final DateTime? bookedAt; // when the customer booked
+  final DateTime? pickupFrom; // pickup slot start (local)
+  final DateTime? pickupTo; // pickup slot end (local)
+  final DateTime? updatedAt; // last status change (facility orders)
+  final String? services; // "Dry clean, Steam press"
+  final String? instructions; // customer's note
+  final double? amountToCollect; // unpaid bill, when known
+  final double? latitude;
+  final double? longitude;
+
   const OperatorOrder({
     required this.orderId,
     required this.orderNumber,
@@ -93,7 +109,28 @@ class OperatorOrder {
     this.addressLine,
     this.phone,
     required this.step,
+    this.bookedAt,
+    this.pickupFrom,
+    this.pickupTo,
+    this.updatedAt,
+    this.services,
+    this.instructions,
+    this.amountToCollect,
+    this.latitude,
+    this.longitude,
   });
+
+  /// Time used for "newest first": the booking time, else the last update.
+  DateTime? get newestKey => bookedAt ?? updatedAt;
+
+  /// The pickup window has ended and the bag isn't collected yet.
+  bool get isPickupOverdue =>
+      (step == OperatorStep.startPickup || step == OperatorStep.goToPickup) &&
+      pickupTo != null &&
+      pickupTo!.isBefore(DateTime.now());
+
+  bool get isPickupStage =>
+      step == OperatorStep.startPickup || step == OperatorStep.goToPickup;
 
   /// The status shown on the card. Prefers the facility sub-stage when set.
   String get displayStatus =>
@@ -130,6 +167,16 @@ class OperatorOrder {
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      bookedAt: a.order?.bookedAt,
+      pickupFrom: _slotTime(a.order?.pickupDate, a.order?.pickupStart),
+      pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
+      services: _services(a.order),
+      instructions: a.order?.specialInstructions,
+      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+          ? a.order!.totalAmount
+          : null,
+      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
+      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
       step: step,
     );
   }
@@ -149,6 +196,16 @@ class OperatorOrder {
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      bookedAt: a.order?.bookedAt,
+      pickupFrom: _slotTime(a.order?.pickupDate, a.order?.pickupStart),
+      pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
+      services: _services(a.order),
+      instructions: a.order?.specialInstructions,
+      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+          ? a.order!.totalAmount
+          : null,
+      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
+      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
       step: OperatorStep.deliver,
     );
   }
@@ -189,6 +246,9 @@ class OperatorOrder {
       facilityStage: stage,
       isExpressDelivery: o.isExpressDelivery,
       isUrgent: o.isUrgent,
+      updatedAt: o.statusUpdatedAt?.toLocal(),
+      services: o.serviceNames.isEmpty ? null : o.serviceNames.join(', '),
+      instructions: o.specialInstructions,
       step: step,
     );
   }
@@ -207,7 +267,27 @@ class OperatorOrder {
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
+      bookedAt: a.order?.bookedAt,
+      pickupFrom: _slotTime(a.order?.pickupDate, a.order?.pickupStart),
+      pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
+      services: _services(a.order),
+      instructions: a.order?.specialInstructions,
+      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+          ? a.order!.totalAmount
+          : null,
+      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
+      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
       step: OperatorStep.startPickup,
     );
   }
+}
+
+String? _services(AssignmentOrderModel? o) {
+  if (o == null) return null;
+  if (o.serviceSummary != null && o.serviceSummary!.trim().isNotEmpty) {
+    return o.serviceSummary;
+  }
+  final names = <String>{for (final i in o.items) i.serviceName}
+    ..removeWhere((n) => n.trim().isEmpty);
+  return names.isEmpty ? null : names.join(', ');
 }

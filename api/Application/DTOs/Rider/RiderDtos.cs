@@ -112,7 +112,14 @@ public record RiderAssignmentOrderDto(
     decimal WalletDiscount = 0,
     // Golden-hour pickup: the customer earns GoldenHourCoins on delivery.
     bool IsGoldenHour = false,
-    int GoldenHourCoins = 0);
+    int GoldenHourCoins = 0,
+    // When the customer booked (UTC), and the pickup slot as plain local
+    // values ("2026-12-07", "08:00", "10:00") so the ops app can sort by
+    // newest booking or by pickup time and flag overdue pickups.
+    DateTime? BookedAt = null,
+    string? PickupDate = null,
+    string? PickupStart = null,
+    string? PickupEnd = null);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".

@@ -368,7 +368,11 @@ public class RiderService : IRiderService
                 PaymentMethod: order.PaymentMethod?.ToString(),
                 WalletDiscount: order.WalletDiscount,
                 IsGoldenHour: order.IsGoldenHour,
-                GoldenHourCoins: order.GoldenHourCoins),
+                GoldenHourCoins: order.GoldenHourCoins,
+                BookedAt: order.CreatedAt,
+                PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
+                PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
+                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm")),
             new RiderAssignmentCustomerDto(
                 order.User?.Name ?? "",
                 MaskPhone(order.User?.Phone ?? ""),

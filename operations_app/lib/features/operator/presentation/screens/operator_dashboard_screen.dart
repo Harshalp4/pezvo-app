@@ -11,6 +11,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,6 +50,10 @@ class _OperatorDashboardScreenState
 
   // Status filter tab. One of: 'All', 'Pickup', 'Facility', 'Delivery'.
   String _filter = 'All';
+
+  // List order: newest booking first (default), or by pickup time for
+  // planning the route.
+  bool _byPickupTime = false;
 
   // Which stage bucket an order falls in, for the filter tabs.
   String _bucketOf(OperatorOrder o) {
@@ -165,13 +170,7 @@ class _OperatorDashboardScreenState
     final filtered = (_filter == 'All'
         ? [...orders]
         : orders.where((o) => _bucketOf(o) == _filter).toList())
-      // Urgent (ASAP) orders float to the top; then newest first. Order numbers
-      // are PZV-YYYYMMDD-NNNN, so a descending string sort = most recent first.
-      ..sort((a, b) {
-        final urgent = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
-        if (urgent != 0) return urgent;
-        return b.orderNumber.compareTo(a.orderNumber);
-      });
+      ..sort(_compare);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -193,6 +192,7 @@ class _OperatorDashboardScreenState
             padding: const EdgeInsets.only(bottom: 80),
             children: [
               if (orders.isNotEmpty) _statusTabs(orders),
+              if (orders.isNotEmpty) _sortBar(filtered.length),
               if (state.isLoading && orders.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 60),
@@ -450,92 +450,314 @@ class _OperatorDashboardScreenState
   }
 
   // ── Order card ──────────────────────────────────────────────────────────
+  // Urgent ASAP pickups always lead. Then either the newest booking first,
+  // or (pickup-time mode) overdue → earliest slot → no slot.
+  int _compare(OperatorOrder a, OperatorOrder b) {
+    final urgent = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
+    if (urgent != 0) return urgent;
+    if (_byPickupTime) {
+      final ap = a.pickupFrom, bp = b.pickupFrom;
+      if (ap != null && bp != null && ap != bp) return ap.compareTo(bp);
+      if (ap != null && bp == null) return -1;
+      if (ap == null && bp != null) return 1;
+    }
+    final an = a.newestKey, bn = b.newestKey;
+    if (an != null && bn != null && an != bn) return bn.compareTo(an);
+    if (an != null && bn == null) return -1;
+    if (an == null && bn != null) return 1;
+    return b.orderNumber.compareTo(a.orderNumber);
+  }
+
+  Widget _sortBar(int count) {
+    Widget option(String label, bool selected, VoidCallback onTap) => Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary.withValues(alpha: 0.12) : null,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? AppColors.primary : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 10, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$count order${count == 1 ? '' : 's'}',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          Icon(Icons.sort_rounded, size: 16, color: AppColors.textHint),
+          const SizedBox(width: 4),
+          option('Newest', !_byPickupTime, () => setState(() => _byPickupTime = false)),
+          option('Pickup time', _byPickupTime, () => setState(() => _byPickupTime = true)),
+        ],
+      ),
+    );
+  }
+
+  static final _dayFmt = DateFormat('dd MMM');
+  static final _timeFmt = DateFormat('h:mm a');
+
+  String _day(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final that = DateTime(d.year, d.month, d.day);
+    final diff = that.difference(today).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
+    if (diff == -1) return 'Yesterday';
+    return '${DateFormat('EEE').format(d)} ${_dayFmt.format(d)}';
+  }
+
+  String _hour(DateTime d) =>
+      DateFormat(d.minute == 0 ? 'h a' : 'h:mm a').format(d).replaceAll(' ', ' ');
+
+  /// The big "when" line: what the person on this job must plan around.
+  (String, Color, IconData) _when(OperatorOrder o) {
+    if (o.isPickupStage) {
+      if (o.isUrgent && o.pickupFrom == null) {
+        return ('ASAP · urgent pickup', AppColors.red, Icons.bolt_rounded);
+      }
+      if (o.pickupFrom != null && o.pickupTo != null) {
+        final slot = '${_day(o.pickupFrom!)}, ${_hour(o.pickupFrom!)}–${_hour(o.pickupTo!)}';
+        if (o.isPickupOverdue) {
+          return ('Overdue · pickup was $slot', AppColors.red, Icons.warning_amber_rounded);
+        }
+        return ('Pickup $slot', AppColors.primary, Icons.schedule_rounded);
+      }
+      if (o.pickupSlot != null && o.pickupSlot!.isNotEmpty) {
+        return ('Pickup ${o.pickupSlot}', AppColors.primary, Icons.schedule_rounded);
+      }
+      return ('No pickup time set · call customer', AppColors.amber, Icons.help_outline_rounded);
+    }
+    if (o.step == OperatorStep.deliver) {
+      return ('Out for delivery', AppColors.purple, Icons.local_shipping_outlined);
+    }
+    if (o.step == OperatorStep.receiveAtFacility) {
+      return ('Picked up · bring to facility', PezvoTokens.blue, Icons.inventory_2_outlined);
+    }
+    if (o.step == OperatorStep.takeForDelivery) {
+      return ('Ready · take out for delivery', AppColors.green, Icons.check_circle_outline_rounded);
+    }
+    if (o.updatedAt != null) {
+      return (
+        '${_human(o.displayStatus)} since ${_day(o.updatedAt!)}, ${_timeFmt.format(o.updatedAt!)}',
+        AppColors.textSecondary,
+        Icons.history_rounded,
+      );
+    }
+    return (_human(o.displayStatus), AppColors.textSecondary, Icons.info_outline_rounded);
+  }
+
+  /// "PickedUp" → "Picked up", "ReadyForDelivery" → "Ready for delivery".
+  String _human(String status) {
+    final words = status
+        .replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (_) => ' ')
+        .toLowerCase();
+    return words.isEmpty ? status : words[0].toUpperCase() + words.substring(1);
+  }
+
   Widget _orderCard(OperatorOrder o) {
     final busy = _busyOrderId == o.orderId;
     final (chipLabel, chipColor) = _chip(o);
+    final (whenText, whenColor, whenIcon) = _when(o);
+    // Call / Map only matter at the customer's door (pickup or delivery).
+    final atDoor = o.isPickupStage || o.step == OperatorStep.deliver;
+    final hasPhone = atDoor && o.phone != null && o.phone!.isNotEmpty;
+    final hasAddress = o.addressLine != null && o.addressLine!.isNotEmpty;
+    final canMap = atDoor && hasAddress;
+    final name = o.customerName.trim().isEmpty ? 'Customer' : o.customerName.trim();
+    final meta = [
+      '${o.garmentCount} item${o.garmentCount == 1 ? '' : 's'}',
+      if (o.services != null && o.services!.isNotEmpty) o.services!,
+    ].join(' · ');
 
     return PezvoCard(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Order number + stage chips.
           Row(
             children: [
               Expanded(
                 child: Text(
                   '#${o.orderNumber}',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
+                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: .2,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (o.isUrgent) ...[
-                const PezvoChip(
-                  label: 'URGENT',
-                  color: PezvoChipColor.red,
-                  icon: Icons.bolt,
-                ),
+                const PezvoChip(label: 'URGENT', color: PezvoChipColor.red, icon: Icons.bolt),
+                const SizedBox(width: 6),
+              ],
+              if (o.isExpressDelivery) ...[
+                const PezvoChip(label: 'EXPRESS', color: PezvoChipColor.red, icon: Icons.bolt),
                 const SizedBox(width: 6),
               ],
               PezvoChip(label: chipLabel, color: chipColor),
-              if (o.isExpressDelivery) ...[
-                const SizedBox(width: 6),
-                const PezvoChip(
-                  label: 'EXPRESS',
-                  color: PezvoChipColor.red,
-                  icon: Icons.bolt,
-                ),
-              ],
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            o.customerName,
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w500,
+
+          // When — the line that decides the day's plan.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: whenColor.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: Row(
+              children: [
+                Icon(whenIcon, size: 18, color: whenColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    whenText,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: whenColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Who and what.
+          Text(
+            name,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Text('📦 ', style: TextStyle(fontSize: 13)),
-              Text(
-                '${o.garmentCount} garments',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
+          const SizedBox(height: 2),
+          Text(
+            meta,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (hasAddress)
+            _infoRow(Icons.location_on_outlined, o.addressLine!, maxLines: 3),
+          if (o.instructions != null && o.instructions!.trim().isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.amber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
               ),
-            ],
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.sticky_note_2_outlined, size: 15, color: AppColors.amber),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      o.instructions!.trim(),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Booked time + money at the door.
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (o.bookedAt != null)
+                  Text(
+                    'Booked ${_day(o.bookedAt!)}, ${_timeFmt.format(o.bookedAt!)}',
+                    style: TextStyle(fontSize: 12, color: AppColors.textHint, fontWeight: FontWeight.w600),
+                  ),
+                if (o.amountToCollect != null && o.step == OperatorStep.deliver)
+                  Text(
+                    'Collect ₹${o.amountToCollect!.toStringAsFixed(0)}',
+                    style: TextStyle(fontSize: 12, color: AppColors.green, fontWeight: FontWeight.w800),
+                  ),
+              ],
+            ),
           ),
-          // Operational details useful to the rider/operator on this leg.
-          // Always show the pickup schedule — with an ASAP label when the order
-          // has no scheduled slot (urgent / walk-in) so the line is never blank.
-          _infoRow(
-            o.isUrgent ? Icons.bolt_rounded : Icons.schedule_rounded,
-            (o.pickupSlot != null && o.pickupSlot!.isNotEmpty)
-                ? o.pickupSlot!
-                : (o.isUrgent ? 'ASAP — urgent pickup' : 'No slot scheduled'),
-            highlight: o.isUrgent,
-          ),
-          if (o.addressLine != null && o.addressLine!.isNotEmpty)
-            _infoRow(Icons.location_on_outlined, o.addressLine!, maxLines: 2),
-          if (o.phone != null && o.phone!.isNotEmpty)
-            _infoRow(Icons.phone_outlined, o.phone!, onTap: () => _call(o.phone!), highlight: true),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+
+          // Call + Map, then the one next step.
+          if (hasPhone || canMap) ...[
+            Row(
+              children: [
+                if (hasPhone)
+                  Expanded(
+                    child: _quickButton(Icons.call_rounded, 'Call', () => _call(o.phone!)),
+                  ),
+                if (hasPhone && canMap) const SizedBox(width: 8),
+                if (canMap)
+                  Expanded(
+                    child: _quickButton(Icons.map_outlined, 'Map', () => _openMap(o)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           _actionButton(o, busy),
         ],
       ),
     );
+  }
+
+  Widget _quickButton(IconData icon, String label, VoidCallback onTap) => SizedBox(
+        height: 44,
+        child: OutlinedButton.icon(
+          onPressed: onTap,
+          icon: Icon(icon, size: 18),
+          label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
+
+  Future<void> _openMap(OperatorOrder o) async {
+    final uri = (o.latitude != null && o.longitude != null)
+        ? Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${o.latitude},${o.longitude}')
+        : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(o.addressLine ?? '')}');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   Widget _infoRow(IconData icon, String text, {VoidCallback? onTap, int maxLines = 1, bool highlight = false}) {

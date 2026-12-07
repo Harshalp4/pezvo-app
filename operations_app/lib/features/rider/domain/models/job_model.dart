@@ -155,6 +155,11 @@ class AssignmentOrderModel {
   final bool isExpressDelivery;
   final bool isUrgent;
   final String? pickupSlotDisplay;
+  // When the customer booked, and the pickup slot as local date + times.
+  final DateTime? bookedAt;
+  final String? pickupDate; // "2026-12-07"
+  final String? pickupStart; // "08:00"
+  final String? pickupEnd; // "10:00"
   final List<ShoeItemModel> shoeItems;
   final List<String> pickupPhotoUrls;
   // Facility pipeline telemetry — lets the rider history tracker expand the
@@ -194,6 +199,10 @@ class AssignmentOrderModel {
     this.isExpressDelivery = false,
     this.isUrgent = false,
     this.pickupSlotDisplay,
+    this.bookedAt,
+    this.pickupDate,
+    this.pickupStart,
+    this.pickupEnd,
     this.shoeItems = const [],
     this.pickupPhotoUrls = const [],
     this.facilityStage,
@@ -244,6 +253,10 @@ class AssignmentOrderModel {
       isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
       isUrgent: json['isUrgent'] as bool? ?? false,
       pickupSlotDisplay: json['pickupSlotDisplay'] as String?,
+      bookedAt: parseTs('bookedAt')?.toLocal(),
+      pickupDate: json['pickupDate'] as String?,
+      pickupStart: json['pickupStart'] as String?,
+      pickupEnd: json['pickupEnd'] as String?,
       shoeItems:
           (json['shoeItems'] as List<dynamic>?)
               ?.map((e) => ShoeItemModel.fromJson(e as Map<String, dynamic>))
