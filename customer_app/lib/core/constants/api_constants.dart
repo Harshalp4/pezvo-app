@@ -1,10 +1,10 @@
+import '../config/api_env.dart';
+
 class ApiConstants {
   ApiConstants._();
 
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: '',
-  );
+  /// Live API in release builds, local API in `flutter run` (see ApiEnv).
+  static String get baseUrl => ApiEnv.baseUrl;
 
   // Auth
   static const String sendOtp = '/api/auth/send-otp';

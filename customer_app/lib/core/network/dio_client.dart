@@ -48,7 +48,7 @@ final _dioInstance = _createDio();
 /// Watches envConfigProvider so baseUrl updates when you toggle.
 final dioProvider = Provider<Dio>((ref) {
   final env = ref.watch(envConfigProvider);
-  _dioInstance.options.baseUrl = kReleaseMode ? ApiConstants.baseUrl : env.url;
+  _dioInstance.options.baseUrl = env.url;
   return _dioInstance;
 });
 

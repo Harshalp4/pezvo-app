@@ -1,3 +1,4 @@
+import 'core/config/api_env.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -19,6 +20,8 @@ import 'features/rider/presentation/screens/incoming_alert_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Local API in `flutter run`, live API in release builds (ApiEnv).
+  await ApiEnv.load();
 
   // Allow both portrait and landscape so the app is usable on phones as well
   // as tablets (operations staff at facilities often use iPads).

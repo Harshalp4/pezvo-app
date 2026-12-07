@@ -1,10 +1,8 @@
+import '../config/api_env.dart';
+
 class ApiConstants {
-  // Auto-switches: debug builds use local IP, release builds use Render.
-  // Override at build time: flutter run --dart-define=API_BASE_URL=https://custom-url.com
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://api.pezvo.com',
-  );
+  /// Live API in release builds, local API in `flutter run` (see ApiEnv).
+  static String get baseUrl => ApiEnv.baseUrl;
 
   // Auth
   static const String sendOtp = '/api/auth/send-otp';

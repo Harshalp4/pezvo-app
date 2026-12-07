@@ -28,12 +28,30 @@ flutter run -d chrome -t lib/main_preview.dart
 
 The preview shares the actual home view, navigation, theme, and preferences sheet with the connected app. The simplified preview booking flow is a design demonstration; the connected app retains its existing slot → address → summary screens.
 
+## Which API the app uses
+
+Set in one place, `lib/core/config/api_env.dart`:
+
+| How you run it | API |
+|---|---|
+| `flutter run` (debug) | Local API on this machine: `http://localhost:5181`, or `http://10.0.2.2:5181` on the Android emulator |
+| `flutter build apk / appbundle / ipa / web` (release) | Live API `https://api.pezvo.in`, always. A local address passed at build time is ignored |
+| Debug, switched to Live | Tap the **API: Local** pill (debug builds only) to switch to Live. It is remembered |
+| Real phone in debug | `flutter run --dart-define=API_BASE_URL=http://<your laptop's Wi-Fi IP>:5181` |
+
 ## Connect the complete mobile app
 
-Copy `config/pezvo.example.json` to your own local configuration file, fill in the Pezvo staging API and real public integration settings, then:
+Local development (Google sign-in IDs and support details come from the config file):
 
 ```sh
 flutter run --dart-define-from-file=config/pezvo.local.json
+```
+
+Release build for the stores (uses the live API automatically):
+
+```sh
+flutter build appbundle --release --dart-define-from-file=config/pezvo.prod.json
+flutter build apk --release --dart-define-from-file=config/pezvo.prod.json
 ```
 
 Use a compatible Pezvo API deployment or explicitly provision the existing backend for Pezvo. Merely changing a hostname does not create brand isolation. Authentication, prices, order writes, support, terms, push, and store links need a coordinated backend setup.

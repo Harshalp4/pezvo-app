@@ -16,8 +16,8 @@ import 'core/services/app_update_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
-import 'core/constants/api_constants.dart';
-import 'preview/pezvo_preview_app.dart';
+import 'core/config/api_env.dart';
+import 'core/widgets/api_switch.dart';
 import 'firebase_options.dart';
 
 /// Root messenger so non-widget layers (e.g. the session-expiry handler)
@@ -33,10 +33,8 @@ void main() {
     () async {
       WidgetsFlutterBinding.ensureInitialized();
 
-      if (ApiConstants.baseUrl.isEmpty) {
-        runApp(const PezvoPreviewApp());
-        return;
-      }
+      // Local API in `flutter run`, live API in release builds (ApiEnv).
+      await ApiEnv.load();
 
       // ── Error Reporter ───────────────────────────────────────────────
       await ErrorReporter().init();
@@ -265,6 +263,8 @@ class _PezvoAppState extends ConsumerState<PezvoApp> {
         // Web on a laptop/tablet: show the app as a centred phone-width
         // column instead of stretching buttons edge to edge.
         if (kIsWeb) content = WebFrame(child: content);
+        // Debug builds: small Local/Live API switch in the corner.
+        if (ApiEnv.canSwitch) content = ApiSwitchOverlay(child: content);
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlay,
           child: content,

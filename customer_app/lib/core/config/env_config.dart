@@ -1,43 +1,30 @@
-import '../constants/api_constants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_env.dart';
+
+export 'api_env.dart';
+
+/// Local = the API running on this machine (debug builds only).
+/// Live  = https://api.pezvo.in (always used by release builds).
 enum ApiEnvironment {
-  local('Local', 'http://localhost:5181'),
-  render('Configured API', ApiConstants.baseUrl);
+  local('Local'),
+  live('Live');
 
   final String label;
-  final String url;
-  const ApiEnvironment(this.label, this.url);
+  const ApiEnvironment(this.label);
+
+  String get url => ApiEnv.baseUrl;
 }
 
 class EnvConfigNotifier extends StateNotifier<ApiEnvironment> {
-  static const _key = 'api_environment';
+  EnvConfigNotifier()
+    : super(ApiEnv.isLive ? ApiEnvironment.live : ApiEnvironment.local);
 
-  // Production default: real customers (incl. TestFlight) must hit the hosted
-  // API. Only fall back to local if a developer explicitly toggled it.
-  EnvConfigNotifier() : super(ApiEnvironment.render) {
-    _load();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_key);
-    if (saved == 'local') {
-      state = ApiEnvironment.local;
-    } else {
-      state = ApiEnvironment.render;
-    }
-  }
-
+  /// Debug builds only; release builds always stay on Live.
   Future<void> toggle() async {
-    final next =
-        state == ApiEnvironment.local
-            ? ApiEnvironment.render
-            : ApiEnvironment.local;
-    state = next;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, next.name);
+    if (!ApiEnv.canSwitch) return;
+    await ApiEnv.setLive(!ApiEnv.isLive);
+    state = ApiEnv.isLive ? ApiEnvironment.live : ApiEnvironment.local;
   }
 }
 
