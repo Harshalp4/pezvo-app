@@ -75,9 +75,11 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
     final name = _name.text.trim();
     final phone = _phone.text.replaceAll(RegExp(r'\D'), '');
     if (name.length < 2) return _err('Enter the customer name.');
-    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) return _err('Enter a valid 10-digit mobile number.');
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone))
+      return _err('Enter a valid 10-digit mobile number.');
     if (_itemCount == 0) return _err('Add at least one item.');
-    if (_returnMethod == 'delivery' && (_line1.text.trim().isEmpty || _pincode.text.trim().isEmpty)) {
+    if (_returnMethod == 'delivery' &&
+        (_line1.text.trim().isEmpty || _pincode.text.trim().isEmpty)) {
       return _err('Enter the delivery address (line 1 + pincode).');
     }
 
@@ -100,16 +102,21 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
       if (_returnMethod == 'delivery')
         'deliveryAddress': {
           'addressLine1': _line1.text.trim(),
-          'addressLine2': _line2.text.trim().isEmpty ? null : _line2.text.trim(),
+          'addressLine2': _line2.text.trim().isEmpty
+              ? null
+              : _line2.text.trim(),
           'city': _city.text.trim(),
           'pincode': _pincode.text.trim(),
         },
-      if (_notes.text.trim().isNotEmpty) 'specialInstructions': _notes.text.trim(),
+      if (_notes.text.trim().isNotEmpty)
+        'specialInstructions': _notes.text.trim(),
     };
 
     setState(() => _submitting = true);
     try {
-      final order = await ref.read(riderRepositoryProvider).createCounterOrder(payload);
+      final order = await ref
+          .read(riderRepositoryProvider)
+          .createCounterOrder(payload);
       final orderNo = order['orderNumber'] as String? ?? '';
       if (!mounted) return;
       await showDialog<void>(
@@ -117,8 +124,15 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
         barrierDismissible: false,
         builder: (_) => AlertDialog(
           backgroundColor: AppColors.surface,
-          icon: Icon(Icons.check_circle_rounded, color: AppColors.green, size: 48),
-          title: Text('Order $orderNo created', style: TextStyle(color: AppColors.textPrimary, fontSize: 18)),
+          icon: Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.green,
+            size: 48,
+          ),
+          title: Text(
+            'Order $orderNo created',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 18),
+          ),
           content: Text(
             'Send $name the confirmation on WhatsApp — the message is ready, '
             'just tap send.',
@@ -131,7 +145,10 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
                 Navigator.of(context).pop();
                 context.pop();
               },
-              child: Text('Done', style: TextStyle(color: AppColors.textSecondary)),
+              child: Text(
+                'Done',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
             ),
             ElevatedButton.icon(
               onPressed: () => _sendWhatsApp(orderNo, name, phone),
@@ -140,7 +157,9 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF25D366),
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
           ],
@@ -179,7 +198,9 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
     final msg = _whatsAppMessage(orderNo, name);
     // wa.me opens a chat TO the customer's number from the operator's own
     // WhatsApp, with the message pre-filled — operator only taps send.
-    final uri = Uri.parse('https://wa.me/91$phone?text=${Uri.encodeComponent(msg)}');
+    final uri = Uri.parse(
+      'https://wa.me/91$phone?text=${Uri.encodeComponent(msg)}',
+    );
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -203,7 +224,10 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
-        title: Text('Counter order', style: TextStyle(color: AppColors.textPrimary)),
+        title: Text(
+          'Counter order',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
         iconTheme: IconThemeData(color: AppColors.textPrimary),
       ),
       body: Column(
@@ -216,38 +240,88 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
                 children: [
                   _sectionLabel('CUSTOMER'),
                   _field(_name, 'Name', TextInputType.name),
-                  _field(_phone, 'Phone (10-digit)', TextInputType.phone,
-                      prefix: '+91 ',
-                      formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)]),
+                  _field(
+                    _phone,
+                    'Phone (10-digit)',
+                    TextInputType.phone,
+                    prefix: '+91 ',
+                    formatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                  ),
                   const SizedBox(height: 20),
                   _sectionLabel('ITEMS'),
                   _itemsPicker(),
                   const SizedBox(height: 20),
                   _sectionLabel('RETURN'),
-                  _toggle2('Shop collection', 'collection', 'Home delivery', 'delivery',
-                      _returnMethod, (v) => setState(() => _returnMethod = v)),
+                  _toggle2(
+                    'Shop collection',
+                    'collection',
+                    'Home delivery',
+                    'delivery',
+                    _returnMethod,
+                    (v) => setState(() => _returnMethod = v),
+                  ),
                   if (_returnMethod == 'delivery') ...[
                     const SizedBox(height: 10),
-                    _field(_line1, 'Address line 1', TextInputType.streetAddress),
-                    _field(_line2, 'Address line 2 (optional)', TextInputType.streetAddress),
-                    Row(children: [
-                      Expanded(child: _field(_city, 'City', TextInputType.text)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                          child: _field(_pincode, 'Pincode', TextInputType.number,
-                              formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)])),
-                    ]),
+                    _field(
+                      _line1,
+                      'Address line 1',
+                      TextInputType.streetAddress,
+                    ),
+                    _field(
+                      _line2,
+                      'Address line 2 (optional)',
+                      TextInputType.streetAddress,
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _field(_city, 'City', TextInputType.text),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _field(
+                            _pincode,
+                            'Pincode',
+                            TextInputType.number,
+                            formatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                   const SizedBox(height: 20),
                   _sectionLabel('PAYMENT'),
-                  _toggle2('Pay now', 'now', 'Pay on return', 'later',
-                      _paidNow ? 'now' : 'later', (v) => setState(() => _paidNow = v == 'now')),
+                  _toggle2(
+                    'Pay now',
+                    'now',
+                    'Pay on return',
+                    'later',
+                    _paidNow ? 'now' : 'later',
+                    (v) => setState(() => _paidNow = v == 'now'),
+                  ),
                   if (_paidNow) ...[
                     const SizedBox(height: 10),
-                    _toggle2('Cash', 'cash', 'UPI', 'upi', _payMethod, (v) => setState(() => _payMethod = v)),
+                    _toggle2(
+                      'Cash',
+                      'cash',
+                      'UPI',
+                      'upi',
+                      _payMethod,
+                      (v) => setState(() => _payMethod = v),
+                    ),
                   ],
                   const SizedBox(height: 20),
-                  _field(_notes, 'Special instructions (optional)', TextInputType.text),
+                  _field(
+                    _notes,
+                    'Special instructions (optional)',
+                    TextInputType.text,
+                  ),
                   const SizedBox(height: 90),
                 ],
               ),
@@ -260,12 +334,25 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
   }
 
   Widget _sectionLabel(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(t, style: TextStyle(fontSize: 11, letterSpacing: 0.8, fontWeight: FontWeight.w700, color: AppColors.textHint)),
-      );
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      t,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 0.8,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textHint,
+      ),
+    ),
+  );
 
-  Widget _field(TextEditingController c, String hint, TextInputType type,
-      {String? prefix, List<TextInputFormatter>? formatters}) {
+  Widget _field(
+    TextEditingController c,
+    String hint,
+    TextInputType type, {
+    String? prefix,
+    List<TextInputFormatter>? formatters,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
@@ -278,14 +365,27 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
           prefixText: prefix,
           filled: true,
           fillColor: AppColors.surface,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: AppColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: AppColors.border),
+          ),
         ),
       ),
     );
   }
 
-  Widget _toggle2(String aLabel, String aVal, String bLabel, String bVal, String current, ValueChanged<String> onTap) {
+  Widget _toggle2(
+    String aLabel,
+    String aVal,
+    String bLabel,
+    String bVal,
+    String current,
+    ValueChanged<String> onTap,
+  ) {
     Widget seg(String label, String val) {
       final on = current == val;
       return Expanded(
@@ -297,16 +397,29 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
             decoration: BoxDecoration(
               color: on ? AppColors.primary : AppColors.surface,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: on ? AppColors.primary : AppColors.border),
+              border: Border.all(
+                color: on ? AppColors.primary : AppColors.border,
+              ),
             ),
-            child: Text(label,
-                style: TextStyle(fontWeight: FontWeight.w700, color: on ? Colors.white : AppColors.textPrimary)),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: on ? Colors.white : AppColors.textPrimary,
+              ),
+            ),
           ),
         ),
       );
     }
 
-    return Row(children: [seg(aLabel, aVal), const SizedBox(width: 10), seg(bLabel, bVal)]);
+    return Row(
+      children: [
+        seg(aLabel, aVal),
+        const SizedBox(width: 10),
+        seg(bLabel, bVal),
+      ],
+    );
   }
 
   Widget _itemsPicker() {
@@ -316,11 +429,16 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
         if (snap.connectionState != ConnectionState.done) {
           return Padding(
             padding: const EdgeInsets.all(20),
-            child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
           );
         }
         if (snap.hasError || snap.data == null) {
-          return Text('Could not load services.', style: TextStyle(color: AppColors.textSecondary));
+          return Text(
+            'Could not load services.',
+            style: TextStyle(color: AppColors.textSecondary),
+          );
         }
         final services = snap.data!;
         return Column(
@@ -328,7 +446,8 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
             final sid = s['id'] as String;
             final sname = s['name'] as String? ?? 'Service';
             final basePrice = (s['pricePerPiece'] as num?)?.toDouble() ?? 0;
-            final garments = (s['garmentTypes'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+            final garments = (s['garmentTypes'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>();
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(12),
@@ -340,14 +459,22 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(sname, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  Text(
+                    sname,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   ...(garments.isEmpty
                       ? [_garmentRow('$sid|', sname, basePrice)]
                       : garments.map((g) {
                           final gid = g['id'] as String;
                           final gname = g['name'] as String? ?? sname;
-                          final price = (g['priceOverride'] as num?)?.toDouble() ?? basePrice;
+                          final price =
+                              (g['priceOverride'] as num?)?.toDouble() ??
+                              basePrice;
                           return _garmentRow('$sid|$gid', gname, price);
                         })),
                 ],
@@ -365,11 +492,32 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, color: AppColors.textPrimary))),
-          Text('₹${price.toStringAsFixed(0)}', style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
+            ),
+          ),
+          Text(
+            '₹${price.toStringAsFixed(0)}',
+            style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+          ),
           const SizedBox(width: 12),
-          _stepBtn(Icons.remove, q > 0 ? () => _bump(key, label, price, -1) : null),
-          SizedBox(width: 28, child: Text('$q', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary))),
+          _stepBtn(
+            Icons.remove,
+            q > 0 ? () => _bump(key, label, price, -1) : null,
+          ),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '$q',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
           _stepBtn(Icons.add, () => _bump(key, label, price, 1)),
         ],
       ),
@@ -380,20 +528,32 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 30, height: 30,
+        width: 30,
+        height: 30,
         decoration: BoxDecoration(
-          color: onTap == null ? AppColors.surface : AppColors.primary.withValues(alpha: 0.12),
+          color: onTap == null
+              ? AppColors.surface
+              : AppColors.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.border),
         ),
-        child: Icon(icon, size: 16, color: onTap == null ? AppColors.textHint : AppColors.primary),
+        child: Icon(
+          icon,
+          size: 16,
+          color: onTap == null ? AppColors.textHint : AppColors.primary,
+        ),
       ),
     );
   }
 
   Widget _bottomBar() {
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.border)),
@@ -404,10 +564,18 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('$_itemCount item${_itemCount == 1 ? '' : 's'}',
-                  style: TextStyle(fontSize: 11, color: AppColors.textHint)),
-              Text('₹${_total.toStringAsFixed(0)}',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+              Text(
+                '$_itemCount item${_itemCount == 1 ? '' : 's'}',
+                style: TextStyle(fontSize: 11, color: AppColors.textHint),
+              ),
+              Text(
+                '₹${_total.toStringAsFixed(0)}',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ],
           ),
           const SizedBox(width: 16),
@@ -418,10 +586,17 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
-              child: Text(_submitting ? 'Creating…' : 'Create order',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              child: Text(
+                _submitting ? 'Creating…' : 'Create order',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ],

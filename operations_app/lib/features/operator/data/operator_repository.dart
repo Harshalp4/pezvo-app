@@ -77,8 +77,9 @@ class OperatorRepository {
   /// facility order detail. May 400 if a different person carried it (never
   /// happens for a solo operator).
   Future<FacilityOrderDetailModel> receiveDirect(String orderId) async {
-    final response =
-        await _dio.post('/api/facility/orders/$orderId/receive-direct');
+    final response = await _dio.post(
+      '/api/facility/orders/$orderId/receive-direct',
+    );
     return FacilityOrderDetailModel.fromJson(
       response.data['data'] as Map<String, dynamic>,
     );
@@ -89,8 +90,9 @@ class OperatorRepository {
   /// delivery OTP, and the order then appears in the operator's rider delivery
   /// jobs. Returns the facility order detail.
   Future<FacilityOrderDetailModel> selfDeliver(String orderId) async {
-    final response =
-        await _dio.post('/api/facility/orders/$orderId/self-deliver');
+    final response = await _dio.post(
+      '/api/facility/orders/$orderId/self-deliver',
+    );
     return FacilityOrderDetailModel.fromJson(
       response.data['data'] as Map<String, dynamic>,
     );

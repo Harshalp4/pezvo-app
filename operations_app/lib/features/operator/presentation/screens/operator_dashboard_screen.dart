@@ -26,6 +26,9 @@ import 'package:pezvo_operations/core/theme/theme_mode_provider.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/operator/domain/models/operator_order.dart';
+import 'package:pezvo_operations/features/operator/domain/ops_alerts.dart';
+import 'package:pezvo_operations/features/operator/presentation/widgets/ops_alerts_sheet.dart';
+import 'package:pezvo_operations/features/operator/presentation/widgets/ops_filters.dart';
 import 'package:pezvo_operations/features/operator/presentation/providers/operator_provider.dart';
 
 class OperatorDashboardScreen extends ConsumerStatefulWidget {
@@ -37,7 +40,8 @@ class OperatorDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _OperatorDashboardScreenState
-    extends ConsumerState<OperatorDashboardScreen> with WidgetsBindingObserver {
+    extends ConsumerState<OperatorDashboardScreen>
+    with WidgetsBindingObserver {
   SignalRService? _signalRService;
 
   // Unread new-job alerts, shown as a badge on the app-bar bell. Cleared when
@@ -54,6 +58,14 @@ class _OperatorDashboardScreenState
   // List order: newest booking first (default), or by pickup time for
   // planning the route.
   bool _byPickupTime = false;
+
+  // Search + filter sheet, on top of the stage tabs.
+  OpsFilters _filters = const OpsFilters();
+  final _searchCtrl = TextEditingController();
+
+  // Bell: pushes kept on the phone + alerts worked out from live orders.
+  AlertInbox _inbox = const AlertInbox([], {});
+  Timer? _alertTimer;
 
   // Which stage bucket an order falls in, for the filter tabs.
   String _bucketOf(OperatorOrder o) {
@@ -78,6 +90,41 @@ class _OperatorDashboardScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _connectSignalR();
+    _reloadInbox();
+    // Re-check every minute: "pickup in 15 min" and "overdue" become true
+    // with time, not only when the list changes.
+    _alertTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _checkReminders(),
+    );
+  }
+
+  Future<void> _reloadInbox() async {
+    final inbox = await AlertInbox.load();
+    if (mounted) setState(() => _inbox = inbox);
+  }
+
+  /// Rings the phone once when a pickup is 15 min away, its window opens, or
+  /// it goes overdue (and once for an urgent job nobody has taken).
+  Future<void> _checkReminders() async {
+    if (!mounted) return;
+    setState(() {}); // refresh "in 12 min" / "overdue by" text
+    final live = liveAlerts(ref.read(operatorProvider).orders);
+    for (final a in live) {
+      if (a.level == AlertLevel.info) continue;
+      final soonButNotYet =
+          a.id.startsWith('soon:') &&
+          !a.title.contains(RegExp(r'in (1[0-5]|[1-9]) min'));
+      if (soonButNotYet) continue; // only ring inside the last 15 minutes
+      if (await AlertInbox.firstTime(a.id)) {
+        LocalNotificationsService.instance.showJobAlert(
+          isUrgent: a.level == AlertLevel.critical,
+          title: a.title,
+          body: a.body,
+          orderId: a.orderId,
+        );
+      }
+    }
   }
 
   Future<void> _connectSignalR() async {
@@ -102,8 +149,8 @@ class _OperatorDashboardScreenState
     // the operator is actually notified (SignalR alone has no OS alert). Urgent
     // orders get the loud full-screen channel.
     if (notification['_event'] == 'NewJobAvailable') {
-      final urgent = notification['urgent'] == true ||
-          notification['urgent'] == 'true';
+      final urgent =
+          notification['urgent'] == true || notification['urgent'] == 'true';
       final area = notification['area'] as String?;
       final orderNumber = notification['orderNumber'] as String?;
       final orderId = notification['orderId'] as String?;
@@ -116,18 +163,35 @@ class _OperatorDashboardScreenState
         orderId: orderId,
       );
       _unreadCount.value = _unreadCount.value + 1;
+      AlertInbox.add(
+        OpsAlert(
+          id: 'push:${orderId ?? orderNumber}:${DateTime.now().millisecondsSinceEpoch}',
+          level: urgent ? AlertLevel.critical : AlertLevel.info,
+          title: urgent ? 'Urgent pickup booked' : 'New pickup booked',
+          body: [
+            if (orderNumber != null) '#$orderNumber',
+            if (area != null) area,
+          ].join(' · '),
+          orderId: orderId,
+          orderNumber: orderNumber,
+          time: DateTime.now(),
+        ),
+      ).then((_) => _reloadInbox());
       // Urgent: take over with the incoming-call alert (it owns the looping
       // siren + can only be cleared by a button). Normal pickups just get the
       // heads-up notification above.
       if (urgent && mounted) {
-        context.push('/alert',
-            extra: IncomingAlertArgs(
-                orderId: orderId,
-                orderNumber: orderNumber,
-                area: area,
-                address: notification['address'] as String?,
-                itemCount: (notification['itemCount'] as num?)?.toInt(),
-                urgent: true));
+        context.push(
+          '/alert',
+          extra: IncomingAlertArgs(
+            orderId: orderId,
+            orderNumber: orderNumber,
+            area: area,
+            address: notification['address'] as String?,
+            itemCount: (notification['itemCount'] as num?)?.toInt(),
+            urgent: true,
+          ),
+        );
       }
     }
   }
@@ -153,6 +217,8 @@ class _OperatorDashboardScreenState
     _signalRService?.removeListener(_onSignalRNotification);
     _signalRService?.removeReconnectedListener(_onSignalRReconnected);
     _unreadCount.dispose();
+    _alertTimer?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -167,10 +233,12 @@ class _OperatorDashboardScreenState
   Widget build(BuildContext context) {
     final state = ref.watch(operatorProvider);
     final orders = state.orders;
-    final filtered = (_filter == 'All'
-        ? [...orders]
-        : orders.where((o) => _bucketOf(o) == _filter).toList())
-      ..sort(_compare);
+    final filtered =
+        (_filter == 'All'
+              ? [...orders]
+              : orders.where((o) => _bucketOf(o) == _filter).toList())
+          ..retainWhere((o) => _filters.matches(o))
+          ..sort(_compare);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -182,7 +250,10 @@ class _OperatorDashboardScreenState
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_business_rounded),
-        label: const Text('Counter order', style: TextStyle(fontWeight: FontWeight.w700)),
+        label: const Text(
+          'Counter order',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       body: PhoneColumn(
         child: RefreshIndicator(
@@ -192,13 +263,15 @@ class _OperatorDashboardScreenState
             padding: const EdgeInsets.only(bottom: 80),
             children: [
               if (orders.isNotEmpty) _statusTabs(orders),
+              if (orders.isNotEmpty) _searchBar(orders),
               if (orders.isNotEmpty) _sortBar(filtered.length),
               if (state.isLoading && orders.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 60),
                   child: Center(
-                    child:
-                        CircularProgressIndicator(color: PezvoTokens.primary),
+                    child: CircularProgressIndicator(
+                      color: PezvoTokens.primary,
+                    ),
                   ),
                 )
               else if (state.error != null && orders.isEmpty)
@@ -210,9 +283,13 @@ class _OperatorDashboardScreenState
                   padding: const EdgeInsets.only(top: 60),
                   child: Center(
                     child: Text(
-                      'No orders in "$_filter" right now.',
+                      _filters.activeCount > 0 || _filters.search.isNotEmpty
+                          ? 'No orders match these filters.'
+                          : 'No orders in "$_filter" right now.',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 13),
+                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 )
@@ -253,8 +330,10 @@ class _OperatorDashboardScreenState
               onTap: () => setState(() => _filter = key),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: active ? AppColors.primary : AppColors.surface,
                   borderRadius: BorderRadius.circular(20),
@@ -277,7 +356,9 @@ class _OperatorDashboardScreenState
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 1),
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: active
                             ? Colors.white.withValues(alpha: 0.25)
@@ -368,50 +449,8 @@ class _OperatorDashboardScreenState
                         ],
                       ),
                     ),
-                    // Notification bell with an unread-new-job badge.
-                    ValueListenableBuilder<int>(
-                      valueListenable: _unreadCount,
-                      builder: (context, count, _) => Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.notifications_none_rounded,
-                                color: AppColors.primary, size: 22),
-                            tooltip: 'Notifications',
-                            onPressed: () {
-                              _unreadCount.value = 0;
-                              UrgentAlarmService.instance.stop();
-                              ref
-                                  .read(operatorProvider.notifier)
-                                  .load(silent: true);
-                            },
-                          ),
-                          if (count > 0)
-                            Positioned(
-                              right: 6,
-                              top: 6,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1),
-                                constraints: const BoxConstraints(minWidth: 16),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEF4444),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  count > 9 ? '9+' : '$count',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    // Bell: what needs action now + recent pushes.
+                    _bell(),
                     IconButton(
                       icon: Icon(
                         isDark
@@ -425,14 +464,20 @@ class _OperatorDashboardScreenState
                           ref.read(themeModeProvider.notifier).toggle(),
                     ),
                     IconButton(
-                      icon: Icon(Icons.person_outline,
-                          color: AppColors.primary, size: 22),
+                      icon: Icon(
+                        Icons.person_outline,
+                        color: AppColors.primary,
+                        size: 22,
+                      ),
                       tooltip: 'Account',
                       onPressed: () => context.push('/operator/account'),
                     ),
                     IconButton(
-                      icon: Icon(Icons.logout,
-                          color: AppColors.textHint, size: 18),
+                      icon: Icon(
+                        Icons.logout,
+                        color: AppColors.textHint,
+                        size: 18,
+                      ),
                       tooltip: 'Log out',
                       onPressed: () async {
                         await ref.read(authProvider.notifier).logout();
@@ -450,6 +495,219 @@ class _OperatorDashboardScreenState
   }
 
   // ── Order card ──────────────────────────────────────────────────────────
+  Widget _bell() {
+    final live = liveAlerts(ref.watch(operatorProvider).orders);
+    final critical = live.any((a) => a.level == AlertLevel.critical);
+    final unreadLive = live
+        .where(
+          (a) => a.level != AlertLevel.info && !_inbox.readIds.contains(a.id),
+        )
+        .length;
+    final unreadPush = _inbox.items
+        .where((a) => !_inbox.readIds.contains(a.id))
+        .length;
+    final count = unreadLive + unreadPush;
+    final color = critical ? AppColors.red : AppColors.primary;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          icon: Icon(
+            count > 0
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_none_rounded,
+            color: color,
+            size: 23,
+          ),
+          tooltip: count > 0 ? '$count new alerts' : 'Alerts',
+          onPressed: () async {
+            UrgentAlarmService.instance.stop();
+            _unreadCount.value = 0;
+            final picked = await showOpsAlertsSheet(
+              context,
+              live: live,
+              inbox: _inbox,
+            );
+            await AlertInbox.markRead([
+              ...live.map((a) => a.id),
+              ..._inbox.items.map((a) => a.id),
+            ]);
+            await _reloadInbox();
+            if (picked != null && mounted) {
+              // Jump to that order: search for it across all stages.
+              _searchCtrl.text = picked;
+              setState(() {
+                _filter = 'All';
+                _filters = OpsFilters(search: picked);
+              });
+            }
+          },
+        ),
+        if (count > 0)
+          Positioned(
+            right: 4,
+            top: 4,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                constraints: const BoxConstraints(minWidth: 18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  count > 99 ? '99+' : '$count',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _searchBar(List<OperatorOrder> orders) {
+    final n = _filters.activeCount;
+    final overdue = orders.where((o) => o.isPickupOverdue).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (v) =>
+                        setState(() => _filters = _filters.copyWith(search: v)),
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search order, name, phone, area',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _filters.search.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(
+                                  () =>
+                                      _filters = _filters.copyWith(search: ''),
+                                );
+                              },
+                            ),
+                      isDense: true,
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: AppColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final next = await showOpsFilterSheet(
+                      context,
+                      current: _filters,
+                      orders: orders,
+                    );
+                    if (next != null && mounted)
+                      setState(() => _filters = next);
+                  },
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(
+                    n == 0 ? 'Filter' : 'Filter · $n',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: n == 0
+                        ? AppColors.textPrimary
+                        : Colors.white,
+                    backgroundColor: n == 0
+                        ? AppColors.surface
+                        : AppColors.primary,
+                    side: BorderSide(
+                      color: n == 0 ? AppColors.border : AppColors.primary,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // One-tap shortcut to the jobs that are already late.
+          if (overdue > 0 && _filters.when != WhenFilter.overdue)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Material(
+                color: AppColors.red.withValues(alpha: .09),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() {
+                    _filter = 'All';
+                    _filters = _filters.copyWith(when: WhenFilter.overdue);
+                  }),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          color: AppColors.red,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '$overdue pickup${overdue == 1 ? ' is' : 's are'} overdue',
+                            style: TextStyle(
+                              color: AppColors.red,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Show',
+                          style: TextStyle(
+                            color: AppColors.red,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: AppColors.red),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   // Urgent ASAP pickups always lead. Then either the newest booking first,
   // or (pickup-time mode) overdue → earliest slot → no slot.
   int _compare(OperatorOrder a, OperatorOrder b) {
@@ -470,30 +728,30 @@ class _OperatorDashboardScreenState
 
   Widget _sortBar(int count) {
     Widget option(String label, bool selected, VoidCallback onTap) => Semantics(
-          button: true,
-          selected: selected,
-          child: InkWell(
-            onTap: onTap,
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary.withValues(alpha: 0.12) : null,
             borderRadius: BorderRadius.circular(8),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? AppColors.primary.withValues(alpha: 0.12) : null,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? AppColors.primary : AppColors.textSecondary,
-                ),
-              ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
             ),
           ),
-        );
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 10, 6),
       child: Row(
@@ -510,8 +768,16 @@ class _OperatorDashboardScreenState
           ),
           Icon(Icons.sort_rounded, size: 16, color: AppColors.textHint),
           const SizedBox(width: 4),
-          option('Newest', !_byPickupTime, () => setState(() => _byPickupTime = false)),
-          option('Pickup time', _byPickupTime, () => setState(() => _byPickupTime = true)),
+          option(
+            'Newest',
+            !_byPickupTime,
+            () => setState(() => _byPickupTime = false),
+          ),
+          option(
+            'Pickup time',
+            _byPickupTime,
+            () => setState(() => _byPickupTime = true),
+          ),
         ],
       ),
     );
@@ -531,8 +797,9 @@ class _OperatorDashboardScreenState
     return '${DateFormat('EEE').format(d)} ${_dayFmt.format(d)}';
   }
 
-  String _hour(DateTime d) =>
-      DateFormat(d.minute == 0 ? 'h a' : 'h:mm a').format(d).replaceAll(' ', ' ');
+  String _hour(DateTime d) => DateFormat(
+    d.minute == 0 ? 'h a' : 'h:mm a',
+  ).format(d).replaceAll(' ', ' ');
 
   /// The big "when" line: what the person on this job must plan around.
   (String, Color, IconData) _when(OperatorOrder o) {
@@ -541,25 +808,50 @@ class _OperatorDashboardScreenState
         return ('ASAP · urgent pickup', AppColors.red, Icons.bolt_rounded);
       }
       if (o.pickupFrom != null && o.pickupTo != null) {
-        final slot = '${_day(o.pickupFrom!)}, ${_hour(o.pickupFrom!)}–${_hour(o.pickupTo!)}';
+        final slot =
+            '${_day(o.pickupFrom!)}, ${_hour(o.pickupFrom!)}–${_hour(o.pickupTo!)}';
         if (o.isPickupOverdue) {
-          return ('Overdue · pickup was $slot', AppColors.red, Icons.warning_amber_rounded);
+          return (
+            'Overdue · pickup was $slot',
+            AppColors.red,
+            Icons.warning_amber_rounded,
+          );
         }
         return ('Pickup $slot', AppColors.primary, Icons.schedule_rounded);
       }
       if (o.pickupSlot != null && o.pickupSlot!.isNotEmpty) {
-        return ('Pickup ${o.pickupSlot}', AppColors.primary, Icons.schedule_rounded);
+        return (
+          'Pickup ${o.pickupSlot}',
+          AppColors.primary,
+          Icons.schedule_rounded,
+        );
       }
-      return ('No pickup time set · call customer', AppColors.amber, Icons.help_outline_rounded);
+      return (
+        'No pickup time set · call customer',
+        AppColors.amber,
+        Icons.help_outline_rounded,
+      );
     }
     if (o.step == OperatorStep.deliver) {
-      return ('Out for delivery', AppColors.purple, Icons.local_shipping_outlined);
+      return (
+        'Out for delivery',
+        AppColors.purple,
+        Icons.local_shipping_outlined,
+      );
     }
     if (o.step == OperatorStep.receiveAtFacility) {
-      return ('Picked up · bring to facility', PezvoTokens.blue, Icons.inventory_2_outlined);
+      return (
+        'Picked up · bring to facility',
+        PezvoTokens.blue,
+        Icons.inventory_2_outlined,
+      );
     }
     if (o.step == OperatorStep.takeForDelivery) {
-      return ('Ready · take out for delivery', AppColors.green, Icons.check_circle_outline_rounded);
+      return (
+        'Ready · take out for delivery',
+        AppColors.green,
+        Icons.check_circle_outline_rounded,
+      );
     }
     if (o.updatedAt != null) {
       return (
@@ -568,7 +860,11 @@ class _OperatorDashboardScreenState
         Icons.history_rounded,
       );
     }
-    return (_human(o.displayStatus), AppColors.textSecondary, Icons.info_outline_rounded);
+    return (
+      _human(o.displayStatus),
+      AppColors.textSecondary,
+      Icons.info_outline_rounded,
+    );
   }
 
   /// "PickedUp" → "Picked up", "ReadyForDelivery" → "Ready for delivery".
@@ -588,7 +884,9 @@ class _OperatorDashboardScreenState
     final hasPhone = atDoor && o.phone != null && o.phone!.isNotEmpty;
     final hasAddress = o.addressLine != null && o.addressLine!.isNotEmpty;
     final canMap = atDoor && hasAddress;
-    final name = o.customerName.trim().isEmpty ? 'Customer' : o.customerName.trim();
+    final name = o.customerName.trim().isEmpty
+        ? 'Customer'
+        : o.customerName.trim();
     final meta = [
       '${o.garmentCount} item${o.garmentCount == 1 ? '' : 's'}',
       if (o.services != null && o.services!.isNotEmpty) o.services!,
@@ -616,11 +914,19 @@ class _OperatorDashboardScreenState
                 ),
               ),
               if (o.isUrgent) ...[
-                const PezvoChip(label: 'URGENT', color: PezvoChipColor.red, icon: Icons.bolt),
+                const PezvoChip(
+                  label: 'URGENT',
+                  color: PezvoChipColor.red,
+                  icon: Icons.bolt,
+                ),
                 const SizedBox(width: 6),
               ],
               if (o.isExpressDelivery) ...[
-                const PezvoChip(label: 'EXPRESS', color: PezvoChipColor.red, icon: Icons.bolt),
+                const PezvoChip(
+                  label: 'EXPRESS',
+                  color: PezvoChipColor.red,
+                  icon: Icons.bolt,
+                ),
                 const SizedBox(width: 6),
               ],
               PezvoChip(label: chipLabel, color: chipColor),
@@ -643,7 +949,11 @@ class _OperatorDashboardScreenState
                 Expanded(
                   child: Text(
                     whenText,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: whenColor),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: whenColor,
+                    ),
                   ),
                 ),
               ],
@@ -654,14 +964,22 @@ class _OperatorDashboardScreenState
           // Who and what.
           Text(
             name,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             meta,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -678,14 +996,22 @@ class _OperatorDashboardScreenState
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.sticky_note_2_outlined, size: 15, color: AppColors.amber),
+                  Icon(
+                    Icons.sticky_note_2_outlined,
+                    size: 15,
+                    color: AppColors.amber,
+                  ),
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
                       o.instructions!.trim(),
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -702,12 +1028,20 @@ class _OperatorDashboardScreenState
                 if (o.bookedAt != null)
                   Text(
                     'Booked ${_day(o.bookedAt!)}, ${_timeFmt.format(o.bookedAt!)}',
-                    style: TextStyle(fontSize: 12, color: AppColors.textHint, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 if (o.amountToCollect != null && o.step == OperatorStep.deliver)
                   Text(
                     'Collect ₹${o.amountToCollect!.toStringAsFixed(0)}',
-                    style: TextStyle(fontSize: 12, color: AppColors.green, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.green,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
               ],
             ),
@@ -720,12 +1054,20 @@ class _OperatorDashboardScreenState
               children: [
                 if (hasPhone)
                   Expanded(
-                    child: _quickButton(Icons.call_rounded, 'Call', () => _call(o.phone!)),
+                    child: _quickButton(
+                      Icons.call_rounded,
+                      'Call',
+                      () => _call(o.phone!),
+                    ),
                   ),
                 if (hasPhone && canMap) const SizedBox(width: 8),
                 if (canMap)
                   Expanded(
-                    child: _quickButton(Icons.map_outlined, 'Map', () => _openMap(o)),
+                    child: _quickButton(
+                      Icons.map_outlined,
+                      'Map',
+                      () => _openMap(o),
+                    ),
                   ),
               ],
             ),
@@ -737,36 +1079,54 @@ class _OperatorDashboardScreenState
     );
   }
 
-  Widget _quickButton(IconData icon, String label, VoidCallback onTap) => SizedBox(
-        height: 44,
-        child: OutlinedButton.icon(
-          onPressed: onTap,
-          icon: Icon(icon, size: 18),
-          label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.primary,
-            side: BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      );
+  Widget _quickButton(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) => SizedBox(
+    height: 44,
+    child: OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: BorderSide(color: AppColors.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+  );
 
   Future<void> _openMap(OperatorOrder o) async {
     final uri = (o.latitude != null && o.longitude != null)
-        ? Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${o.latitude},${o.longitude}')
-        : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(o.addressLine ?? '')}');
+        ? Uri.parse(
+            'https://www.google.com/maps/dir/?api=1&destination=${o.latitude},${o.longitude}',
+          )
+        : Uri.parse(
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(o.addressLine ?? '')}',
+          );
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {}
   }
 
-  Widget _infoRow(IconData icon, String text, {VoidCallback? onTap, int maxLines = 1, bool highlight = false}) {
+  Widget _infoRow(
+    IconData icon,
+    String text, {
+    VoidCallback? onTap,
+    int maxLines = 1,
+    bool highlight = false,
+  }) {
     final row = Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 15, color: highlight ? AppColors.primary : AppColors.textHint),
+          Icon(
+            icon,
+            size: 15,
+            color: highlight ? AppColors.primary : AppColors.textHint,
+          ),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
@@ -780,7 +1140,8 @@ class _OperatorDashboardScreenState
               ),
             ),
           ),
-          if (onTap != null) Icon(Icons.call, size: 15, color: AppColors.primary),
+          if (onTap != null)
+            Icon(Icons.call, size: 15, color: AppColors.primary),
         ],
       ),
     );
@@ -816,7 +1177,9 @@ class _OperatorDashboardScreenState
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Colors.white),
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
             : Icon(icon, size: 20),
         label: Text(
@@ -827,8 +1190,9 @@ class _OperatorDashboardScreenState
           backgroundColor: color,
           foregroundColor: Colors.white,
           disabledBackgroundColor: color.withValues(alpha: 0.5),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
     );
@@ -906,8 +1270,9 @@ class _OperatorDashboardScreenState
         ref.read(operatorProvider.notifier).load(silent: true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(conflictMessage ??
-                apiErrorMessage(e, fallback: 'Action failed')),
+            content: Text(
+              conflictMessage ?? apiErrorMessage(e, fallback: 'Action failed'),
+            ),
             backgroundColor: AppColors.red,
           ),
         );
@@ -949,10 +1314,14 @@ class _OperatorDashboardScreenState
         return (
           'Receive at facility',
           PezvoTokens.blue,
-          Icons.warehouse_outlined
+          Icons.warehouse_outlined,
         );
       case OperatorStep.startProcessing:
-        return ('Start processing', AppColors.primary, Icons.fact_check_outlined);
+        return (
+          'Start processing',
+          AppColors.primary,
+          Icons.fact_check_outlined,
+        );
       case OperatorStep.advanceStage:
         return ('Advance stage', AppColors.amber, Icons.arrow_forward);
       case OperatorStep.takeForDelivery:
@@ -965,53 +1334,58 @@ class _OperatorDashboardScreenState
   }
 
   Widget _empty() => Padding(
-        padding: const EdgeInsets.only(top: 80),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inbox_outlined,
-                  size: 60, color: PezvoTokens.textHint.withValues(alpha: .6)),
-              const SizedBox(height: 14),
-              const Text(
-                'No active orders',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: PezvoTokens.textSecondary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Pull down to refresh',
-                style: TextStyle(fontSize: 11, color: PezvoTokens.textHint),
-              ),
-            ],
+    padding: const EdgeInsets.only(top: 80),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.inbox_outlined,
+            size: 60,
+            color: PezvoTokens.textHint.withValues(alpha: .6),
           ),
-        ),
-      );
+          const SizedBox(height: 14),
+          const Text(
+            'No active orders',
+            style: TextStyle(
+              fontSize: 13,
+              color: PezvoTokens.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Pull down to refresh',
+            style: TextStyle(fontSize: 11, color: PezvoTokens.textHint),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _error(String message) => Padding(
-        padding: const EdgeInsets.only(top: 60),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, color: PezvoTokens.red, size: 44),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: const TextStyle(
-                    color: PezvoTokens.textSecondary, fontSize: 12),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 14),
-              BtnPrimary(
-                label: 'Retry',
-                onPressed: () => ref.read(operatorProvider.notifier).load(),
-              ),
-            ],
+    padding: const EdgeInsets.only(top: 60),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, color: PezvoTokens.red, size: 44),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            style: const TextStyle(
+              color: PezvoTokens.textSecondary,
+              fontSize: 12,
+            ),
+            textAlign: TextAlign.center,
           ),
-        ),
-      );
+          const SizedBox(height: 14),
+          BtnPrimary(
+            label: 'Retry',
+            onPressed: () => ref.read(operatorProvider.notifier).load(),
+          ),
+        ],
+      ),
+    ),
+  );
 }

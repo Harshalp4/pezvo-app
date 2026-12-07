@@ -135,8 +135,8 @@ class OperatorOrder {
   /// The status shown on the card. Prefers the facility sub-stage when set.
   String get displayStatus =>
       (facilityStage != null && facilityStage!.isNotEmpty)
-          ? facilityStage!
-          : orderStatus;
+      ? facilityStage!
+      : orderStatus;
 
   // ── Builders ──────────────────────────────────────────────────────────────
 
@@ -172,11 +172,16 @@ class OperatorOrder {
       pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
       services: _services(a.order),
       instructions: a.order?.specialInstructions,
-      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+      amountToCollect:
+          (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
           ? a.order!.totalAmount
           : null,
-      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
-      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
+      latitude: a.address?.hasValidCoordinates == true
+          ? a.address!.latitude
+          : null,
+      longitude: a.address?.hasValidCoordinates == true
+          ? a.address!.longitude
+          : null,
       step: step,
     );
   }
@@ -201,11 +206,16 @@ class OperatorOrder {
       pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
       services: _services(a.order),
       instructions: a.order?.specialInstructions,
-      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+      amountToCollect:
+          (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
           ? a.order!.totalAmount
           : null,
-      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
-      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
+      latitude: a.address?.hasValidCoordinates == true
+          ? a.address!.latitude
+          : null,
+      longitude: a.address?.hasValidCoordinates == true
+          ? a.address!.longitude
+          : null,
       step: OperatorStep.deliver,
     );
   }
@@ -272,11 +282,16 @@ class OperatorOrder {
       pickupTo: _slotTime(a.order?.pickupDate, a.order?.pickupEnd),
       services: _services(a.order),
       instructions: a.order?.specialInstructions,
-      amountToCollect: (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
+      amountToCollect:
+          (a.order != null && a.order!.isUnpaid && a.order!.totalAmount > 0)
           ? a.order!.totalAmount
           : null,
-      latitude: a.address?.hasValidCoordinates == true ? a.address!.latitude : null,
-      longitude: a.address?.hasValidCoordinates == true ? a.address!.longitude : null,
+      latitude: a.address?.hasValidCoordinates == true
+          ? a.address!.latitude
+          : null,
+      longitude: a.address?.hasValidCoordinates == true
+          ? a.address!.longitude
+          : null,
       step: OperatorStep.startPickup,
     );
   }

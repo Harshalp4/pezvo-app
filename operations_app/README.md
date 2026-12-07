@@ -16,6 +16,21 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
+## Logins (email + one-time code, no passwords)
+
+Staff sign in with their email; the server emails a 6-digit code. Accounts
+are created only by an admin in **Admin → Staff** (name, email, phone, role).
+
+| Role | What they see | Local test account |
+|---|---|---|
+| Operator (solo, full cycle) | Every order: pickup → facility → delivery | `ops@pezvo.com` |
+| Rider | Pickup and delivery jobs, door flow, cash collect | `rider@pezvo.com` |
+| Facility staff | Intake, washing/ironing stages, ready for delivery | `facility@pezvo.com` |
+
+Local test accounts use the fixed test code stored in the local database
+(`AppConfigs` key `test_otp:<email>`, same code as the customer test login),
+so no email is sent. They exist only in the local database, not on live.
+
 ## Which API the app uses
 
 Set in one place, `lib/core/config/api_env.dart`:

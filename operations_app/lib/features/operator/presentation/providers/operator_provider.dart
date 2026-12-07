@@ -160,7 +160,8 @@ class OperatorNotifier extends StateNotifier<OperatorState> {
   }
 }
 
-final operatorProvider =
-    StateNotifierProvider<OperatorNotifier, OperatorState>((ref) {
-  return OperatorNotifier(ref.watch(operatorRepositoryProvider));
-});
+final operatorProvider = StateNotifierProvider<OperatorNotifier, OperatorState>(
+  (ref) {
+    return OperatorNotifier(ref.watch(operatorRepositoryProvider));
+  },
+);
