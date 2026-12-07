@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
@@ -53,7 +55,18 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
   // GPS data
   double? _latitude;
   double? _longitude;
-  String? _locationPreview; // short text shown in the map area
+  String? _locationPreview; // the address read from the pin, as filled below
+
+  // Pincode set from the map: its post-office lookup must not overwrite the
+  // city/area the map gave (it says "Thane" where the map says Navi Mumbai).
+  bool _pincodeFromMap = false;
+  // Last values the map filled, so moving the pin only replaces map-filled
+  // text and never what the customer typed themselves.
+  String _autoLine1 = '';
+  String _autoLine2 = '';
+  Timer? _pinDebounce;
+  bool _touchingMap = false;
+  int _lookupSeq = 0;
 
   final List<String> _labels = ['Home', 'Office', 'Other'];
 
@@ -88,6 +101,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
 
   @override
   void dispose() {
+    _pinDebounce?.cancel();
     _pincodeController.removeListener(_onPincodeChanged);
     _line1Controller.dispose();
     _line2Controller.dispose();
@@ -100,7 +114,9 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
   void _onPincodeChanged() {
     final pin = _pincodeController.text.trim();
     if (pin.length == 6) {
-      _lookupPincode(pin);
+      final fromMap = _pincodeFromMap;
+      _pincodeFromMap = false;
+      _lookupPincode(pin, fillFields: !fromMap);
     } else {
       // Reset serviceability when pincode changes
       if (_isServiceable != null) {
@@ -112,44 +128,46 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
     }
   }
 
-  Future<void> _lookupPincode(String pincode) async {
+  Future<void> _lookupPincode(String pincode, {bool fillFields = true}) async {
     setState(() => _isFetchingPincode = true);
-    bool filled = false;
-    try {
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 5),
-          receiveTimeout: const Duration(seconds: 5),
-        ),
-      );
-      final response = await dio.get(
-        'https://api.postalpincode.in/pincode/$pincode',
-      );
-      final data = response.data as List<dynamic>;
-      if (data.isNotEmpty) {
-        final result = data[0] as Map<String, dynamic>;
-        if (result['Status'] == 'Success') {
-          final postOffices = result['PostOffice'] as List<dynamic>? ?? [];
-          if (postOffices.isNotEmpty) {
-            final po = postOffices[0] as Map<String, dynamic>;
-            final district = po['District'] as String? ?? '';
-            final stateName = po['State'] as String? ?? '';
-            final area = po['Name'] as String? ?? '';
-            if (mounted) {
-              setState(() {
-                if (district.isNotEmpty) _cityController.text = district;
-                if (stateName.isNotEmpty) _stateController.text = stateName;
-                if (_line2Controller.text.trim().isEmpty && area.isNotEmpty) {
-                  _line2Controller.text = area;
-                }
-              });
-              filled = true;
+    bool filled = !fillFields;
+    if (fillFields) {
+      try {
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+          ),
+        );
+        final response = await dio.get(
+          'https://api.postalpincode.in/pincode/$pincode',
+        );
+        final data = response.data as List<dynamic>;
+        if (data.isNotEmpty) {
+          final result = data[0] as Map<String, dynamic>;
+          if (result['Status'] == 'Success') {
+            final postOffices = result['PostOffice'] as List<dynamic>? ?? [];
+            if (postOffices.isNotEmpty) {
+              final po = postOffices[0] as Map<String, dynamic>;
+              final district = po['District'] as String? ?? '';
+              final stateName = po['State'] as String? ?? '';
+              final area = po['Name'] as String? ?? '';
+              if (mounted) {
+                setState(() {
+                  if (district.isNotEmpty) _cityController.text = district;
+                  if (stateName.isNotEmpty) _stateController.text = stateName;
+                  if (_line2Controller.text.trim().isEmpty && area.isNotEmpty) {
+                    _line2Controller.text = area;
+                  }
+                });
+                filled = true;
+              }
             }
           }
         }
+      } catch (e) {
+        debugPrint('Pincode lookup failed: $e');
       }
-    } catch (e) {
-      debugPrint('Pincode lookup failed: $e');
     }
 
     // Fallback: try reverse geocoding from pincode using geocoding package
@@ -335,76 +353,12 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
 
       // Move map camera to detected location
       try {
-        _mapController.move(LatLng(position.latitude, position.longitude), 16);
+        _mapController.move(LatLng(position.latitude, position.longitude), 17);
       } catch (_) {
         // MapController.move throws if the map isn't mounted yet; safe to ignore.
       }
 
-      // Reverse geocode to get address
-      try {
-        final placemarks = await reversePlacemarks(
-          position.latitude,
-          position.longitude,
-        );
-
-        if (placemarks.isNotEmpty && mounted) {
-          final place = placemarks.first;
-
-          // Build address line 1
-          final parts = <String>[];
-          if (place.subThoroughfare != null &&
-              place.subThoroughfare!.isNotEmpty) {
-            parts.add(place.subThoroughfare!);
-          }
-          if (place.thoroughfare != null && place.thoroughfare!.isNotEmpty) {
-            parts.add(place.thoroughfare!);
-          }
-          if (place.subLocality != null && place.subLocality!.isNotEmpty) {
-            parts.add(place.subLocality!);
-          }
-          final line1 = parts.isNotEmpty ? parts.join(', ') : '';
-
-          // Build address line 2
-          final line2Parts = <String>[];
-          if (place.locality != null &&
-              place.locality!.isNotEmpty &&
-              place.locality != place.subLocality) {
-            // skip if same as subLocality
-          }
-          if (place.subAdministrativeArea != null &&
-              place.subAdministrativeArea!.isNotEmpty) {
-            line2Parts.add(place.subAdministrativeArea!);
-          }
-          final line2 = line2Parts.join(', ');
-
-          setState(() {
-            if (line1.isNotEmpty) _line1Controller.text = line1;
-            if (line2.isNotEmpty) _line2Controller.text = line2;
-            if (place.locality != null && place.locality!.isNotEmpty) {
-              _cityController.text = place.locality!;
-            } else if (place.subAdministrativeArea != null) {
-              _cityController.text = place.subAdministrativeArea!;
-            }
-            if (place.postalCode != null && place.postalCode!.isNotEmpty) {
-              _pincodeController.text = place.postalCode!;
-            }
-            _locationPreview =
-                '${place.subLocality ?? ''}, ${place.locality ?? ''}'
-                    .replaceAll(RegExp(r'^,\s*|,\s*$'), '');
-          });
-        }
-      } catch (geocodeError) {
-        // Geocoding failed but we still have coordinates
-        if (mounted) {
-          setState(() {
-            _locationPreview =
-                '${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}';
-          });
-          _showSnack(
-            'Got your location but could not determine address. Please fill manually.',
-          );
-        }
-      }
+      await _fillFromPoint(position.latitude, position.longitude);
     } catch (e) {
       if (mounted) {
         _showSnack('Could not get location. Please try again.');
@@ -412,6 +366,57 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
     }
 
     if (mounted) setState(() => _isFetchingLocation = false);
+  }
+
+  /// Reads the address at a map point and fills the form with it. The text on
+  /// the map is built from the same parts, so the two always match.
+  Future<void> _fillFromPoint(double lat, double lng) async {
+    final seq = ++_lookupSeq;
+    setState(() {
+      _latitude = lat;
+      _longitude = lng;
+    });
+    PointAddress? a;
+    try {
+      a = await pointAddress(lat, lng);
+    } catch (_) {}
+    if (!mounted || seq != _lookupSeq) return; // a newer pin move won
+    if (a == null) {
+      setState(() => _locationPreview = null);
+      _showSnack('Couldn\'t read the address here. Please type it below.');
+      return;
+    }
+    final addr = a;
+    setState(() {
+      final l1 = _line1Controller.text.trim();
+      if (l1.isEmpty || l1 == _autoLine1) {
+        _line1Controller.text = addr.line1;
+        _autoLine1 = addr.line1;
+      }
+      final l2 = _line2Controller.text.trim();
+      if (l2.isEmpty || l2 == _autoLine2) {
+        _line2Controller.text = addr.line2;
+        _autoLine2 = addr.line2;
+      }
+      if (addr.city.isNotEmpty) _cityController.text = addr.city;
+      if (addr.state.isNotEmpty) _stateController.text = addr.state;
+      if (addr.pincode.length == 6 && addr.pincode != _pincodeController.text) {
+        _pincodeFromMap = true;
+        _pincodeController.text = addr.pincode;
+      }
+      _locationPreview = addr.summary;
+    });
+  }
+
+  void _onMapEvent(MapEvent e) {
+    if (e is! MapEventMoveEnd || e.source == MapEventSource.mapController) {
+      return;
+    }
+    final c = e.camera.center;
+    _pinDebounce?.cancel();
+    _pinDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) _fillFromPoint(c.latitude, c.longitude);
+    });
   }
 
   void _showSnack(String message) {
@@ -437,6 +442,8 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
         title: const Text('Add Address', style: AppTextStyles.heading2),
       ),
       body: SingleChildScrollView(
+        // While a finger is on the map, the map gets the drag, not the page.
+        physics: _touchingMap ? const NeverScrollableScrollPhysics() : null,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Form(
           key: _formKey,
@@ -445,52 +452,93 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             children: [
               const SizedBox(height: 8),
 
-              // ── Google Map / Location Area ──
+              // ── Map: drag it to put the pin on your door ──
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: SizedBox(
                   width: double.infinity,
-                  height: 180,
+                  height: 220,
                   child: Stack(
                     children: [
-                      // OpenStreetMap (free, no API key / billing).
-                      FlutterMap(
-                        mapController: _mapController,
-                        options: MapOptions(
-                          initialCenter:
-                              _latitude != null && _longitude != null
-                                  ? LatLng(_latitude!, _longitude!)
-                                  : const LatLng(
-                                    19.0330,
-                                    73.0297,
-                                  ), // Navi Mumbai default
-                          initialZoom: 15,
-                          interactionOptions: const InteractionOptions(
-                            flags: InteractiveFlag.none, // gestures disabled
+                      Listener(
+                        onPointerDown:
+                            (_) => setState(() => _touchingMap = true),
+                        onPointerUp:
+                            (_) => setState(() => _touchingMap = false),
+                        onPointerCancel:
+                            (_) => setState(() => _touchingMap = false),
+                        child: FlutterMap(
+                          mapController: _mapController,
+                          options: MapOptions(
+                            initialCenter:
+                                _latitude != null && _longitude != null
+                                    ? LatLng(_latitude!, _longitude!)
+                                    : const LatLng(
+                                      19.0330,
+                                      73.0297,
+                                    ), // Navi Mumbai default
+                            initialZoom: 15,
+                            interactionOptions: const InteractionOptions(
+                              flags:
+                                  InteractiveFlag.drag |
+                                  InteractiveFlag.pinchZoom |
+                                  InteractiveFlag.doubleTapZoom,
+                            ),
+                            onMapEvent: _onMapEvent,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate: mapTileUrl,
+                              subdomains: mapTileSubdomains,
+                              retinaMode: RetinaMode.isHighDensity(context),
+                              userAgentPackageName: 'com.pezvo.customer',
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Fixed centre pin: the map moves under it.
+                      IgnorePointer(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 40),
+                            child: Icon(
+                              Icons.location_pin,
+                              color: context.colors.primary,
+                              size: 40,
+                            ),
                           ),
                         ),
-                        children: [
-                          TileLayer(
-                            urlTemplate:
-                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.pezvo.app',
+                      ),
+
+                      Positioned(
+                        top: 6,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
                           ),
-                          if (_latitude != null && _longitude != null)
-                            MarkerLayer(
-                              markers: [
-                                Marker(
-                                  point: LatLng(_latitude!, _longitude!),
-                                  width: 44,
-                                  height: 44,
-                                  child: Icon(
-                                    Icons.location_pin,
-                                    color: context.colors.primary,
-                                    size: 44,
-                                  ),
-                                ),
-                              ],
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Drag the map to move the pin',
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
                             ),
-                        ],
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Text(
+                          mapAttribution,
+                          style: TextStyle(fontSize: 9, color: Colors.black54),
+                        ),
                       ),
 
                       // Loading overlay
@@ -521,7 +569,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                               textAlign: TextAlign.center,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

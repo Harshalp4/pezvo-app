@@ -37,7 +37,9 @@ class ApiEnv {
       // Honour a build-time live/staging URL, never a local one.
       return _defined.isNotEmpty && !_isLocal(_defined) ? _defined : liveUrl;
     }
-    if (_useLive) return _defined.isNotEmpty && _isLive(_defined) ? _defined : liveUrl;
+    if (_useLive) {
+      return _defined.isNotEmpty && _isLive(_defined) ? _defined : liveUrl;
+    }
     return localUrl;
   }
 
@@ -60,8 +62,10 @@ class ApiEnv {
     if (kReleaseMode) return;
     _useLive = live;
     try {
-      await (await SharedPreferences.getInstance())
-          .setString(_prefKey, live ? 'live' : 'local');
+      await (await SharedPreferences.getInstance()).setString(
+        _prefKey,
+        live ? 'live' : 'local',
+      );
     } catch (_) {}
   }
 

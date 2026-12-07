@@ -66,7 +66,20 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
   @override
   void initState() {
     super.initState();
-    // Location permission is requested only by the Use my location action.
+    // Show the map straight away when location is already allowed. The
+    // permission prompt itself still only comes from "Use my location".
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoLocate());
+  }
+
+  Future<void> _autoLocate() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final p = await Geolocator.checkPermission();
+      if (p == LocationPermission.always ||
+          p == LocationPermission.whileInUse) {
+        if (mounted && _lat == null && !_isFetchingLocation) _useMyLocation();
+      }
+    } catch (_) {}
   }
 
   Future<void> _useMyLocation() async {
@@ -110,24 +123,12 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
       _lng = position.longitude;
 
       try {
-        final placemarks = await reversePlacemarks(
-          position.latitude,
-          position.longitude,
-        );
-        if (placemarks.isNotEmpty && mounted) {
-          final p = placemarks.first;
-          final parts = <String>[];
-          if (p.subLocality != null && p.subLocality!.isNotEmpty) {
-            parts.add(p.subLocality!);
-          }
-          if (p.locality != null && p.locality!.isNotEmpty) {
-            parts.add(p.locality!);
-          }
+        final a = await pointAddress(position.latitude, position.longitude);
+        if (mounted) {
           setState(() {
             _locationText =
-                parts.isNotEmpty
-                    ? parts.join(', ')
-                    : '${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}';
+                a?.summary ??
+                '${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}';
           });
         }
       } catch (_) {
@@ -206,9 +207,10 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.pezvo.app',
+                        urlTemplate: mapTileUrl,
+                        subdomains: mapTileSubdomains,
+                        retinaMode: RetinaMode.isHighDensity(context),
+                        userAgentPackageName: 'com.pezvo.customer',
                       ),
                       MarkerLayer(
                         markers: [

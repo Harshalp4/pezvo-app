@@ -277,7 +277,7 @@ class ProfileScreen extends ConsumerWidget {
                   label: 'Rewards & Coins',
                   trailingValue: '\u{1FA99} $coins',
                   trailingColor: AppColors.amber,
-                  onTap: () => context.push('/home/rewards'),
+                  onTap: () => context.go('/home/rewards'),
                 ),
                 const _Divider(),
                 _SettingsTile(

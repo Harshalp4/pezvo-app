@@ -1,6 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
+import { NavigationEnd, RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { PermissionsService } from '../../core/permissions.service';
 import { NewLeadNotifierService } from '../../core/new-lead-notifier.service';
@@ -59,7 +61,19 @@ export class ShellComponent implements OnInit {
     private router: Router
   ) {}
 
+  /** The page area scrolls on its own (not the window). */
+  @ViewChild('content', { static: true }) private content?: ElementRef<HTMLElement>;
+  private destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
+    // Every new page opens at the top, wherever the last page was scrolled.
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.content?.nativeElement.scrollTo({ top: 0, left: 0 });
+        window.scrollTo({ top: 0, left: 0 });
+      });
+
     // Refresh permissions when the shell loads (drives nav + guards), then
     // start the global new-enquiry watcher so alerts fire on ANY page.
     this.perms.load().subscribe({

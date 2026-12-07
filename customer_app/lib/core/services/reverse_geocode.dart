@@ -68,3 +68,72 @@ Future<Placemark?> _osmReverse(double lat, double lon) async {
     return null;
   }
 }
+
+/// Map tiles for the small address maps. CARTO's Voyager basemap (built on
+/// OpenStreetMap data) is free with attribution and, unlike
+/// tile.openstreetmap.org, doesn't block app traffic, so it loads on phones.
+const mapTileUrl =
+    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const mapTileSubdomains = ['a', 'b', 'c', 'd'];
+const mapAttribution = '© OpenStreetMap © CARTO';
+
+/// One address read from a map point, split the same way as the address form,
+/// so the text on the map and the filled fields always match.
+class PointAddress {
+  final String line1; // house no. + street / building
+  final String line2; // area / sector
+  final String city;
+  final String state;
+  final String pincode;
+  const PointAddress({
+    required this.line1,
+    required this.line2,
+    required this.city,
+    required this.state,
+    required this.pincode,
+  });
+
+  /// The text shown on the map: exactly what goes into the form.
+  String get summary =>
+      [line1, line2, city, pincode].where((s) => s.isNotEmpty).join(', ');
+
+  bool get isEmpty => summary.isEmpty;
+}
+
+PointAddress pointAddressFrom(Placemark p) {
+  String v(String? s) => (s ?? '').trim();
+  final number = v(p.subThoroughfare);
+  final street = v(p.thoroughfare);
+  final name = v(p.name);
+  // Android often returns a plus code ("8X7F+3M") or the street again as name.
+  final useName =
+      name.isNotEmpty &&
+      !name.contains('+') &&
+      name != number &&
+      name != street &&
+      name != v(p.subLocality) &&
+      name != v(p.locality);
+  final line1 = [
+    if (useName) name,
+    number,
+    street,
+  ].where((s) => s.isNotEmpty).join(', ');
+  final area = v(p.subLocality);
+  final city =
+      v(p.locality).isNotEmpty ? v(p.locality) : v(p.subAdministrativeArea);
+  return PointAddress(
+    line1: line1,
+    line2: area == city ? '' : area,
+    city: city,
+    state: v(p.administrativeArea),
+    pincode: v(p.postalCode).replaceAll(' ', ''),
+  );
+}
+
+/// Reverse-geocodes a point into form-shaped address parts (null if unknown).
+Future<PointAddress?> pointAddress(double lat, double lon) async {
+  final p = await reversePlacemarks(lat, lon);
+  if (p.isEmpty) return null;
+  final a = pointAddressFrom(p.first);
+  return a.isEmpty ? null : a;
+}

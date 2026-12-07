@@ -207,6 +207,11 @@ export class SettingsPageComponent implements OnInit {
     { key: 'loyalty_min_order_amount', label: 'Stamp minimum (₹ items total)', hint: 'Only orders with at least this items total earn a stamp.', def: '300' },
     { key: 'loyalty_window_days', label: 'Stamp card window (days)', hint: 'Stamps older than this drop off the card.', def: '60' },
     { key: 'loyalty_reward_cap', label: 'Free order worth up to (₹)', hint: 'The free order is a personal coupon worth up to this much.', def: '300' },
+    // ── App Home: gold rewards ribbon fixed above the tab bar ──
+    { key: 'home_rewards_ribbon_enabled', label: 'Home rewards ribbon', hint: 'Type true to show the gold ribbon at the bottom of app Home (scratch card / free spin / rewards), or false to hide it.', def: 'true', type: 'text' },
+    { key: 'home_ribbon_scratch_text', label: 'Home ribbon — scratch card waiting', hint: 'Shown when the customer has an unscratched card. {n} is replaced by how many.', def: 'You have {n} scratch card(s) waiting', type: 'text' },
+    { key: 'home_ribbon_spin_text', label: 'Home ribbon — free spin ready', hint: "Shown when today's free spin hasn't been used.", def: 'Your free spin is ready · win coins', type: 'text' },
+    { key: 'home_ribbon_text', label: 'Home ribbon — otherwise', hint: 'Shown the rest of the time. Leave blank to hide the ribbon when there is no spin or scratch card.', def: 'Games, coins and your free 6th order', type: 'text' },
     { key: 'loyalty_reward_valid_days', label: 'Free order valid for (days)', hint: 'Days the customer has to use the free order.', def: '30' },
 
     // ── Taxes / GST ──

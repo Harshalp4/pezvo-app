@@ -75,6 +75,11 @@ class PezvoNavigationBar extends StatelessWidget {
           label: 'Orders',
         ),
         NavigationDestination(
+          icon: Icon(Icons.emoji_events_outlined),
+          selectedIcon: Icon(Icons.emoji_events_rounded),
+          label: 'Rewards',
+        ),
+        NavigationDestination(
           icon: Icon(Icons.person_outline_rounded),
           selectedIcon: Icon(Icons.person_rounded),
           label: 'Account',

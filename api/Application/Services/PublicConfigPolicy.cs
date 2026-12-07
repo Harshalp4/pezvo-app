@@ -80,7 +80,7 @@ public static class PublicConfigPolicy
         "urgent_pickup_enabled",
         "urgent_pickup_fee",
         // Customer app extras (admin Settings → Customer app extras)
-        "savings_jar_enabled",
+        "savings_jar_enabled", "home_rewards_ribbon_enabled", "home_ribbon_scratch_text", "home_ribbon_spin_text", "home_ribbon_text",
         "festive_banner_enabled",
         "festive_banner_title",
         "festive_banner_subtitle",

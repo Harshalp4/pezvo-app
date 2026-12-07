@@ -244,6 +244,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
 
+          // Branch 3 — Rewards: games, coins, scratch cards, free 6th order.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home/rewards',
+                name: 'rewards-tab',
+                pageBuilder:
+                    (ctx, state) =>
+                        const NoTransitionPage(child: RewardsHubScreen()),
+              ),
+            ],
+          ),
+
           // Branch 4 — Profile
           StatefulShellBranch(
             routes: [
@@ -417,12 +430,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'cart',
         pageBuilder:
             (ctx, state) => _slideTransition(state, const CartScreen()),
-      ),
-      GoRoute(
-        path: '/home/rewards',
-        name: 'rewards-tab',
-        pageBuilder:
-            (ctx, state) => _slideTransition(state, const RewardsHubScreen()),
       ),
 
       // ── Referral (standalone push route) ──

@@ -805,7 +805,7 @@ class _CompactRewards extends ConsumerWidget {
             ),
           ),
           GestureDetector(
-            onTap: () => context.push('/home/rewards'),
+            onTap: () => context.go('/home/rewards'),
             behavior: HitTestBehavior.opaque,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),

@@ -45,6 +45,17 @@ class AppConfigState {
   // Convenience getters
   // ── Customer extras, switched on/off in web admin → Settings ──
   bool get savingsJarEnabled => getBool('savings_jar_enabled', fallback: true);
+
+  // Home rewards ribbon: switched on/off and worded from admin Settings.
+  bool get homeRewardsRibbonEnabled =>
+      getBool('home_rewards_ribbon_enabled', fallback: true);
+  String get homeRibbonScratchText =>
+      _text('home_ribbon_scratch_text', 'You have {n} scratch card(s) waiting');
+  String get homeRibbonSpinText =>
+      _text('home_ribbon_spin_text', 'Your free spin is ready · win coins');
+  // Blank in admin = no ribbon when there's no spin or scratch card.
+  String get homeRibbonText =>
+      getString('home_ribbon_text') ?? 'Games, coins and your free 6th order';
   bool get carePromiseEnabled =>
       getBool('care_promise_enabled', fallback: true);
   String get carePromiseTitle =>
@@ -74,12 +85,14 @@ class AppConfigState {
       cap = (itemsTotal * walletMaxPercentPerOrder / 100).floorToDouble();
     }
     if (walletMaxRupeesPerOrder > 0) {
-      cap = cap == null || walletMaxRupeesPerOrder < cap
-          ? walletMaxRupeesPerOrder
-          : cap;
+      cap =
+          cap == null || walletMaxRupeesPerOrder < cap
+              ? walletMaxRupeesPerOrder
+              : cap;
     }
     return cap;
   }
+
   String get festiveBannerTitle =>
       _text('festive_banner_title', 'Festive wardrobe care');
   String get festiveBannerSubtitle => _text(
@@ -185,6 +198,7 @@ class AppConfigState {
 
   List<dynamic> get trustStrip => getJsonList('trust_strip');
   List<dynamic> get howItWorks => getJsonList('how_it_works');
+
   /// Rupee value of the referral bonus (coins × coin value), e.g. 500 → 50.
   String get referralBonusRupees =>
       (referralBonusCoins * coinValueRupees).toStringAsFixed(0);

@@ -82,7 +82,11 @@ void openBanner(BuildContext context, WidgetRef ref, BannerItem banner) {
   final value = banner.actionValue?.trim();
   switch (banner.actionType) {
     case 'route':
-      if (value != null && kBannerRoutes.contains(value)) context.push(value);
+      if (value != null && kBannerRoutes.contains(value)) {
+        // Bottom-tab screens are switched to, not pushed on top of Home.
+        const tabs = {'/home/services', '/home/orders', '/home/rewards'};
+        tabs.contains(value) ? context.go(value) : context.push(value);
+      }
       break;
     case 'url':
       final uri = value == null ? null : Uri.tryParse(value);
