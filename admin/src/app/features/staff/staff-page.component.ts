@@ -210,7 +210,7 @@ function tenDigits(phone: string): string {
       </div>
     </div>
   `,
-  styles: [`.small { font-size: 12px; line-height: 1.4; } .pw-row { display: flex; gap: 10px; align-items: center; } .pw-row input { flex: 1; } .pill.warn { background: rgba(245, 158, 11, 0.15); color: #b45309; }`, 
+  styles: [`.field span.small, .small { font-size: 12px; line-height: 1.4; text-transform: none; letter-spacing: normal; font-weight: 400; } .pw-row { display: flex; gap: 10px; align-items: center; } .pw-row input { flex: 1; } .pill.warn { background: rgba(245, 158, 11, 0.15); color: #b45309; }`, 
     `
       .page { padding: 24px; max-width: 1100px; }
       .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
