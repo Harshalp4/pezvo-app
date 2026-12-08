@@ -22,7 +22,6 @@ import 'package:pezvo_operations/core/services/local_notifications_service.dart'
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/rider/presentation/screens/incoming_alert_screen.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
-import 'package:pezvo_operations/core/theme/theme_mode_provider.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/operator/domain/models/operator_order.dart';
@@ -387,7 +386,6 @@ class _OperatorDashboardScreenState
   // ── App bar ─────────────────────────────────────────────────────────────
   PreferredSizeWidget _appBar() {
     final name = ref.watch(authProvider).userName ?? 'Operator';
-    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     return PreferredSize(
       preferredSize: const Size.fromHeight(72),
       child: Container(
@@ -439,7 +437,7 @@ class _OperatorDashboardScreenState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Operator · full cycle',
+                            'All access',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -451,18 +449,6 @@ class _OperatorDashboardScreenState
                     ),
                     // Bell: what needs action now + recent pushes.
                     _bell(),
-                    IconButton(
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        color: AppColors.primary,
-                        size: 21,
-                      ),
-                      tooltip: isDark ? 'Use light mode' : 'Use dark mode',
-                      onPressed: () =>
-                          ref.read(themeModeProvider.notifier).toggle(),
-                    ),
                     IconButton(
                       icon: Icon(
                         Icons.person_outline,

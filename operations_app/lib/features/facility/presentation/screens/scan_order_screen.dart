@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
+import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/code_scanner_view.dart';
-import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 
 class ScanOrderScreen extends ConsumerStatefulWidget {
   const ScanOrderScreen({super.key});
@@ -19,77 +18,97 @@ class ScanOrderScreen extends ConsumerStatefulWidget {
   ConsumerState<ScanOrderScreen> createState() => _ScanOrderScreenState();
 }
 
-class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  final _orderNumberController = TextEditingController();
+class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
+  final _codeController = TextEditingController();
+  final _codeFocus = FocusNode();
   bool _isSearching = false;
   FacilityOrderDetailModel? _scannedOrder;
   String? _errorMessage;
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
-    _orderNumberController.dispose();
+    _codeController.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
-  // Garment tag payload or printed piece code (G-XXXXX).
-  static final _tagLike = RegExp(
-    r'^(pezvo:|G-?[23456789A-HJ-NP-Z]{5}$)',
+  // Order numbers: "PZV-…" (any case) or a plain digits pattern such as
+  // "20261208-0001". Anything else is treated as a garment tag / QR payload.
+  static final _orderLike = RegExp(
+    r'^(PZV-.+|\d[\d-]{3,})$',
     caseSensitive: false,
   );
 
-  String? _cameraMessage;
-  bool _cameraOk = false;
+  static bool _looksLikeOrderNumber(String code) => _orderLike.hasMatch(code);
 
-  /// Typed lookup: a garment opens its detail, an order number loads the
-  /// order card. A scan never changes anything by itself.
-  Future<void> _lookup(String code, {required bool fromCamera}) async {
+  /// Typed / submitted entry (button, keyboard search action, or a hardware
+  /// scanner typing into the focused field and pressing Enter).
+  Future<void> _find() async {
+    final code = _codeController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _errorMessage = 'Enter an order number or tag code.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    await _resolve(code);
+  }
+
+  /// Camera or keyboard-mode scanner (when the field is not focused).
+  Future<void> _onScanned(String code) => _resolve(code.trim());
+
+  /// Auto-detect: order numbers go to the facility order lookup, everything
+  /// else to the garment tag lookup. A scan never changes anything by itself.
+  Future<void> _resolve(String code) async {
+    if (code.isEmpty || _isSearching) return;
+    if (_looksLikeOrderNumber(code)) {
+      final orderNumber = code.toUpperCase();
+      _codeController.text = orderNumber;
+      await _searchOrder(orderNumber);
+    } else {
+      await _lookupTag(code);
+    }
+  }
+
+  /// Garment tag lookup: a garment opens its detail, an order QR loads the
+  /// order card.
+  Future<void> _lookupTag(String code) async {
+    setState(() {
+      _isSearching = true;
+      _errorMessage = null;
+      _scannedOrder = null;
+    });
     try {
       final r = await ref.read(garmentRepositoryProvider).scan(code);
       if (!mounted) return;
       switch (r.kind) {
         case 'piece':
-          setState(() => _cameraMessage = null);
+          setState(() => _isSearching = false);
           context.push('/facility/garment/${r.piece!.id}');
         case 'order':
-          _orderNumberController.text = r.orderNumber ?? code;
-          _tabController.animateTo(0);
-          await _searchOrder();
+          final orderNumber = (r.orderNumber ?? code).toUpperCase();
+          _codeController.text = orderNumber;
+          setState(() => _isSearching = false);
+          await _searchOrder(orderNumber);
         default:
           setState(() {
-            _cameraOk = false;
-            _cameraMessage = r.message;
-            if (!fromCamera) _errorMessage = r.message;
+            _isSearching = false;
+            _errorMessage = r.message;
           });
       }
     } catch (e) {
       if (!mounted) return;
-      final m = apiErrorMessage(e, fallback: 'Lookup failed. Try again.');
       setState(() {
-        _cameraOk = false;
-        _cameraMessage = m;
-        if (!fromCamera) _errorMessage = m;
+        _isSearching = false;
+        _errorMessage = apiErrorMessage(
+          e,
+          fallback: 'Lookup failed. Try again.',
+        );
       });
     }
   }
 
-  Future<void> _searchOrder() async {
-    final orderNumber = _orderNumberController.text.trim();
+  Future<void> _searchOrder(String orderNumber) async {
     if (orderNumber.isEmpty) return;
-    if (_tagLike.hasMatch(orderNumber)) {
-      setState(() => _errorMessage = null);
-      await _lookup(orderNumber, fromCamera: false);
-      return;
-    }
-
     setState(() {
       _isSearching = true;
       _errorMessage = null;
@@ -99,11 +118,13 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
     try {
       final repository = ref.read(facilityRepositoryProvider);
       final order = await repository.scanOrder(orderNumber);
+      if (!mounted) return;
       setState(() {
         _scannedOrder = order;
         _isSearching = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = apiErrorMessage(
           e,
@@ -113,6 +134,14 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
         _isSearching = false;
       });
     }
+  }
+
+  void _clearField() {
+    _codeController.clear();
+    setState(() {
+      _errorMessage = null;
+      _scannedOrder = null;
+    });
   }
 
   Future<void> _confirmReceipt() async {
@@ -137,161 +166,210 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
     }
   }
 
+  OutlineInputBorder _border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: PezvoTokens.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: AppColors.textPrimary),
-          onPressed: () => context.popOrGo('/facility/dashboard'),
-        ),
-        title: Text(
-          'Receive Order',
+        backgroundColor: PezvoTokens.surface,
+        foregroundColor: PezvoTokens.textPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        // Scan is a bottom-nav tab, not a pushed page: no back arrow.
+        automaticallyImplyLeading: false,
+        title: const Text(
+          'Scan',
           style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
+            color: PezvoTokens.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textSecondary,
-          tabs: const [
-            Tab(text: 'Manual Entry'),
-            Tab(text: 'Camera scan'),
-          ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: PezvoTokens.border),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [_buildManualEntryTab(), _buildQRScanTab()],
-      ),
-    );
-  }
-
-  Widget _buildManualEntryTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const SizedBox(height: 8),
-        Text(
-          'Enter Order Number',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Format: PZV-YYYYMMDD-XXXX',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        const SizedBox(height: 12),
-        Row(
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _orderNumberController,
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 16,
-                  letterSpacing: 1.2,
-                ),
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(
-                  hintText: 'PZV-20260317-0001',
-                  hintStyle: TextStyle(color: AppColors.textHint),
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.primary),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                ),
-                onSubmitted: (_) => _searchOrder(),
-              ),
+            CodeScannerView(
+              hint: 'Point at a garment tag or order QR',
+              height: 240,
+              showTypedEntry: false,
+              onCode: _onScanned,
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _isSearching ? null : _searchOrder,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                ),
-                child: _isSearching
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text(
-                        'Search',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        ),
-
-        // Error message
-        if (_errorMessage != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.red.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.red.withOpacity(0.3)),
-            ),
-            child: Row(
+            const SizedBox(height: 20),
+            _buildCodeField(),
+            const SizedBox(height: 12),
+            _buildFindButton(),
+            const SizedBox(height: 14),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.error_outline, color: AppColors.red, size: 20),
-                const SizedBox(width: 10),
+                Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.verified_user_outlined,
+                    size: 18,
+                    color: PezvoTokens.textSecondary,
+                  ),
+                ),
+                SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(color: AppColors.red, fontSize: 14),
+                    'Scanning only shows the order or garment. Nothing changes until you choose an action.',
+                    style: TextStyle(
+                      color: PezvoTokens.textSecondary,
+                      fontSize: 14,
+                      height: 1.4,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            if (_scannedOrder != null) ...[
+              const SizedBox(height: 20),
+              _buildScannedOrderCard(_scannedOrder!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
-        // Scanned order card
-        if (_scannedOrder != null) ...[
-          const SizedBox(height: 20),
-          _buildScannedOrderCard(_scannedOrder!),
-        ],
-      ],
+  Widget _buildCodeField() {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _codeController,
+      builder: (context, value, _) {
+        final hasText = value.text.isNotEmpty;
+        return TextField(
+          controller: _codeController,
+          focusNode: _codeFocus,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.search,
+          autocorrect: false,
+          enableSuggestions: false,
+          maxLines: 1,
+          style: const TextStyle(
+            color: PezvoTokens.textPrimary,
+            fontSize: 16,
+            letterSpacing: 0.5,
+          ),
+          cursorColor: PezvoTokens.primary,
+          onChanged: (_) {
+            if (_errorMessage != null) setState(() => _errorMessage = null);
+          },
+          onSubmitted: (_) => _find(),
+          decoration: InputDecoration(
+            labelText: 'Order number or tag code',
+            labelStyle: const TextStyle(
+              color: PezvoTokens.textSecondary,
+              fontSize: 15,
+            ),
+            floatingLabelStyle: const TextStyle(
+              color: PezvoTokens.primary,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+            helperText: 'e.g. PZV-20261208-0001',
+            helperStyle: const TextStyle(
+              color: PezvoTokens.textSecondary,
+              fontSize: 14,
+            ),
+            errorText: _errorMessage,
+            errorMaxLines: 3,
+            errorStyle: const TextStyle(color: PezvoTokens.red, fontSize: 14),
+            prefixIcon: const Icon(
+              Icons.search,
+              color: PezvoTokens.textSecondary,
+            ),
+            suffixIcon: hasText
+                ? IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close),
+                    color: PezvoTokens.textSecondary,
+                    onPressed: _clearField,
+                  )
+                : IconButton(
+                    tooltip: 'Use camera',
+                    icon: const Icon(Icons.qr_code_scanner),
+                    color: PezvoTokens.primary,
+                    // Hide the keyboard so the camera preview is in view.
+                    onPressed: () => FocusScope.of(context).unfocus(),
+                  ),
+            filled: true,
+            fillColor: PezvoTokens.surface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 16,
+            ),
+            border: _border(PezvoTokens.border),
+            enabledBorder: _border(PezvoTokens.border),
+            focusedBorder: _border(PezvoTokens.primary, 2),
+            errorBorder: _border(PezvoTokens.red),
+            focusedErrorBorder: _border(PezvoTokens.red, 2),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFindButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: FilledButton(
+        onPressed: _isSearching ? null : _find,
+        style: FilledButton.styleFrom(
+          backgroundColor: PezvoTokens.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: PezvoTokens.primary.withValues(alpha: 0.7),
+          disabledForegroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isSearching)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                const Icon(Icons.search, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                _isSearching ? 'Finding…' : 'Find',
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -299,9 +377,9 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: PezvoTokens.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+        border: Border.all(color: PezvoTokens.primary.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,14 +388,14 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
             children: [
               const Icon(
                 Icons.check_circle_outline,
-                color: AppColors.green,
+                color: PezvoTokens.green,
                 size: 22,
               ),
               const SizedBox(width: 8),
               const Text(
                 'Order Found',
                 style: TextStyle(
-                  color: AppColors.green,
+                  color: PezvoTokens.green,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
@@ -332,8 +410,10 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
           if (order.hasShoeItems)
             _detailRow('Shoes', '${order.shoeItems.length} shoe item(s)'),
           if (OrderNotes.parse(order.specialInstructions).hasSending)
-            _detailRow('Sending',
-                OrderNotes.parse(order.specialInstructions).sending.join(', ')),
+            _detailRow(
+              'Sending',
+              OrderNotes.parse(order.specialInstructions).sending.join(', '),
+            ),
           if (order.isGoldenHour) ...[
             const SizedBox(height: 8),
             GoldenHourBadge(coins: order.goldenHourCoins),
@@ -344,7 +424,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.amber.withOpacity(0.08),
+                color: PezvoTokens.amber.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
@@ -353,15 +433,15 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
                   const Icon(
                     Icons.info_outline,
                     size: 14,
-                    color: AppColors.amber,
+                    color: PezvoTokens.amber,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       OrderNotes.parse(order.specialInstructions).note!,
                       style: const TextStyle(
-                        color: AppColors.amber,
-                        fontSize: 13,
+                        color: PezvoTokens.amber,
+                        fontSize: 14,
                       ),
                     ),
                   ),
@@ -378,13 +458,13 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
               icon: const Icon(Icons.fact_check_outlined, size: 20),
               label: const Text(
                 'Verify Intake',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.green,
+                backgroundColor: PezvoTokens.green,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -406,14 +486,14 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
             width: 90,
             child: Text(
               label,
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              style: TextStyle(color: PezvoTokens.textSecondary, fontSize: 14),
             ),
           ),
           Expanded(
             child: Text(
               value,
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: PezvoTokens.textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
@@ -421,26 +501,6 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildQRScanTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        CodeScannerView(
-          hint: 'Scan a garment tag or order QR',
-          onCode: (code) => _lookup(code, fromCamera: true),
-        ),
-        const SizedBox(height: 12),
-        if (_cameraMessage != null)
-          ScanFeedback(ok: _cameraOk, message: _cameraMessage!),
-        const SizedBox(height: 8),
-        Text(
-          'A scan only shows the garment or order. Nothing moves until you choose an action.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
-        ),
-      ],
     );
   }
 }

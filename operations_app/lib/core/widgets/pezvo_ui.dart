@@ -274,6 +274,7 @@ class PezvoTabRow extends StatelessWidget {
                 onTap: () => onTap(i),
                 child: Container(
                   alignment: Alignment.center,
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
                     color: i == activeIndex
@@ -282,12 +283,14 @@ class PezvoTabRow extends StatelessWidget {
                   ),
                   child: Text(
                     labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: i == activeIndex
-                          ? const Color(0xFF021E25)
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ? Colors.white
+                          : PezvoTokens.textSecondary,
                     ),
                   ),
                 ),

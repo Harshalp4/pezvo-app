@@ -85,7 +85,7 @@ function tenDigits(phone: string): string {
                   [class.facility]="s.role === 'FacilityStaff'"
                   [class.operator]="s.role === 'Operator'"
                 >
-                  {{ s.role === 'Rider' ? 'Rider' : s.role === 'Operator' ? 'Operator' : 'Facility' }}
+                  {{ s.role === 'Rider' ? 'Rider' : s.role === 'Operator' ? 'All access' : 'Shop staff' }}
                 </span>
               </td>
               <td>
@@ -191,8 +191,8 @@ function tenDigits(phone: string): string {
             <span>Role <span class="req">*</span></span>
             <select [(ngModel)]="form.role">
               <option value="Rider">Rider: pickups and deliveries</option>
-              <option value="FacilityStaff">Facility Staff: shop work only</option>
-              <option value="Operator">Operator: pickups, deliveries and shop work</option>
+              <option value="FacilityStaff">Shop staff: shop work only</option>
+              <option value="Operator">All access (super admin): every rider and shop screen</option>
             </select>
           </label>
 
@@ -454,8 +454,8 @@ export class StaffPageComponent implements OnInit {
             created.role === 'Rider'
               ? 'a rider'
               : created.role === 'Operator'
-              ? 'an operator'
-              : 'facility staff'
+              ? 'an all-access login'
+              : 'shop staff'
           }.`;
           this.load();
         },

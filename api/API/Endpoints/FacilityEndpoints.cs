@@ -63,6 +63,9 @@ public static class FacilityEndpoints
             //   (handed to rider for delivery or already delivered), so staff
             //   can audit what they shipped today.
             var isCompleted = string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase);
+            // "incoming" = orders heading to the shop: booked and waiting for a
+            // rider, rider on the way, or picked up but not yet handed over.
+            var isIncoming = string.Equals(status, "incoming", StringComparison.OrdinalIgnoreCase);
             var activeStatuses = new[]
             {
                 OrderStatus.PickedUp,
@@ -74,14 +77,31 @@ public static class FacilityEndpoints
                 OrderStatus.OutForDelivery,
                 OrderStatus.Delivered,
             };
-            var bucket = isCompleted ? completedStatuses : activeStatuses;
+            var incomingStatuses = new[]
+            {
+                OrderStatus.Pending,
+                OrderStatus.Confirmed,
+                OrderStatus.RiderAssigned,
+                OrderStatus.PickedUp,
+            };
+            var bucket = isIncoming ? incomingStatuses : isCompleted ? completedStatuses : activeStatuses;
 
-            var query = orderRepo.Query()
-                .Where(o => bucket.Contains(o.Status))
-                .Where(o => o.Status != OrderStatus.PickedUp
+            var query = orderRepo.Query().Where(o => bucket.Contains(o.Status));
+            if (isIncoming)
+            {
+                // Picked-up orders already received at the shop belong to "active".
+                query = query.Where(o => o.Status != OrderStatus.PickedUp
+                    || !o.Assignments.Any(a =>
+                        a.Type == AssignmentType.Pickup
+                        && a.Status == AssignmentStatus.ReceivedAtFacility));
+            }
+            else
+            {
+                query = query.Where(o => o.Status != OrderStatus.PickedUp
                     || o.Assignments.Any(a =>
                         a.Type == AssignmentType.Pickup
                         && a.Status == AssignmentStatus.ReceivedAtFacility));
+            }
 
             if (!string.IsNullOrWhiteSpace(storeId) && Guid.TryParse(storeId, out var storeGuid))
             {
@@ -100,10 +120,15 @@ public static class FacilityEndpoints
                     (o.FacilityReceivedAt ?? o.PickupCompletedAt ?? o.CreatedAt) < dayEnd);
             }
 
-            var orders = await query
+            var ordered = isIncoming
+                // Soonest pickup first; unscheduled fall back to age.
+                ? query.OrderBy(o => o.PickupDate).ThenBy(o => o.CreatedAt)
+                : query.OrderByDescending(o => o.UpdatedAt);
+            var orders = await ordered
                 .Include(o => o.User)
                 .Include(o => o.Items)
-                .OrderByDescending(o => o.UpdatedAt)
+                .Include(o => o.Address)
+                .Include(o => o.PickupSlot)
                 .Take(200)
                 .ToListAsync();
 
@@ -120,6 +145,10 @@ public static class FacilityEndpoints
                     ?? new List<string>(),
                 status = WireStatus(o),
                 statusUpdatedAt = o.UpdatedAt,
+                pickupDate = o.PickupDate,
+                pickupSlot = o.PickupSlot == null ? null
+                    : $"{o.PickupSlot.StartTime:hh\\:mm}-{o.PickupSlot.EndTime:hh\\:mm}",
+                pincode = o.Address?.Pincode,
                 hasShoeItems = false,
                 specialInstructions = o.SpecialInstructions,
                 facilityNotes = o.FacilityNotes,

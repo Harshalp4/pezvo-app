@@ -17,7 +17,6 @@ import 'package:pezvo_operations/core/services/local_notifications_service.dart'
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/rider/presentation/screens/incoming_alert_screen.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
-import 'package:pezvo_operations/core/theme/theme_mode_provider.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
@@ -248,6 +247,10 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 )
               else if (state.error != null && state.jobs == null)
                 _error(state.error!)
+              else if (activeList.isEmpty &&
+                  !state.isOnline &&
+                  (state.searchQuery ?? '').isEmpty)
+                _offline()
               else if (activeList.isEmpty)
                 _empty(_emptyKind(_tabIndex, state.searchQuery))
               else
@@ -294,7 +297,6 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
   // so it aligns with the body on tablets.
   PreferredSizeWidget _appBar(RiderState state) {
     final name = ref.watch(authProvider).userName ?? 'Rider';
-    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     return PreferredSize(
       preferredSize: const Size.fromHeight(72),
       child: Container(
@@ -388,18 +390,6 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                         inactiveThumbColor: Colors.white,
                         inactiveTrackColor: const Color(0xFFC3D2D0),
                       ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        color: AppColors.primary,
-                        size: 21,
-                      ),
-                      tooltip: isDark ? 'Use light mode' : 'Use dark mode',
-                      onPressed: () =>
-                          ref.read(themeModeProvider.notifier).toggle(),
                     ),
                     // Bell (notifications placeholder — long press to logout)
                     IconButton(
@@ -758,6 +748,53 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
     );
   }
 
+  // Riders added from the admin Staff page start offline, and offline riders
+  // get no new pickup offers. Say so plainly instead of "No jobs".
+  Widget _offline() => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 48, 24, 0),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_outlined,
+              size: 56, color: PezvoTokens.textHint.withValues(alpha: .8)),
+          const SizedBox(height: 14),
+          const Text(
+            "You're offline",
+            style: TextStyle(
+              fontSize: 17,
+              color: PezvoTokens.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Go online to start getting pickup and delivery jobs.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: PezvoTokens.textSecondary, height: 1.4),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: () =>
+                  ref.read(riderProvider.notifier).toggleAvailability(),
+              icon: const Icon(Icons.power_settings_new),
+              label: const Text('Go online'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: PezvoTokens.green,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _empty(String type) => Padding(
     padding: const EdgeInsets.only(top: 60),
     child: Center(
@@ -773,7 +810,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
           Text(
             _emptyMessage(type),
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 15,
               color: PezvoTokens.textSecondary,
               fontWeight: FontWeight.w500,
             ),
@@ -781,7 +818,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
           const SizedBox(height: 6),
           const Text(
             'Pull down to refresh',
-            style: TextStyle(fontSize: 11, color: PezvoTokens.textHint),
+            style: TextStyle(fontSize: 13, color: PezvoTokens.textHint),
           ),
         ],
       ),
@@ -810,9 +847,9 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       case 'pickup':
         return 'No pickup jobs right now';
       case 'drop':
-        return 'Nothing to drop at the facility';
+        return 'Nothing to drop at the shop';
       case 'facility':
-        return 'No orders in process at the facility';
+        return 'No orders being cleaned right now';
       case 'delivery':
         return 'No delivery jobs right now';
       case 'search':

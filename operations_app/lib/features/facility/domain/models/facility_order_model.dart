@@ -14,6 +14,13 @@ class FacilityOrderModel {
   final bool isGoldenHour;
   final int goldenHourCoins;
 
+  /// Scheduled pickup date as `yyyy-MM-dd` (null when not scheduled).
+  final String? pickupDate;
+
+  /// Pickup slot such as `09:00-11:00` (null when not scheduled).
+  final String? pickupSlot;
+  final String? pincode;
+
   FacilityOrderModel({
     required this.id,
     required this.orderNumber,
@@ -29,21 +36,37 @@ class FacilityOrderModel {
     this.isUrgent = false,
     this.isGoldenHour = false,
     this.goldenHourCoins = 0,
+    this.pickupDate,
+    this.pickupSlot,
+    this.pincode,
   });
+
+  /// Parsed [pickupDate], or null if missing / malformed.
+  DateTime? get pickupDateTime {
+    final raw = pickupDate;
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  static String? _optString(dynamic v) {
+    if (v == null) return null;
+    final s = v.toString().trim();
+    return s.isEmpty ? null : s;
+  }
 
   factory FacilityOrderModel.fromJson(Map<String, dynamic> json) {
     return FacilityOrderModel(
       id: json['id'] as String,
       orderNumber: json['orderNumber'] as String,
-      customerName: json['customerName'] as String,
-      garmentCount: json['garmentCount'] as int? ?? 0,
+      customerName: json['customerName'] as String? ?? 'Customer',
+      garmentCount: (json['garmentCount'] as num?)?.toInt() ?? 0,
       serviceNames: (json['serviceNames'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           [],
       status: json['status'] as String,
-      statusUpdatedAt: json['statusUpdatedAt'] != null
-          ? DateTime.parse(json['statusUpdatedAt'] as String)
+      statusUpdatedAt: json['statusUpdatedAt'] is String
+          ? DateTime.tryParse(json['statusUpdatedAt'] as String)
           : null,
       hasShoeItems: json['hasShoeItems'] as bool? ?? false,
       specialInstructions: json['specialInstructions'] as String?,
@@ -52,6 +75,9 @@ class FacilityOrderModel {
       isUrgent: json['isUrgent'] as bool? ?? false,
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
       goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
+      pickupDate: _optString(json['pickupDate']),
+      pickupSlot: _optString(json['pickupSlot']),
+      pincode: _optString(json['pincode']),
     );
   }
 }

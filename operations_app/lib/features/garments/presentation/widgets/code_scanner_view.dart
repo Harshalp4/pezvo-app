@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
+import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 
 /// Camera scanner + typed entry + hardware (keyboard-mode) scanner input.
 ///
@@ -20,12 +21,17 @@ class CodeScannerView extends StatefulWidget {
   final String hint;
   final Duration repeatWindow;
 
+  /// Show the built-in "type the code" row under the camera. Screens that
+  /// provide their own single input field turn this off.
+  final bool showTypedEntry;
+
   const CodeScannerView({
     super.key,
     required this.onCode,
     this.height = 260,
     this.hint = 'Point at the QR on the tag',
     this.repeatWindow = const Duration(seconds: 3),
+    this.showTypedEntry = true,
   });
 
   @override
@@ -160,22 +166,33 @@ class _CodeScannerViewState extends State<CodeScannerView> {
                   ),
                 ),
                 Positioned(
-                  left: 12,
-                  right: 56,
-                  bottom: 10,
+                  left: 14,
+                  right: 60,
+                  bottom: 14,
                   child: Text(
                     _busy ? 'Checking…' : widget.hint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                       shadows: [Shadow(blurRadius: 6)],
                     ),
                   ),
                 ),
                 Positioned(
                   right: 6,
-                  bottom: 2,
+                  bottom: 4,
                   child: IconButton(
+                    iconSize: 24,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black38,
+                    ),
                     tooltip: _torch ? 'Torch off' : 'Torch on',
                     icon: Icon(
                       _torch ? Icons.flash_on : Icons.flash_off,
@@ -193,42 +210,73 @@ class _CodeScannerViewState extends State<CodeScannerView> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _typed,
-                textCapitalization: TextCapitalization.characters,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submitTyped(),
-                style: TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Or type the tag code, e.g. G-7KQ2M',
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+        if (widget.showTypedEntry) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _typed,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _submitTyped(),
+                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                  decoration: InputDecoration(
+                    labelText: 'Tag code',
+                    hintText: 'e.g. G-7KQ2M',
+                    filled: true,
+                    fillColor: AppColors.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: AppColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 2,
+                      ),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 48,
-              width: 88,
-              child: ElevatedButton(
-                onPressed: _busy ? null : _submitTyped,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 88, minHeight: 52),
+                child: FilledButton(
+                  onPressed: _busy ? null : _submitTyped,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Check',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
-                child: const Text('Check'),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -244,50 +292,66 @@ class _CameraProblem extends StatelessWidget {
     final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
     final unsupported = error.errorCode == MobileScannerErrorCode.unsupported;
     return ColoredBox(
-      color: const Color(0xFF1B2228),
-      child: Padding(
+      color: const Color(0xFFEAF2F1),
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              denied ? Icons.no_photography_outlined : Icons.videocam_off,
-              color: Colors.white70,
-              size: 36,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              denied
-                  ? 'Camera access is off'
-                  : unsupported
-                  ? 'No camera on this device'
-                  : 'Camera could not start',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 200),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                denied ? Icons.no_photography_outlined : Icons.videocam_off,
+                color: AppColors.primary,
+                size: 36,
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              denied
-                  ? 'Open Settings → Pezvo Ops → Camera and allow it, then tap Try again. You can also type the code below.'
-                  : 'Type the code below, or use a handheld scanner.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, height: 1.35),
-            ),
-            if (!unsupported) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: onRetry,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white54),
+              const SizedBox(height: 10),
+              Text(
+                denied
+                    ? 'Camera access is off'
+                    : unsupported
+                    ? 'No camera on this device'
+                    : 'Camera could not start',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: PezvoTokens.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
                 ),
-                child: const Text('Try again'),
               ),
+              const SizedBox(height: 6),
+              Text(
+                denied
+                    ? 'Allow camera access to scan. If nothing happens, open Settings → Pezvo Ops → Camera. You can still type the code below.'
+                    : 'You can still type the code below, or use a handheld scanner.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: PezvoTokens.textSecondary,
+                  fontSize: 14,
+                  height: 1.35,
+                ),
+              ),
+              if (!unsupported) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: Icon(
+                    denied ? Icons.photo_camera_outlined : Icons.refresh,
+                  ),
+                  label: Text(denied ? 'Allow camera' : 'Try again'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(160, 48),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_version.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/theme/theme_mode_provider.dart';
 import '../providers/auth_provider.dart';
 
 class AccountScreen extends ConsumerWidget {
@@ -12,7 +11,6 @@ class AccountScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
-    final themeMode = ref.watch(themeModeProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -98,51 +96,11 @@ class AccountScreen extends ConsumerWidget {
               _formatPhone(auth.phone!),
             ),
           _buildInfoTile(Icons.work_outline, 'Role', _roleLabel(auth.role)),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  themeMode == ThemeMode.dark
-                      ? Icons.dark_mode_outlined
-                      : Icons.light_mode_outlined,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dark mode',
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        'Use the low-glare operations theme',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: themeMode == ThemeMode.dark,
-                  onChanged: ref.read(themeModeProvider.notifier).setDarkMode,
-                ),
-              ],
-            ),
-          ),
+          // All-access (super admin) login: jump between every work area.
+          if (auth.isOperator) ...[
+            const SizedBox(height: 8),
+            const _WorkAreaSwitcher(),
+          ],
 
           // Admin section (visible for Admin role)
           if (auth.isAdmin) ...[
@@ -310,6 +268,8 @@ class AccountScreen extends ConsumerWidget {
         return AppColors.primary;
       case 'FacilityStaff':
         return AppColors.green;
+      case 'Operator':
+        return AppColors.purple;
       case 'Admin':
         return AppColors.purple;
       default:
@@ -322,7 +282,9 @@ class AccountScreen extends ConsumerWidget {
       case 'Rider':
         return 'Rider';
       case 'FacilityStaff':
-        return 'Facility Staff';
+        return 'Shop staff';
+      case 'Operator':
+        return 'All access';
       case 'Admin':
         return 'Admin';
       default:
@@ -396,6 +358,99 @@ class _AdminMenuItem extends StatelessWidget {
             Icon(Icons.chevron_right, color: AppColors.textSecondary, size: 20),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Shown only to the all-access (Operator) login. One tap opens any work
+/// area: the operator desk (whole order flow), the shop console, or the
+/// rider job list. The router already lets this role into all of them.
+class _WorkAreaSwitcher extends StatelessWidget {
+  const _WorkAreaSwitcher();
+
+  @override
+  Widget build(BuildContext context) {
+    final here = GoRouterState.of(context).uri.path;
+    Widget tile(IconData icon, String title, String subtitle, String path, String area) {
+      final current = here.startsWith(area);
+      return Material(
+        color: current ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: current ? null : () => context.go(path),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: AppColors.primary, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(subtitle,
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                    ],
+                  ),
+                ),
+                if (current)
+                  Text('Open',
+                      style: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600))
+                else
+                  Icon(Icons.chevron_right, color: AppColors.textHint),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text('Switch work area',
+                style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 6),
+          tile(Icons.dashboard_outlined, 'Operator desk',
+              'Every order, start to finish', '/operator/dashboard', '/operator'),
+          tile(Icons.storefront_outlined, 'Shop console',
+              'Incoming, washing, ready, drop-offs', '/facility/dashboard', '/facility'),
+          tile(Icons.two_wheeler_outlined, 'Rider jobs',
+              'Pickups and deliveries', '/rider/dashboard', '/rider'),
+        ],
       ),
     );
   }
