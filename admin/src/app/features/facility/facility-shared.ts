@@ -120,12 +120,74 @@ export class FacilityScanBox implements AfterViewInit, OnDestroy {
   private last = '';
   private lastAt = 0;
 
+  // Scanner input anywhere on the page (see onDocKey).
+  private static active: FacilityScanBox[] = [];
+  private burst = '';
+  private burstAt = 0;
+  private readonly keyHandler = (e: KeyboardEvent) => this.onDocKey(e);
+
   ngAfterViewInit() {
     if (this.autofocus) setTimeout(() => this.focus(), 50);
+    FacilityScanBox.active.push(this);
+    document.addEventListener('keydown', this.keyHandler, true);
   }
 
   ngOnDestroy() {
     this.controls?.stop();
+    document.removeEventListener('keydown', this.keyHandler, true);
+    FacilityScanBox.active = FacilityScanBox.active.filter(b => b !== this);
+  }
+
+  /**
+   * A USB/Bluetooth scanner types the code very fast and presses Enter. When
+   * the cursor is NOT in the scan box we still catch it:
+   * - focus on a button, link, dropdown or nothing: a fast burst (keys < 80 ms
+   *   apart) ending in Enter is taken as a scan. Slow human typing is ignored.
+   * - focus in another text field (notes, colour…): if what was just typed
+   *   ends in a Pezvo tag code, it's moved out of that field and scanned.
+   * Only the most recently shown scan box listens.
+   */
+  private onDocKey(e: KeyboardEvent) {
+    const list = FacilityScanBox.active;
+    if (list[list.length - 1] !== this) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target as HTMLElement | null;
+    if (t && t === this.box?.nativeElement) return; // the box handles itself
+
+    const textField = !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' ||
+      (t.tagName === 'INPUT' && !['button', 'submit', 'checkbox', 'radio', 'range', 'file', 'color'].includes((t as HTMLInputElement).type)));
+
+    if (textField) {
+      if (e.key !== 'Enter') return;
+      const el = t as HTMLInputElement | HTMLTextAreaElement;
+      const m = /pezvo:v1:piece:[0-9a-f]{32}$/i.exec(el.value ?? '');
+      if (!m) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.value = el.value.slice(0, m.index);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      this.code.emit(m[0]);
+      return;
+    }
+
+    const now = Date.now();
+    if (now - this.burstAt > 80) this.burst = '';
+    if (e.key === 'Enter') {
+      const code = this.burst;
+      this.burst = '';
+      if (code.length >= 4 && now - this.burstAt <= 80) {
+        e.preventDefault(); // don't also click the focused button
+        e.stopPropagation();
+        this.code.emit(code);
+        this.focus();
+      }
+      return;
+    }
+    if (e.key.length === 1 && e.key !== ' ') {
+      this.burst += e.key;
+      this.burstAt = now;
+      e.preventDefault(); // stop dropdown type-ahead from changing a selection
+    }
   }
 
   focus() {
