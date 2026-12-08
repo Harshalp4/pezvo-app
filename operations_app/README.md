@@ -31,6 +31,18 @@ Local test accounts use the fixed test code stored in the local database
 (`AppConfigs` key `test_otp:<email>`, same code as the customer test login),
 so no email is sent. They exist only in the local database, not on live.
 
+**Local admin web (http://localhost:4300):** `admin@pezvo.com`, same test code.
+The local email key can't send codes, so this test admin is the way in. It
+must be on the admin list when the API starts; it is added through an
+environment variable, not a file:
+
+```
+AdminAuth__AllowedEmails="<emails from appsettings.json>,admin@pezvo.com" \
+CorsOrigins__3=http://localhost:4300 \
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5181 \
+./bin/Debug/net10.0/Pezvo.API
+```
+
 ## Which API the app uses
 
 Set in one place, `lib/core/config/api_env.dart`:
