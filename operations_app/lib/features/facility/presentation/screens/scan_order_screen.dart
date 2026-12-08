@@ -8,6 +8,9 @@ import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
+import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/code_scanner_view.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 
 class ScanOrderScreen extends ConsumerStatefulWidget {
   const ScanOrderScreen({super.key});
@@ -37,9 +40,55 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
     super.dispose();
   }
 
+  // Garment tag payload or printed piece code (G-XXXXX).
+  static final _tagLike = RegExp(
+    r'^(pezvo:|G-?[23456789A-HJ-NP-Z]{5}$)',
+    caseSensitive: false,
+  );
+
+  String? _cameraMessage;
+  bool _cameraOk = false;
+
+  /// Typed lookup: a garment opens its detail, an order number loads the
+  /// order card. A scan never changes anything by itself.
+  Future<void> _lookup(String code, {required bool fromCamera}) async {
+    try {
+      final r = await ref.read(garmentRepositoryProvider).scan(code);
+      if (!mounted) return;
+      switch (r.kind) {
+        case 'piece':
+          setState(() => _cameraMessage = null);
+          context.push('/facility/garment/${r.piece!.id}');
+        case 'order':
+          _orderNumberController.text = r.orderNumber ?? code;
+          _tabController.animateTo(0);
+          await _searchOrder();
+        default:
+          setState(() {
+            _cameraOk = false;
+            _cameraMessage = r.message;
+            if (!fromCamera) _errorMessage = r.message;
+          });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final m = apiErrorMessage(e, fallback: 'Lookup failed. Try again.');
+      setState(() {
+        _cameraOk = false;
+        _cameraMessage = m;
+        if (!fromCamera) _errorMessage = m;
+      });
+    }
+  }
+
   Future<void> _searchOrder() async {
     final orderNumber = _orderNumberController.text.trim();
     if (orderNumber.isEmpty) return;
+    if (_tagLike.hasMatch(orderNumber)) {
+      setState(() => _errorMessage = null);
+      await _lookup(orderNumber, fromCamera: false);
+      return;
+    }
 
     setState(() {
       _isSearching = true;
@@ -112,7 +161,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
           unselectedLabelColor: AppColors.textSecondary,
           tabs: const [
             Tab(text: 'Manual Entry'),
-            Tab(text: 'QR Scan'),
+            Tab(text: 'Camera scan'),
           ],
         ),
       ),
@@ -376,49 +425,22 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen>
   }
 
   Widget _buildQRScanTab() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Icon(
-                Icons.qr_code_2,
-                size: 64,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Camera Scanner',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Coming soon',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Use the Manual Entry tab to search for orders by their order number.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-          ],
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        CodeScannerView(
+          hint: 'Scan a garment tag or order QR',
+          onCode: (code) => _lookup(code, fromCamera: true),
         ),
-      ),
+        const SizedBox(height: 12),
+        if (_cameraMessage != null)
+          ScanFeedback(ok: _cameraOk, message: _cameraMessage!),
+        const SizedBox(height: 8),
+        Text(
+          'A scan only shows the garment or order. Nothing moves until you choose an action.',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+        ),
+      ],
     );
   }
 }

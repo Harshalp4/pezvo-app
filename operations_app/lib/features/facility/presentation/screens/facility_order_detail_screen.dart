@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_entry_card.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
@@ -498,6 +499,7 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
 
+              GarmentEntryCard(orderId: orderId),
               // Timeline
               _buildSection(
                 'Status Timeline',

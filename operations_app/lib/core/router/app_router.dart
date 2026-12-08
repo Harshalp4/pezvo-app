@@ -45,6 +45,10 @@ import '../../features/operator/presentation/screens/counter_order_screen.dart';
 import '../../features/rider/presentation/screens/incoming_alert_screen.dart';
 
 import '../../features/rider/domain/models/job_model.dart';
+import '../../features/garments/presentation/screens/garment_intake_screen.dart';
+import '../../features/garments/presentation/screens/piece_detail_screen.dart';
+import '../../features/garments/presentation/screens/tag_print_screen.dart';
+import '../../features/garments/presentation/screens/verify_tags_screen.dart';
 
 final _riderShellNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'riderShell',
@@ -356,6 +360,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/facility/order/:orderId/intake',
         builder: (context, state) =>
             FacilityIntakeScreen(orderId: state.pathParameters['orderId']!),
+      ),
+      // Garment tags (pilot): count → tags → print → scan → release.
+      GoRoute(
+        path: '/facility/order/:orderId/garments',
+        builder: (context, state) =>
+            GarmentIntakeScreen(orderId: state.pathParameters['orderId']!),
+      ),
+      GoRoute(
+        path: '/facility/order/:orderId/garments/scan',
+        builder: (context, state) =>
+            VerifyTagsScreen(orderId: state.pathParameters['orderId']!),
+      ),
+      GoRoute(
+        path: '/facility/garments/print',
+        builder: (context, state) => TagPrintScreen(
+          args: state.extra is TagPrintArgs
+              ? state.extra as TagPrintArgs
+              : const TagPrintArgs([]),
+        ),
+      ),
+      GoRoute(
+        path: '/facility/garment/:pieceId',
+        builder: (context, state) =>
+            PieceDetailScreen(pieceId: state.pathParameters['pieceId']!),
       ),
       // Wireframe screen 14 — facility dispatches a delivery rider.
       GoRoute(

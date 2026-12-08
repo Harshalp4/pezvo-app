@@ -214,6 +214,9 @@ export class SettingsPageComponent implements OnInit {
     { key: 'home_ribbon_text', label: 'Home ribbon — otherwise', hint: 'Shown the rest of the time. Leave blank to hide the ribbon when there is no spin or scratch card.', def: 'Games, coins and your free 6th order', type: 'text' },
     { key: 'loyalty_reward_valid_days', label: 'Free order valid for (days)', hint: 'Days the customer has to use the free order.', def: '30' },
 
+    // ── Facility: garment tags pilot ──
+    { key: 'garment_tracking_mode', label: 'Garment tags (pilot)', hint: 'off = not used. optional = staff can tag an order at intake. required = every order must be tagged before processing. Orders already tagged keep their checks even if you switch this off.', def: 'off', type: 'text' },
+
     // ── Taxes / GST ──
     { key: 'tax_enabled', label: 'GST / tax applicable', hint: 'Type true to charge GST on invoices, or false for a plain bill with no tax. Currently false — no tax is applied.', def: 'false', type: 'text' },
     { key: 'tax_percent', label: 'GST rate (%)', hint: 'Total GST %, split as CGST + SGST on the tax invoice. Only used when tax is applicable. Confirm the correct rate with your CA.', def: '0' },

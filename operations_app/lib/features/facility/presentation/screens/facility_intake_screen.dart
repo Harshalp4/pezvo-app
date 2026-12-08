@@ -7,6 +7,8 @@ import 'package:pezvo_operations/features/auth/presentation/providers/auth_provi
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
+import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_entry_card.dart';
 
 class FacilityIntakeScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -92,6 +94,12 @@ class _FacilityIntakeScreenState extends ConsumerState<FacilityIntakeScreen> {
           ),
         ),
         data: (detail) {
+          // Garment-tagged (or must-tag) orders are received through the
+          // Garment tags screen; the server refuses the plain accept for them.
+          final garments = ref.watch(garmentOrderProvider(widget.orderId)).valueOrNull;
+          final useGarments = garments != null &&
+              (garments.enrolled ||
+                  (garments.mode == 'required' && garments.canEnrol));
           final canAccept =
               !detail.isAwaitingCount &&
               detail.items.isNotEmpty &&
@@ -102,6 +110,7 @@ class _FacilityIntakeScreenState extends ConsumerState<FacilityIntakeScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    GarmentEntryCard(orderId: widget.orderId),
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -217,7 +226,26 @@ class _FacilityIntakeScreenState extends ConsumerState<FacilityIntakeScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     height: 52,
-                    child: ElevatedButton(
+                    child: useGarments
+                        ? ElevatedButton.icon(
+                            onPressed: () async {
+                              await context.push(
+                                '/facility/order/${widget.orderId}/garments',
+                              );
+                              ref.invalidate(garmentOrderProvider(widget.orderId));
+                              ref.invalidate(facilityOrderDetailProvider(widget.orderId));
+                            },
+                            icon: const Icon(Icons.qr_code_2),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                            ),
+                            label: const Text(
+                              'Tag garments to receive',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          )
+                        : ElevatedButton(
                       onPressed: canAccept ? () => _accept(detail) : null,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
