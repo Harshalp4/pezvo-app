@@ -21,7 +21,7 @@ public static class GarmentEndpoints
 {
     public static RouteGroupBuilder MapGarmentEndpoints(this IEndpointRouteBuilder routes)
     {
-        var g = routes.MapGroup("/api/facility").WithTags("Garments").RequireAuthorization("FacilityStaffOnly");
+        var g = routes.MapGroup("/api/facility").WithTags("Garments").RequireAuthorization("FacilityStaffOnly").RequireFacilityDesk();
 
         // Everything the Garment tags screen needs for one order.
         g.MapGet("/orders/{id:guid}/garments", async (Guid id, IGarmentService svc, IAzureBlobService blob) =>

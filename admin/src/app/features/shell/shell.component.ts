@@ -28,6 +28,7 @@ export class ShellComponent implements OnInit {
     { section: 'Overview', label: 'Users', icon: '👤', route: '/users', perm: 'roles.manage' },
     { section: 'Overview', label: 'Roles & Access', icon: '🛡️', route: '/roles', perm: 'roles.manage' },
     { section: 'Overview', label: 'App Error Log', icon: '🐞', route: '/error-logs', perm: 'settings.manage' },
+    { section: 'Operations', label: 'Facility desk', icon: '🧺', route: '/facility', perm: 'facility.desk' },
     { section: 'Operations', label: 'New Order', icon: '➕', route: '/new-order', perm: 'orders.create' },
     { section: 'Operations', label: 'Old Orders', icon: '🗂️', route: '/old-orders', perm: 'orders.create' },
     { section: 'Operations', label: 'Orders', icon: '📦', route: '/orders', perm: 'orders.view' },

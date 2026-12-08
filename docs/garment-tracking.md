@@ -45,7 +45,40 @@ every garment is released and nothing is on hold.
 
 A scan never changes anything by itself.
 
-## Roles
+## Shop laptop / tablet: Admin web → Facility desk
+
+The whole intake flow also runs in the admin web app, so the shop can use a
+laptop or tablet and keep phones free for riders.
+
+- **Desk home** (`/facility`):
+  - one scan box (USB barcode scanner, tablet camera, or typing)
+  - the rider handover code
+  - the queue: Awaiting intake / In cleaning / Ready
+- **Order page:**
+  - count the bag and resolve differences
+  - edit the bill
+  - create tags, add colour, care notes, condition and a photo
+  - add parts, void a tag
+  - print labels on the computer's label printer
+  - stick and scan each tag (fast scans are queued in order), release
+  - move through At facility → Washing → Ironing → Ready
+- **Garment page:** where the garment is, who handled it last, its full
+  history, reprint.
+- **Languages:** English, हिंदी, मराठी. The switch is at the top right and is
+  remembered on that device. All on-screen messages are translated. Rare
+  server errors show a translated line plus the server's English text.
+- **Printing:** labels open in a print window sized to the label stock
+  (50×25 mm by default). After printing, staff answer **"Did every label print
+  clearly?"**, and that answer is what gets recorded, not the print click.
+  This works with any label printer that has a driver on the computer
+  (TSC / Zebra USB).
+- **Who can use it:**
+  - Admins can.
+  - For shop staff, create a role in **Roles & Access** with only the
+    **Facility desk** permission and add their email.
+  - Other admin-panel roles (e.g. Telecaller) can no longer use the facility
+    API.
+
 
 Facility staff, Operator and Admin can use every garment endpoint. Every lookup
 needs a staff login, so knowing a tag code gives nothing. Releasing a hold and

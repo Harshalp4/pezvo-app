@@ -52,6 +52,27 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'facility',
+        canActivate: [permissionGuard],
+        data: { perm: 'facility.desk' },
+        loadComponent: () =>
+          import('./features/facility/facility-desk.component').then((m) => m.FacilityDeskComponent),
+      },
+      {
+        path: 'facility/garment/:id',
+        canActivate: [permissionGuard],
+        data: { perm: 'facility.desk' },
+        loadComponent: () =>
+          import('./features/facility/facility-piece.component').then((m) => m.FacilityPieceComponent),
+      },
+      {
+        path: 'facility/:id',
+        canActivate: [permissionGuard],
+        data: { perm: 'facility.desk' },
+        loadComponent: () =>
+          import('./features/facility/facility-order.component').then((m) => m.FacilityOrderComponent),
+      },
+      {
         path: 'new-order',
         canActivate: [permissionGuard],
         data: { perm: 'orders.create' },

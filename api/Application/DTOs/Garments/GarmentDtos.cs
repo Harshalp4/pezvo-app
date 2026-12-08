@@ -37,7 +37,8 @@ public record PieceDto(
     List<string> NextSteps);
 
 public record GarmentLineDto(Guid OrderItemId, string Label, string ServiceName, string Route,
-    int Quantity, int ActivePieces);
+    int Quantity, int ActivePieces, Guid ServiceId, Guid? GarmentTypeId, Guid? ServiceTreatmentId,
+    string? GarmentTypeName, decimal PricePerPiece);
 
 public record DiscrepancyDto(Guid Id, Guid? OrderItemId, string ItemLabel, int Booked, int Received,
     string? Note, bool IsResolved, string? Resolution, string? ResolutionNote, DateTime CreatedAt);

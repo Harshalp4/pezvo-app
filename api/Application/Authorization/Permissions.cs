@@ -26,6 +26,9 @@ public static class Permissions
             new("orders.assign", "Assign / reassign"),
             new("orders.delete", "Delete", Danger: true),
         }),
+        new("Facility desk", "🧺", new List<Capability> {
+            new("facility.desk", "Receive bags, count, tag, scan, release and move stages"),
+        }),
         new("Customers", "👥", new List<Capability> {
             new("customers.view", "View"),
             new("customers.manage", "Disable / delete", Danger: true),

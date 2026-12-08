@@ -100,7 +100,8 @@ public class GarmentService : IGarmentService
             i.Id, LineLabel(i), i.ServiceName,
             ServiceRoutes.Label(ServiceRoutes.RouteFor(i.ServiceName, categories.GetValueOrDefault(i.ServiceId))),
             i.Quantity,
-            pieces.Count(p => p.OrderItemId == i.Id && p.ParentPieceId == null && p.Stage != PieceStage.Voided)))
+            pieces.Count(p => p.OrderItemId == i.Id && p.ParentPieceId == null && p.Stage != PieceStage.Voided),
+            i.ServiceId, i.GarmentTypeId, i.ServiceTreatmentId, i.GarmentTypeName, i.PricePerPiece))
             .ToList();
 
         var active = pieces.Where(p => p.Stage != PieceStage.Voided).ToList();

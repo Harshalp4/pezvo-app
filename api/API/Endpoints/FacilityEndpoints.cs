@@ -47,7 +47,7 @@ public static class FacilityEndpoints
 
     public static RouteGroupBuilder MapFacilityEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/api/facility").WithTags("Facility").RequireAuthorization("FacilityStaffOnly");
+        var group = routes.MapGroup("/api/facility").WithTags("Facility").RequireAuthorization("FacilityStaffOnly").RequireFacilityDesk();
 
         // GET /api/facility/orders?date=YYYY-MM-DD&storeId=...
         // Returns the list of orders currently relevant to the facility — anything
