@@ -31,6 +31,7 @@ export interface UpdateStaffRequest {
   name?: string;
   phone?: string;
   isActive?: boolean;
+  role?: StaffRole;
 }
 
 @Injectable({ providedIn: 'root' })

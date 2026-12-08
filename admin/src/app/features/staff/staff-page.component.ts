@@ -110,6 +110,7 @@ interface StaffForm {
               placeholder="name@example.com"
               [(ngModel)]="form.email"
             />
+            <span class="muted small">This is their ops-app login. It can't be an email already used for a Pezvo customer or admin login. With Gmail, add +tag before the @ (e.g. name+rider@gmail.com); codes still reach the same inbox.</span>
           </label>
           <label class="field" *ngIf="editing">
             <span>Email <span class="muted">(cannot be changed)</span></span>
@@ -126,12 +127,12 @@ interface StaffForm {
             />
           </label>
 
-          <label class="field" *ngIf="!editing">
+          <label class="field">
             <span>Role <span class="req">*</span></span>
             <select [(ngModel)]="form.role">
-              <option value="Rider">Rider</option>
-              <option value="FacilityStaff">Facility Staff</option>
-              <option value="Operator">Operator</option>
+              <option value="Rider">Rider: pickups and deliveries</option>
+              <option value="FacilityStaff">Facility Staff: shop work only</option>
+              <option value="Operator">Operator: pickups, deliveries and shop work</option>
             </select>
           </label>
 
@@ -149,7 +150,7 @@ interface StaffForm {
       </div>
     </div>
   `,
-  styles: [
+  styles: [`.small { font-size: 12px; line-height: 1.4; }`, 
     `
       .page { padding: 24px; max-width: 1100px; }
       .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
@@ -311,6 +312,7 @@ export class StaffPageComponent implements OnInit {
         .update(this.editing.id, {
           name: this.form.name.trim(),
           phone: this.form.phone.trim(),
+          role: this.form.role,
         })
         .subscribe({
           next: (updated) => {

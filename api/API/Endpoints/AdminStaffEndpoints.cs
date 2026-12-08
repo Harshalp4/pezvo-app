@@ -65,8 +65,12 @@ public static class AdminStaffEndpoints
 
             // Email must be unique across ALL users (customers included) because
             // staff login looks users up by email alone.
-            if (await db.Users.AnyAsync(u => u.Email == email))
-                return Results.Conflict(ApiResponse.Fail("A user with this email already exists"));
+            var existing = await db.Users.Where(u => u.Email == email).Select(u => new { u.Role }).FirstOrDefaultAsync();
+            if (existing != null)
+                return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(existing.Role)
+                    ? "This email is already a staff login. Edit that person instead."
+                    : "This email is already a Pezvo customer or admin login, so it can't also be a staff login. "
+                      + "Use another email. With Gmail you can add +ops before the @ (name+ops@gmail.com); the code still arrives in the same inbox."));
 
             if (phone.Length > 0 && await db.Users.AnyAsync(u => u.Phone == phone))
                 return Results.Conflict(ApiResponse.Fail("A user with this phone number already exists"));
@@ -134,6 +138,21 @@ public static class AdminStaffEndpoints
 
             if (request.IsActive.HasValue)
                 user.IsActive = request.IsActive.Value;
+
+            // Change between Rider, FacilityStaff and Operator (Operator = both).
+            if (!string.IsNullOrWhiteSpace(request.Role))
+            {
+                if (!Enum.TryParse<UserRole>(request.Role, true, out var newRole) || !StaffRoles.Contains(newRole))
+                    return Results.BadRequest(ApiResponse.Fail("Role must be Rider, FacilityStaff, or Operator"));
+                // Shop-only staff can't carry deliveries: finish or reassign those first.
+                if (newRole == UserRole.FacilityStaff && user.Role != UserRole.FacilityStaff)
+                {
+                    var done = new[] { AssignmentStatus.Completed, AssignmentStatus.Cancelled, AssignmentStatus.Expired, AssignmentStatus.Declined };
+                    if (await db.OrderAssignments.AnyAsync(a => a.RiderId == id && !done.Contains(a.Status)))
+                        return Results.Conflict(ApiResponse.Fail("This person still has pickups or deliveries. Reassign them before making them shop staff only."));
+                }
+                user.Role = newRole;
+            }
 
             user.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
