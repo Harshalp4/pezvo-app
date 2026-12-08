@@ -86,6 +86,23 @@ supervisor overrides come with QC.
 
 **Decision needed:** there is no Supervisor role today.
 
+## Install as an app (PWA): "Pezvo Desk"
+
+The admin web app can be installed on the shop laptop or tablet. It then opens
+in its own window, with an icon, straight on the Facility desk.
+
+- **Laptop (Chrome/Edge):** open the admin site, go to Facility desk and click
+  **Install app** (or the install icon in the address bar).
+- **Android tablet (Chrome):** menu, then **Install app** / **Add to Home screen**.
+- **iPad (Safari):** Share, then **Add to Home Screen**. The desk shows this hint.
+
+Notes:
+- It still needs internet; nothing is saved offline. The desk shows a banner when offline.
+- When a new version is deployed, a bar says "A new version is ready" with
+  **Reload now**. It never reloads by itself, so a half-done intake is safe.
+- Camera scanning, USB/Bluetooth scanners and label printing work the same as in the browser.
+- The service worker runs only in production builds (not `ng serve`).
+
 ## Switching it on (pilot)
 
 Go to **Admin → Settings → Garment tags (pilot)**:

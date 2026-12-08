@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FacilityI18n } from './facility-i18n';
+import { PwaService } from '../../core/pwa.service';
 import { FacilityService, FacilityOrder, apiError } from './facility.service';
 import { DESK_STYLES, FacilityLangSwitch, FacilityScanBox, onlineSignal } from './facility-shared';
 
@@ -20,8 +21,12 @@ type Tab = 'awaiting' | 'cleaning' | 'ready';
           <h1>{{ t('deskTitle') }}</h1>
           <p class="sub">{{ t('deskSub') }}</p>
         </div>
-        <fd-lang />
+        <div class="head-actions">
+          @if (pwa.canInstall()) { <button class="install" (click)="pwa.install()">⬇ {{ t('installApp') }}</button> }
+          <fd-lang />
+        </div>
       </div>
+      @if (pwa.iosHint() && !pwa.installed()) { <p class="hint ios">{{ t('installIos') }}</p> }
       @if (!online()) { <div class="offline">{{ t('offline') }}</div> }
 
       <div class="top">
@@ -83,6 +88,9 @@ type Tab = 'awaiting' | 'cleaning' | 'ready';
     </div>
   `,
   styles: [DESK_STYLES, `
+    .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .install { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #044F60; background: #fff; color: #044F60; font: inherit; font-weight: 600; cursor: pointer; }
+    .hint.ios { margin: 0 0 12px; }
     .top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
     @media (max-width: 900px) { .top { grid-template-columns: minmax(0, 1fr); } }
     .otp { width: 140px; font-size: 26px; letter-spacing: 8px; text-align: center; }
@@ -101,6 +109,7 @@ type Tab = 'awaiting' | 'cleaning' | 'ready';
 })
 export class FacilityDeskComponent implements OnInit {
   i18n = inject(FacilityI18n);
+  pwa = inject(PwaService);
   private api = inject(FacilityService);
   private router = inject(Router);
   t = (k: string, v?: Record<string, string | number>) => this.i18n.t(k, v);
