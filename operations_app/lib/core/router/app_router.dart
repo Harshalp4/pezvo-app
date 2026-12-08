@@ -6,6 +6,7 @@ import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/domain/models/auth_state.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/change_password_screen.dart';
 import '../../features/auth/presentation/screens/account_screen.dart';
 
 import '../../features/rider/presentation/screens/rider_shell_screen.dart';
@@ -88,6 +89,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Unauthenticated: force to /login (except when already there).
       if (!loggedIn) return atLogin ? null : '/login';
 
+      // Temporary password from the admin: only "Choose your password" until changed.
+      final atChangePw = loc == '/change-password';
+      if (auth.mustChangePassword) return atChangePw ? null : '/change-password';
+
       // Authenticated but sitting on /login: send to the role home.
       if (atLogin) return _homeForRole(auth.role);
 
@@ -117,6 +122,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/change-password',
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
 
       // Incoming-call-style full-screen alert for a new/urgent pickup. Reachable
       // by any authenticated role (rider or operator); shown on urgent SignalR

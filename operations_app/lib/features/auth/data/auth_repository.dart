@@ -122,6 +122,63 @@ class AuthRepository {
     }
   }
 
+  /// Registered staff: phone + password. Saves the tokens on success, like
+  /// the email-code login.
+  Future<ApiResponse<Map<String, dynamic>>> passwordLogin(
+    String phone,
+    String password, {
+    String? fcmToken,
+  }) async {
+    try {
+      final response = await _dioClient.post(
+        ApiConstants.staffPasswordLogin,
+        data: {
+          'phone': phone,
+          'password': password,
+          if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+        },
+      );
+      final apiResponse = ApiResponse<Map<String, dynamic>>.fromJson(
+        response.data as Map<String, dynamic>,
+        (data) => data as Map<String, dynamic>,
+      );
+      if (apiResponse.success && apiResponse.data != null) {
+        final token = apiResponse.data!['accessToken'] as String?;
+        if (token != null) await saveToken(token);
+        final refreshToken = apiResponse.data!['refreshToken'] as String?;
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          await AuthTokenStorage.writeRefreshToken(refreshToken);
+        }
+      }
+      return apiResponse;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      return ApiResponse<Map<String, dynamic>>(
+        success: false,
+        message: data is Map<String, dynamic>
+            ? (data['message'] as String? ?? 'Login failed')
+            : _getErrorMessage(e),
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
+  /// Returns null on success, otherwise a message to show.
+  Future<String?> changePassword(String current, String next) async {
+    try {
+      await _dioClient.post(
+        ApiConstants.staffChangePassword,
+        data: {'currentPassword': current, 'newPassword': next},
+      );
+      return null;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      return data is Map<String, dynamic>
+          ? (data['message'] as String? ?? 'Could not change the password')
+          : _getErrorMessage(e);
+    }
+  }
+
   Future<ApiResponse<Map<String, dynamic>>> getMe() async {
     try {
       final response = await _dioClient.get(ApiConstants.usersMe);

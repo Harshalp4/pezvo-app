@@ -179,6 +179,24 @@ class AccountScreen extends ConsumerWidget {
 
           const SizedBox(height: 24),
 
+          // Change password (phone + password sign-in)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: _AdminMenuItem(
+              icon: Icons.lock_outline,
+              label: 'Change password',
+              subtitle: 'For signing in with your phone number',
+              onTap: () => context.push('/change-password'),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
           // App info
           Container(
             padding: const EdgeInsets.all(16),

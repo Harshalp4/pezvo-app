@@ -14,7 +14,12 @@ public record GoogleLoginRequest(string IdToken, string? FcmToken = null);
 public record AppleLoginRequest(string IdentityToken, string? FcmToken = null);
 public record RefreshTokenRequest(string RefreshToken);
 public record AdminLoginRequest(string Username, string Password);
-public record AuthResponse(string AccessToken, string RefreshToken, UserProfileDto User);
+public record AuthResponse(string AccessToken, string RefreshToken, UserProfileDto User, bool MustChangePassword = false);
+
+/// <summary>Ops app: registered staff sign in with phone + password.</summary>
+public record StaffPasswordLoginRequest(string Phone, string Password, string? FcmToken = null);
+
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public record UserProfileDto(
     Guid Id,

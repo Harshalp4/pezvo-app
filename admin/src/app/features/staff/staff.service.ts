@@ -18,13 +18,17 @@ export interface StaffMember {
   role: StaffRole;
   isActive: boolean;
   createdAt: string;
+  hasPassword: boolean;
+  mustChangePassword: boolean;
+  lockedUntil: string | null;
 }
 
 export interface CreateStaffRequest {
   name: string;
-  email: string;
+  email: string | null;
   phone: string;
   role: StaffRole;
+  password: string;
 }
 
 export interface UpdateStaffRequest {
@@ -49,6 +53,13 @@ export class StaffService {
   create(body: CreateStaffRequest): Observable<StaffMember> {
     return this.http
       .post<ApiEnvelope<StaffMember>>(this.base, body)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Temporary password; the person picks their own at first sign-in. */
+  setPassword(id: string, password: string): Observable<StaffMember> {
+    return this.http
+      .post<ApiEnvelope<StaffMember>>(`${this.base}/${id}/password`, { password })
       .pipe(map((r) => r.data));
   }
 

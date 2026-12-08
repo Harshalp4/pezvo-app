@@ -51,6 +51,15 @@ public static class AuthEndpoints
             return result.ToResult();
         }).RequireRateLimiting("auth");
 
+        // Ops app: registered staff sign in with phone + password (set by an
+        // admin in Staff). Never creates an account.
+        group.MapPost("/staff/password-login", async (StaffPasswordLoginRequest request, IAuthService authService) =>
+            (await authService.LoginStaffWithPasswordAsync(request)).ToResult()).RequireRateLimiting("auth");
+
+        group.MapPost("/staff/change-password", async (ChangePasswordRequest request, ClaimsPrincipal user, IAuthService authService) =>
+            (await authService.ChangeStaffPasswordAsync(user.GetUserId(), request)).ToResult())
+            .RequireAuthorization().RequireRateLimiting("auth");
+
         group.MapPost("/google", async (GoogleLoginRequest request, IAuthService authService) =>
         {
             var result = await authService.LoginWithGoogleAsync(request);

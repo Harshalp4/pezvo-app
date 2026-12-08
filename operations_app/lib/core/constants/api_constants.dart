@@ -12,6 +12,9 @@ class ApiConstants {
   // Staff auth (email OTP) — riders & facility staff registered by admin.
   static const String staffSendOtp = '/api/auth/staff/send-otp';
   static const String staffVerify = '/api/auth/staff/verify';
+  // Staff phone + password (set by an admin in Staff).
+  static const String staffPasswordLogin = '/api/auth/staff/password-login';
+  static const String staffChangePassword = '/api/auth/staff/change-password';
   static const String authRefresh = '/api/auth/refresh';
   static const String authLogout = '/api/auth/logout';
 

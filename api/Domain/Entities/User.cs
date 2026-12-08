@@ -27,6 +27,15 @@ public class User
     public bool IsStudentVerified { get; set; }
     public string ReferralCode { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.Customer;
+
+    // ── Staff phone + password login (ops app). Customers never get one. ──
+    /// <summary>BCrypt hash. Null = no password login for this account.</summary>
+    public string? PasswordHash { get; set; }
+    /// <summary>Set by an admin (temporary password); the ops app asks for a new one first.</summary>
+    public bool MustChangePassword { get; set; }
+    public int FailedLoginCount { get; set; }
+    public DateTime? LockedUntil { get; set; }
+    public DateTime? PasswordChangedAt { get; set; }
     public int CoinBalance { get; set; }
     /// <summary>Rewards wallet balance (₹). Mirrors the sum of WalletTransactions.</summary>
     public decimal WalletBalance { get; set; }

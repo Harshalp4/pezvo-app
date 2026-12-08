@@ -3870,6 +3870,9 @@ namespace Pezvo.API.Migrations
                     b.Property<bool>("EmailVerified")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FcmToken")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -3895,9 +3898,21 @@ namespace Pezvo.API.Migrations
                     b.Property<bool>("IsStudentVerified")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("PasswordChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text");
 
                     b.Property<string>("Phone")
                         .IsRequired()

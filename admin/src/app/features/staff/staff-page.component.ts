@@ -12,6 +12,21 @@ interface StaffForm {
   email: string;
   phone: string;
   role: StaffRole;
+  password: string;
+}
+
+/** Readable temporary password: no 0/O/1/l/I to misread when said aloud. */
+function makeTempPassword(len = 10): string {
+  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const out = new Uint32Array(len);
+  crypto.getRandomValues(out);
+  return Array.from(out, (n) => abc[n % abc.length]).join('');
+}
+
+/** "+919876543210" → "98765 43210" for display; editable form wants 10 digits. */
+function tenDigits(phone: string): string {
+  const d = (phone || '').replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : d;
 }
 
 @Component({
@@ -24,8 +39,9 @@ interface StaffForm {
         <div>
           <h1>Staff</h1>
           <p class="sub">
-            Register operations staff — riders and facility staff. Only emails added
-            here can log in to the ops app (a one-time code is emailed to them).
+            Only staff added here can sign in to the ops app, with their phone
+            number and a password. Give them the temporary password in person;
+            the app asks them to choose their own at first sign-in.
           </p>
         </div>
         <button class="primary" (click)="openAdd()">+ Add staff</button>
@@ -41,8 +57,8 @@ interface StaffForm {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email</th>
-              <th>Phone</th>
+              <th>Login (phone)</th>
+              <th>Password</th>
               <th>Role</th>
               <th>Status</th>
               <th>Created</th>
@@ -52,8 +68,16 @@ interface StaffForm {
           <tbody>
             <tr *ngFor="let s of staff">
               <td class="name">{{ s.name }}</td>
-              <td>{{ s.email }}</td>
-              <td>{{ s.phone || "—" }}</td>
+              <td>
+                <div>{{ s.phone ? showPhone(s.phone) : '—' }}</div>
+                <div class="muted small" *ngIf="s.email">{{ s.email }}</div>
+              </td>
+              <td>
+                <span class="pill off" *ngIf="s.lockedUntil">Locked</span>
+                <span class="pill warn" *ngIf="!s.lockedUntil && s.hasPassword && s.mustChangePassword">Temporary</span>
+                <span class="pill on" *ngIf="!s.lockedUntil && s.hasPassword && !s.mustChangePassword">Set</span>
+                <span class="pill off" *ngIf="!s.hasPassword">Not set</span>
+              </td>
               <td>
                 <span
                   class="pill role"
@@ -72,6 +96,7 @@ interface StaffForm {
               <td>{{ s.createdAt | date: 'd MMM y' }}</td>
               <td class="row-actions">
                 <button class="link" (click)="openEdit(s)">Edit</button>
+                <button class="link" (click)="openPassword(s)">{{ s.hasPassword ? 'Reset password' : 'Set password' }}</button>
                 <button class="link" [class.danger]="s.isActive" (click)="toggle(s)">
                   {{ s.isActive ? 'Deactivate' : 'Activate' }}
                 </button>
@@ -83,6 +108,33 @@ interface StaffForm {
         <p *ngIf="!loading && !staff.length" class="muted empty">
           No staff yet — add your first rider.
         </p>
+      </div>
+
+      <!-- Set / reset password -->
+      <div class="modal-backdrop" *ngIf="pwFor" (click)="closePassword()">
+        <div class="modal" (click)="$event.stopPropagation()">
+          <h3>{{ pwFor.hasPassword ? 'Reset password' : 'Set password' }}: {{ pwFor.name }}</h3>
+          <ng-container *ngIf="!pwDone">
+            <p class="modal-sub">They sign in with {{ showPhone(pwFor.phone) || 'their phone' }} and this temporary password, then choose their own. Resetting also signs them out of the ops app and unlocks the account.</p>
+            <label class="field">
+              <span>Temporary password</span>
+              <div class="pw-row">
+                <input [type]="showPw ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="pwValue" placeholder="At least 8 characters" />
+                <button type="button" class="link" (click)="showPw = !showPw">{{ showPw ? 'Hide' : 'Show' }}</button>
+                <button type="button" class="link" (click)="pwValue = newTemp(); showPw = true">Generate</button>
+              </div>
+            </label>
+            <p class="err" *ngIf="pwError">{{ pwError }}</p>
+            <div class="modal-actions">
+              <button class="ghost" (click)="closePassword()" [disabled]="pwSaving">Cancel</button>
+              <button class="primary" (click)="savePassword()" [disabled]="pwSaving || pwValue.length < 8">{{ pwSaving ? 'Saving…' : 'Save password' }}</button>
+            </div>
+          </ng-container>
+          <ng-container *ngIf="pwDone">
+            <p class="modal-sub">Done. Give {{ pwFor.name }} the password in person. It won't be shown again after you close this.</p>
+            <div class="modal-actions"><button class="primary" (click)="closePassword()">Close</button></div>
+          </ng-container>
+        </div>
       </div>
 
       <!-- Add / Edit modal -->
@@ -103,29 +155,37 @@ interface StaffForm {
             />
           </label>
 
-          <label class="field" *ngIf="!editing">
-            <span>Email <span class="req">*</span></span>
-            <input
-              type="email"
-              placeholder="name@example.com"
-              [(ngModel)]="form.email"
-            />
-            <span class="muted small">This is their ops-app login. It can't be an email already used for a Pezvo customer or admin login. With Gmail, add +tag before the &#64; (e.g. name+rider&#64;gmail.com); codes still reach the same inbox.</span>
-          </label>
-          <label class="field" *ngIf="editing">
-            <span>Email <span class="muted">(cannot be changed)</span></span>
-            <input type="email" [ngModel]="form.email" disabled />
-          </label>
-
           <label class="field">
-            <span>Phone <span class="muted">(optional)</span></span>
+            <span>Phone <span class="req">*</span> <span class="muted">(this is their login)</span></span>
             <input
               type="tel"
+              inputmode="numeric"
               placeholder="10-digit mobile, e.g. 9876543210"
               maxlength="10"
               [(ngModel)]="form.phone"
             />
           </label>
+
+          <label class="field" *ngIf="!editing">
+            <span>Temporary password <span class="req">*</span></span>
+            <div class="pw-row">
+              <input [type]="showPw ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="form.password" placeholder="At least 8 characters" />
+              <button type="button" class="link" (click)="showPw = !showPw">{{ showPw ? 'Hide' : 'Show' }}</button>
+              <button type="button" class="link" (click)="form.password = newTemp(); showPw = true">Generate</button>
+            </div>
+            <span class="muted small">Tell them in person. They choose their own password at first sign-in.</span>
+          </label>
+
+          <label class="field" *ngIf="!editing">
+            <span>Email <span class="muted">(optional)</span></span>
+            <input type="email" placeholder="name@example.com" [(ngModel)]="form.email" />
+            <span class="muted small">Optional second way to sign in, with an emailed code. Can't be an email already used for a Pezvo customer or admin login.</span>
+          </label>
+          <label class="field" *ngIf="editing && form.email">
+            <span>Email <span class="muted">(cannot be changed)</span></span>
+            <input type="email" [ngModel]="form.email" disabled />
+          </label>
+
 
           <label class="field">
             <span>Role <span class="req">*</span></span>
@@ -150,7 +210,7 @@ interface StaffForm {
       </div>
     </div>
   `,
-  styles: [`.small { font-size: 12px; line-height: 1.4; }`, 
+  styles: [`.small { font-size: 12px; line-height: 1.4; } .pw-row { display: flex; gap: 10px; align-items: center; } .pw-row input { flex: 1; } .pill.warn { background: rgba(245, 158, 11, 0.15); color: #b45309; }`, 
     `
       .page { padding: 24px; max-width: 1100px; }
       .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
@@ -236,6 +296,13 @@ export class StaffPageComponent implements OnInit {
   saving = false;
   modalError = '';
   form: StaffForm = this.blankForm();
+  showPw = false;
+
+  pwFor: StaffMember | null = null;
+  pwValue = '';
+  pwSaving = false;
+  pwError = '';
+  pwDone = false;
 
   constructor(private svc: StaffService) {}
 
@@ -244,7 +311,7 @@ export class StaffPageComponent implements OnInit {
   }
 
   private blankForm(): StaffForm {
-    return { name: '', email: '', phone: '', role: 'Rider' };
+    return { name: '', email: '', phone: '', role: 'Rider', password: '' };
   }
 
   load(): void {
@@ -262,8 +329,48 @@ export class StaffPageComponent implements OnInit {
     });
   }
 
+  newTemp(): string { return makeTempPassword(); }
+
+  showPhone(phone: string): string {
+    const d = tenDigits(phone);
+    return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : phone;
+  }
+
+  openPassword(s: StaffMember): void {
+    this.pwFor = s;
+    this.pwValue = '';
+    this.pwError = '';
+    this.pwDone = false;
+    this.showPw = false;
+  }
+
+  closePassword(): void {
+    if (this.pwSaving) return;
+    this.pwFor = null;
+    this.pwValue = '';
+  }
+
+  savePassword(): void {
+    if (!this.pwFor) return;
+    this.pwSaving = true;
+    this.pwError = '';
+    this.svc.setPassword(this.pwFor.id, this.pwValue).subscribe({
+      next: () => {
+        this.pwSaving = false;
+        this.pwDone = true;
+        this.pwValue = '';
+        this.load();
+      },
+      error: (e) => {
+        this.pwSaving = false;
+        this.pwError = e?.error?.message || 'Could not set the password.';
+      },
+    });
+  }
+
   openAdd(): void {
     this.editing = null;
+    this.showPw = false;
     this.form = this.blankForm();
     this.modalError = '';
     this.modalOpen = true;
@@ -271,7 +378,7 @@ export class StaffPageComponent implements OnInit {
 
   openEdit(s: StaffMember): void {
     this.editing = s;
-    this.form = { name: s.name, email: s.email, phone: s.phone, role: s.role };
+    this.form = { name: s.name, email: s.email || '', phone: tenDigits(s.phone), role: s.role, password: '' };
     this.modalError = '';
     this.modalOpen = true;
   }
@@ -283,16 +390,16 @@ export class StaffPageComponent implements OnInit {
 
   private validate(): string | null {
     if (!this.form.name.trim()) return 'Name is required.';
+    const phone = this.form.phone.trim();
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      return 'Enter a valid 10-digit Indian mobile number. It is their login.';
+    }
     if (!this.editing) {
       const email = this.form.email.trim();
-      if (!email) return 'Email is required.';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return 'Enter a valid email address.';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return 'Enter a valid email address, or leave it blank.';
       }
-    }
-    const phone = this.form.phone.trim();
-    if (phone && !/^[6-9]\d{9}$/.test(phone)) {
-      return 'Enter a valid 10-digit Indian mobile number.';
+      if (this.form.password.length < 8) return 'Temporary password must be at least 8 characters.';
     }
     return null;
   }
@@ -333,15 +440,17 @@ export class StaffPageComponent implements OnInit {
     this.svc
       .create({
         name: this.form.name.trim(),
-        email: this.form.email.trim(),
+        email: this.form.email.trim() || null,
         phone: this.form.phone.trim(),
         role: this.form.role,
+        password: this.form.password,
       })
       .subscribe({
         next: (created) => {
           this.saving = false;
           this.modalOpen = false;
-          this.successMsg = `${created.name} added as ${
+          this.form.password = '';
+          this.successMsg = `${created.name} can now sign in with ${this.showPhone(created.phone)} and the temporary password. Added as ${
             created.role === 'Rider'
               ? 'a rider'
               : created.role === 'Operator'

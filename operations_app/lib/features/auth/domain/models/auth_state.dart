@@ -13,6 +13,10 @@ class AuthState {
   /// wrongly bouncing the user to /login — a real 401 clears the session.
   final bool isDegraded;
 
+  /// Signed in with a temporary password from the admin: the app shows only
+  /// "Choose your password" until it's changed.
+  final bool mustChangePassword;
+
   const AuthState({
     this.isLoading = false,
     this.isAuthenticated = false,
@@ -23,6 +27,7 @@ class AuthState {
     this.email,
     this.error,
     this.isDegraded = false,
+    this.mustChangePassword = false,
   });
 
   AuthState copyWith({
@@ -35,6 +40,7 @@ class AuthState {
     String? email,
     String? error,
     bool? isDegraded,
+    bool? mustChangePassword,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -46,6 +52,7 @@ class AuthState {
       email: email ?? this.email,
       error: error,
       isDegraded: isDegraded ?? this.isDegraded,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Admin;
 using Pezvo.API.Application.DTOs.Common;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 using Pezvo.API.Infrastructure.Data;
@@ -19,7 +20,8 @@ public static class AdminStaffEndpoints
     private static readonly UserRole[] StaffRoles = { UserRole.Rider, UserRole.FacilityStaff, UserRole.Operator };
 
     private static StaffDto ToDto(User u) => new(
-        u.Id, u.Name, u.Email, u.Phone, u.Role.ToString(), u.IsActive, u.CreatedAt);
+        u.Id, u.Name, u.Email, u.Phone, u.Role.ToString(), u.IsActive, u.CreatedAt,
+        u.PasswordHash != null, u.MustChangePassword, u.LockedUntil > DateTime.UtcNow ? u.LockedUntil : null);
 
     public static RouteGroupBuilder MapAdminStaffEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -33,14 +35,14 @@ public static class AdminStaffEndpoints
             var staff = await db.Users
                 .Where(u => StaffRoles.Contains(u.Role))
                 .OrderByDescending(u => u.CreatedAt)
-                .Select(u => new StaffDto(
-                    u.Id, u.Name, u.Email, u.Phone, u.Role.ToString(), u.IsActive, u.CreatedAt))
                 .ToListAsync();
-            return Results.Ok(ApiResponse<List<StaffDto>>.Ok(staff));
+            var dtos = staff.Select(ToDto).ToList();
+            return Results.Ok(ApiResponse<List<StaffDto>>.Ok(dtos));
         });
 
-        // Register a new staff member. They can then log into the ops app with
-        // email OTP; no invite email is sent — the admin tells them out-of-band.
+        // Register a new staff member. They sign in to the ops app with phone +
+        // the temporary password the admin gives them in person (or an email
+        // code if an email is set). Nothing is sent to them.
         group.MapPost("", async (
             CreateStaffRequest request,
             AppDbContext db,
@@ -53,27 +55,37 @@ public static class AdminStaffEndpoints
                 || !StaffRoles.Contains(role))
                 return Results.BadRequest(ApiResponse.Fail("Role must be Rider, FacilityStaff, or Operator"));
 
-            var email = NormalizeEmail(request.Email);
-            if (!IsValidEmail(email))
-                return Results.BadRequest(ApiResponse.Fail("A valid email is required"));
-
-            // Phone is optional: the ops-app login is the email. When given it
-            // must be valid and unique (customers see a rider's number).
-            var phone = string.IsNullOrWhiteSpace(request.Phone) ? string.Empty : NormalizePhone(request.Phone);
-            if (phone.Length > 0 && !IsValidPhone(phone))
+            // Phone + password is the ops-app login, so phone is required and
+            // must be unique across every account (customers included).
+            var phone = AuthService.NormalizeStaffPhone(request.Phone);
+            if (phone == null)
                 return Results.BadRequest(ApiResponse.Fail("Phone must be a valid 10-digit Indian mobile number"));
+            var phoneOwner = await db.Users.Where(u => u.Phone == phone).Select(u => new { u.Role }).FirstOrDefaultAsync();
+            if (phoneOwner != null)
+                return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(phoneOwner.Role)
+                    ? "This phone number is already a staff login. Edit that person instead."
+                    : "This phone number already belongs to a Pezvo customer account, so it can't also be a staff login. Use another number."));
 
-            // Email must be unique across ALL users (customers included) because
-            // staff login looks users up by email alone.
-            var existing = await db.Users.Where(u => u.Email == email).Select(u => new { u.Role }).FirstOrDefaultAsync();
-            if (existing != null)
-                return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(existing.Role)
-                    ? "This email is already a staff login. Edit that person instead."
-                    : "This email is already a Pezvo customer or admin login, so it can't also be a staff login. "
-                      + "Use another email. With Gmail you can add +ops before the @ (name+ops@gmail.com); the code still arrives in the same inbox."));
+            // Email is optional (a second way to sign in, with an emailed code).
+            string? email = string.IsNullOrWhiteSpace(request.Email) ? null : NormalizeEmail(request.Email);
+            if (email != null)
+            {
+                if (!IsValidEmail(email))
+                    return Results.BadRequest(ApiResponse.Fail("Enter a valid email, or leave it blank"));
+                var existing = await db.Users.Where(u => u.Email == email).Select(u => new { u.Role }).FirstOrDefaultAsync();
+                if (existing != null)
+                    return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(existing.Role)
+                        ? "This email is already a staff login. Edit that person instead."
+                        : "This email is already a Pezvo customer or admin login. Leave email blank or use another one."));
+            }
 
-            if (phone.Length > 0 && await db.Users.AnyAsync(u => u.Phone == phone))
-                return Results.Conflict(ApiResponse.Fail("A user with this phone number already exists"));
+            string? passwordHash = null;
+            if (!string.IsNullOrEmpty(request.Password))
+            {
+                var problem = AuthService.StaffPasswordProblem(request.Password);
+                if (problem != null) return Results.BadRequest(ApiResponse.Fail(problem));
+                passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, 11);
+            }
 
             var user = new User
             {
@@ -87,12 +99,14 @@ public static class AdminStaffEndpoints
                 IsActive = true,
                 Role = role,
                 ReferralCode = GenerateReferralCode(),
+                PasswordHash = passwordHash,
+                MustChangePassword = passwordHash != null,
             };
 
             db.Users.Add(user);
             await db.SaveChangesAsync();
-            logger.LogInformation("Admin created staff user {UserId} ({Role}) with email {Email}",
-                user.Id, role, email);
+            logger.LogInformation("Admin created staff user {UserId} ({Role}), password set: {HasPassword}",
+                user.Id, role, passwordHash != null);
 
             return Results.Ok(ApiResponse<StaffDto>.Ok(ToDto(user), "Staff member created"));
         });
@@ -119,12 +133,14 @@ public static class AdminStaffEndpoints
 
             if (request.Phone != null && string.IsNullOrWhiteSpace(request.Phone))
             {
+                if (user.PasswordHash != null)
+                    return Results.BadRequest(ApiResponse.Fail("Phone is this person's login, so it can't be removed."));
                 user.Phone = string.Empty; // cleared: phone is optional
                 user.PhoneVerified = false;
             }
             else if (request.Phone != null)
             {
-                var phone = NormalizePhone(request.Phone);
+                var phone = AuthService.NormalizeStaffPhone(request.Phone) ?? string.Empty;
                 if (!IsValidPhone(phone))
                     return Results.BadRequest(ApiResponse.Fail("Phone must be a valid 10-digit Indian mobile number"));
                 if (phone != user.Phone && await db.Users.AnyAsync(u => u.Phone == phone && u.Id != id))
@@ -159,6 +175,31 @@ public static class AdminStaffEndpoints
             logger.LogInformation("Admin updated staff user {UserId}", user.Id);
 
             return Results.Ok(ApiResponse<StaffDto>.Ok(ToDto(user), "Staff member updated"));
+        });
+
+        // Set or reset a temporary password. Unlocks the account, signs the
+        // person out everywhere, and asks for a new password at next sign-in.
+        group.MapPost("/{id:guid}/password", async (
+            Guid id, SetStaffPasswordRequest request, AppDbContext db, ILogger<Program> logger) =>
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && StaffRoles.Contains(u.Role));
+            if (user == null) return Results.NotFound(ApiResponse.Fail("Staff member not found"));
+            if (string.IsNullOrEmpty(user.Phone))
+                return Results.BadRequest(ApiResponse.Fail("Add a phone number first: it is the login for password sign-in."));
+            var problem = AuthService.StaffPasswordProblem(request.Password);
+            if (problem != null) return Results.BadRequest(ApiResponse.Fail(problem));
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, 11);
+            user.MustChangePassword = true;
+            user.FailedLoginCount = 0;
+            user.LockedUntil = null;
+            user.PasswordChangedAt = DateTime.UtcNow;
+            user.UpdatedAt = DateTime.UtcNow;
+            await db.RefreshTokens.Where(t => t.UserId == id && !t.IsRevoked)
+                .ExecuteUpdateAsync(x => x.SetProperty(t => t.IsRevoked, true));
+            await db.SaveChangesAsync();
+            logger.LogInformation("Admin set a temporary password for staff {UserId}", id);
+            return Results.Ok(ApiResponse<StaffDto>.Ok(ToDto(user), "Temporary password set"));
         });
 
         return group;

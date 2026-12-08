@@ -23,6 +23,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   static const int _otpLength = 6;
   static const int _resendCooldownSeconds = 30;
 
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _passwordFocus = FocusNode();
+  bool _useEmail = false; // phone + password is the main way in
+  bool _showPassword = false;
   final _emailController = TextEditingController();
   final _otpController = TextEditingController();
   final _emailFocus = FocusNode();
@@ -36,6 +41,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _resendTimer?.cancel();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    _passwordFocus.dispose();
     _emailController.dispose();
     _otpController.dispose();
     _emailFocus.dispose();
@@ -103,6 +111,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
     if (state.isAuthenticated) {
+      _navigateByRole(state.role);
+    }
+  }
+
+  /// "+91 98765 43210", "098765..." or "9876543210" → 10 digits, else null.
+  String? _tenDigitPhone(String raw) {
+    var d = raw.replaceAll(RegExp(r'\D'), '');
+    if (d.length == 12 && d.startsWith('91')) d = d.substring(2);
+    if (d.length == 11 && d.startsWith('0')) d = d.substring(1);
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(d) ? d : null;
+  }
+
+  Future<void> _loginWithPassword() async {
+    final phone = _tenDigitPhone(_phoneController.text);
+    final password = _passwordController.text;
+    if (phone == null) {
+      _showError('Enter your 10-digit mobile number');
+      return;
+    }
+    if (password.isEmpty) {
+      _showError('Enter your password');
+      _passwordFocus.requestFocus();
+      return;
+    }
+    final fcmToken = ref.read(fcmServiceProvider).currentToken;
+    await ref
+        .read(authProvider.notifier)
+        .loginWithPassword(phone, password, fcmToken: fcmToken);
+    if (!mounted) return;
+    final state = ref.read(authProvider);
+    if (state.error != null) {
+      _showError(state.error!);
+      return;
+    }
+    if (state.isAuthenticated) {
+      _passwordController.clear();
       _navigateByRole(state.role);
     }
   }
@@ -195,6 +239,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // Fire-and-forget: no-ops until a GoogleService-Info.plist is added for the
     // operations app, so this never blocks or breaks login.
     ref.read(fcmServiceProvider).registerWithApi(ref.read(dioProvider));
+    final goTo = ref.read(authProvider).mustChangePassword ? '/change-password' : target;
     // Defer the shell navigation to the next frame. When switching between the
     // rider and facility StatefulShellRoutes (e.g. logging out as a rider and
     // straight back in as facility staff), navigating synchronously mounts the
@@ -203,7 +248,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // ("_elements.contains(element)" / "_lifecycleState == inactive"). Waiting
     // one frame lets finalizeTree dispose the old shell first.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.go(target);
+      if (mounted) context.go(goTo);
     });
   }
 
@@ -400,7 +445,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _otpSent ? 'VERIFY OTP' : 'STAFF LOGIN',
+                          _useEmail && _otpSent ? 'VERIFY OTP' : 'STAFF LOGIN',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -410,10 +455,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _otpSent
-                              ? 'Enter the 6-digit code sent to '
-                                  '${_emailController.text.trim()}'
-                              : 'Enter your registered email',
+                          !_useEmail
+                              ? 'Sign in with the phone number your admin registered'
+                              : _otpSent
+                                  ? 'Enter the 6-digit code sent to '
+                                      '${_emailController.text.trim()}'
+                                  : 'Enter your registered email',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -422,6 +469,130 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 16),
 
+                        if (!_useEmail) ...[
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceLight,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: TextField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.telephoneNumber],
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+                                LengthLimitingTextInputFormatter(16),
+                              ],
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Mobile number',
+                                hintStyle: TextStyle(color: AppColors.textHint),
+                                prefixIcon: Padding(
+                                  padding: const EdgeInsets.only(left: 14, right: 4),
+                                  child: Icon(Icons.phone_iphone,
+                                      color: AppColors.primary, size: 20),
+                                ),
+                                prefixIconConstraints:
+                                    const BoxConstraints(minWidth: 40),
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 14),
+                              ),
+                              onSubmitted: (_) => _passwordFocus.requestFocus(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceLight,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: TextField(
+                              controller: _passwordController,
+                              focusNode: _passwordFocus,
+                              obscureText: !_showPassword,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Password',
+                                hintStyle: TextStyle(color: AppColors.textHint),
+                                prefixIcon: Padding(
+                                  padding: const EdgeInsets.only(left: 14, right: 4),
+                                  child: Icon(Icons.lock_outline,
+                                      color: AppColors.primary, size: 20),
+                                ),
+                                prefixIconConstraints:
+                                    const BoxConstraints(minWidth: 40),
+                                suffixIcon: IconButton(
+                                  tooltip: _showPassword ? 'Hide password' : 'Show password',
+                                  icon: Icon(
+                                    _showPassword ? Icons.visibility_off : Icons.visibility,
+                                    color: AppColors.textHint,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => setState(() => _showPassword = !_showPassword),
+                                ),
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 14),
+                              ),
+                              onSubmitted: (_) => _loginWithPassword(),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: ElevatedButton(
+                              onPressed: authState.isLoading ? null : _loginWithPassword,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor:
+                                    AppColors.primary.withOpacity(0.5),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: authState.isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Login',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Forgot your password? Ask your admin to reset it.',
+                            style: TextStyle(fontSize: 12, color: AppColors.textHint),
+                          ),
+                        ],
+
+                        if (_useEmail) ...[
                         // Email field
                         Container(
                           decoration: BoxDecoration(
@@ -524,6 +695,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ],
+                        ],
+
+                        const SizedBox(height: 4),
+                        Center(
+                          child: TextButton(
+                            onPressed: () {
+                              _resendTimer?.cancel();
+                              setState(() {
+                                _useEmail = !_useEmail;
+                                _otpSent = false;
+                                _resendSeconds = 0;
+                                _otpController.clear();
+                              });
+                            },
+                            child: Text(
+                              _useEmail ? 'Use phone & password instead' : 'Use email code instead',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),

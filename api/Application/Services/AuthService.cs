@@ -315,6 +315,125 @@ public class AuthService : IAuthService
         return Result<AuthResponse>.Success(new AuthResponse(accessToken, refreshToken, profile));
     }
 
+    // ── Staff phone + password (ops app) ──────────────────────────────────
+    public const int StaffPasswordMinLength = 8;
+    private const int MaxFailedLogins = 5;
+    private static readonly TimeSpan LockoutFor = TimeSpan.FromMinutes(15);
+    private const string WrongLogin = "Phone number or password is wrong.";
+    // Verified against when the phone is unknown, so a miss takes as long as a
+    // wrong password and the endpoint can't be used to find staff numbers.
+    private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword("pezvo-no-such-staff", 11);
+
+    /// <summary>
+    /// Registered staff only (Rider / FacilityStaff / Operator, active, with a
+    /// password set by an admin). Never creates an account. 5 wrong tries lock
+    /// the account for 15 minutes; an admin password reset unlocks it.
+    /// </summary>
+    public async Task<Result<AuthResponse>> LoginStaffWithPasswordAsync(StaffPasswordLoginRequest request)
+    {
+        var phone = NormalizeStaffPhone(request.Phone);
+        var password = request.Password ?? string.Empty;
+        if (phone == null || password.Length == 0 || password.Length > 128)
+            return Result<AuthResponse>.Unauthorized(WrongLogin);
+
+        var user = await _userRepo.FirstOrDefaultAsync(u =>
+            u.Phone == phone
+            && (u.Role == UserRole.Rider || u.Role == UserRole.FacilityStaff || u.Role == UserRole.Operator));
+
+        if (user == null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            BCrypt.Net.BCrypt.Verify(password, DummyHash);
+            _logger.LogWarning("Staff password login failed: no staff password for phone ending {Last4}", phone[^4..]);
+            return Result<AuthResponse>.Unauthorized(WrongLogin);
+        }
+
+        var now = DateTime.UtcNow;
+        if (user.LockedUntil.HasValue && user.LockedUntil.Value > now)
+        {
+            var mins = Math.Max(1, (int)Math.Ceiling((user.LockedUntil.Value - now).TotalMinutes));
+            return Result<AuthResponse>.Forbidden($"Too many wrong tries. Try again in {mins} min or ask your admin to reset your password.");
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+        {
+            user.FailedLoginCount++;
+            if (user.FailedLoginCount >= MaxFailedLogins)
+            {
+                user.LockedUntil = now.Add(LockoutFor);
+                user.FailedLoginCount = 0;
+                _logger.LogWarning("Staff {UserId} locked after {Max} wrong passwords", user.Id, MaxFailedLogins);
+            }
+            _userRepo.Update(user);
+            await _userRepo.SaveChangesAsync();
+            return Result<AuthResponse>.Unauthorized(WrongLogin);
+        }
+
+        if (!user.IsActive || user.IsDeleted)
+            return Result<AuthResponse>.Forbidden("Account is deactivated. Contact your admin.");
+
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.PhoneVerified = true;
+        if (!string.IsNullOrWhiteSpace(request.FcmToken))
+        {
+            user.FcmToken = request.FcmToken;
+            user.FcmTokenUpdatedAt = now;
+        }
+        _userRepo.Update(user);
+        await _userRepo.SaveChangesAsync();
+
+        var accessToken = GenerateJwt(user);
+        var refreshToken = await CreateRefreshTokenAsync(user.Id);
+        var profile = new UserProfileDto(user.Id, user.Phone, user.Name, user.Email,
+            user.Role.ToString(), user.IsStudentVerified, user.ReferralCode,
+            user.CoinBalance, user.ProfilePhotoUrl, user.Gender, user.DateOfBirth,
+            user.AcceptedTermsVersion);
+        _logger.LogInformation("Staff {UserId} signed in with phone + password", user.Id);
+        return Result<AuthResponse>.Success(new AuthResponse(accessToken, refreshToken, profile, user.MustChangePassword));
+    }
+
+    public async Task<Result<object>> ChangeStaffPasswordAsync(Guid userId, ChangePasswordRequest request)
+    {
+        var user = await _userRepo.FirstOrDefaultAsync(u => u.Id == userId
+            && (u.Role == UserRole.Rider || u.Role == UserRole.FacilityStaff || u.Role == UserRole.Operator));
+        if (user == null || string.IsNullOrEmpty(user.PasswordHash))
+            return Result<object>.Failure("Password login isn't set up for this account.");
+        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword ?? string.Empty, user.PasswordHash))
+            return Result<object>.Failure("Current password is wrong.");
+        var error = StaffPasswordProblem(request.NewPassword);
+        if (error != null) return Result<object>.Failure(error);
+        if (request.NewPassword == request.CurrentPassword)
+            return Result<object>.Failure("Choose a new password, different from the current one.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, 11);
+        user.MustChangePassword = false;
+        user.PasswordChangedAt = DateTime.UtcNow;
+        _userRepo.Update(user);
+        await _userRepo.SaveChangesAsync();
+        _logger.LogInformation("Staff {UserId} changed their password", user.Id);
+        return Result<object>.Success(new { message = "Password changed" });
+    }
+
+    /// <summary>Null when acceptable, otherwise a message for the person.</summary>
+    public static string? StaffPasswordProblem(string? password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < StaffPasswordMinLength)
+            return $"Password must be at least {StaffPasswordMinLength} characters.";
+        if (password.Length > 128) return "Password is too long.";
+        if (password.Trim().Length != password.Length) return "Password can't start or end with a space.";
+        return null;
+    }
+
+    /// <summary>"+91XXXXXXXXXX" from any common way of typing an Indian mobile, else null.</summary>
+    public static string? NormalizeStaffPhone(string? phone)
+    {
+        var digits = new string((phone ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length == 11 && digits.StartsWith('0')) digits = digits[1..];
+        if (digits.Length == 10) digits = "91" + digits;
+        if (digits.Length != 12 || !digits.StartsWith("91") || digits[2] < '6') return null;
+        return "+" + digits;
+    }
+
     public async Task<Result<AuthResponse>> LoginWithGoogleAsync(GoogleLoginRequest request)
     {
         // Read the Google web client ID from the AppConfig DB table first (so it
