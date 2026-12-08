@@ -26,6 +26,7 @@ public class OrderService : IOrderService
     private readonly IWalletService _wallet;
     private readonly IRewardsService _rewards;
     private readonly AppDbContext _context;
+    private readonly Garments.IGarmentService _garments;
     private readonly IMapper _mapper;
     private readonly IConfiguration _config;
     private readonly ILogger<OrderService> _logger;
@@ -46,8 +47,10 @@ public class OrderService : IOrderService
         AppDbContext context,
         IMapper mapper,
         IConfiguration config,
-        ILogger<OrderService> logger)
+        ILogger<OrderService> logger,
+        Garments.IGarmentService garments)
     {
+        _garments = garments;
         _orderRepo = orderRepo;
         _serviceRepo = serviceRepo;
         _garmentTypeRepo = garmentTypeRepo;
@@ -882,6 +885,17 @@ public class OrderService : IOrderService
         if (!IsValidStatusTransition(order.Status, newStatus))
             return Result<OrderDetailDto>.Failure($"Cannot transition from {order.Status} to {newStatus}");
 
+        // Admin status changes go through the same garment gates as the
+        // facility and rider paths, so this endpoint can't skip them.
+        var garmentBlock = newStatus switch
+        {
+            OrderStatus.InProcess => await _garments.IntakeBlockAsync(order),
+            OrderStatus.ReadyForDelivery or OrderStatus.OutForDelivery or OrderStatus.Delivered
+                => await _garments.ReadyBlockAsync(order),
+            _ => null,
+        };
+        if (garmentBlock != null) return Result<OrderDetailDto>.Failure(garmentBlock);
+
         order.Status = newStatus;
         var now = DateTime.UtcNow;
         switch (newStatus)
@@ -972,6 +986,14 @@ public class OrderService : IOrderService
         if (locked)
             return Result<OrderDetailDto>.Failure(
                 $"Items cannot be changed once the order is {order.Status}.");
+
+        // Billing lines are replaced below (new ids). Once garment tags exist
+        // they must be voided first, so no tagged garment loses its line.
+        var tagBlock = await _garments.ItemsEditBlockAsync(order.Id);
+        if (tagBlock != null) return Result<OrderDetailDto>.Failure(tagBlock);
+        // The bill is changing: any earlier garment count check is stale.
+        order.GarmentCountCheckedAt = null;
+        order.GarmentCountCheckedBy = null;
 
         // Recalculate items + subtotal from the current catalog. Mirrors the
         // same logic CreateOrderAsync uses so price math stays one place.

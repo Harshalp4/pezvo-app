@@ -96,6 +96,15 @@ public class Order
     // dashboard. Allowed values: "AtFacility", "Washing", "Ironing", "Ready".
     // Null means the facility hasn't checked the order in yet.
     public string? FacilityStage { get; set; }
+    // ── Garment tracking (pilot) ─────────────────────────────────────────────
+    // True once tagged pieces were generated for this order. From then on
+    // every path that moves the order to Ready / out for delivery must pass
+    // the garment gate (GarmentService). Never switched back off, even if the
+    // feature flag is turned off, so history and gates stay intact.
+    public bool GarmentTrackingEnabled { get; set; }
+    // When / who confirmed the received counts matched the bill.
+    public DateTime? GarmentCountCheckedAt { get; set; }
+    public Guid? GarmentCountCheckedBy { get; set; }
     public string? RiderPickupNotes { get; set; }
     // True when the order was created without garment items — the customer
     // chose "skip count" and the rider/facility will add the items at pickup.

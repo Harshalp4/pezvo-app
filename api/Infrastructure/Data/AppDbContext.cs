@@ -46,6 +46,9 @@ public class AppDbContext : DbContext
     public DbSet<Testimonial> Testimonials => Set<Testimonial>();
     public DbSet<AppEvent> AppEvents => Set<AppEvent>();
     public DbSet<GiftCard> GiftCards => Set<GiftCard>();
+    public DbSet<GarmentPiece> GarmentPieces => Set<GarmentPiece>();
+    public DbSet<PieceEvent> PieceEvents => Set<PieceEvent>();
+    public DbSet<IntakeDiscrepancy> IntakeDiscrepancies => Set<IntakeDiscrepancy>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -9,6 +9,7 @@ using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Order;
 using Pezvo.API.Application.DTOs.Rider;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services.Garments;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 
@@ -616,7 +617,8 @@ public static class RiderEndpoints
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
             IRepository<Order> orderRepo,
-            IRealtimePusher pusher) =>
+            IRealtimePusher pusher,
+            IGarmentService garments) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
 
@@ -648,6 +650,15 @@ public static class RiderEndpoints
                     code = "offer_expired",
                     message = "This offer has expired."
                 });
+            }
+
+            // Garment-tracked orders can't leave the facility until the
+            // garment check passes (same gate as Ready / dispatch).
+            if (assignment.Type == AssignmentType.Delivery)
+            {
+                var gateOrder = await orderRepo.GetByIdAsync(assignment.OrderId);
+                var gate = gateOrder == null ? null : await garments.ReadyBlockAsync(gateOrder);
+                if (gate != null) return Result<object>.Failure(gate).ToResult();
             }
 
             var acceptedAt = DateTime.UtcNow;

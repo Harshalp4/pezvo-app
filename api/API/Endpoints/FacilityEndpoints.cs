@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services.Garments;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 
@@ -113,6 +114,7 @@ public static class FacilityEndpoints
                 customerName = o.User?.Name ?? "Customer",
                 garmentCount = o.Items?.Sum(i => i.Quantity) ?? 0,
                 isAwaitingCount = o.IsAwaitingCount,
+                garmentTrackingEnabled = o.GarmentTrackingEnabled,
                 serviceNames = o.Items?.Select(i => i.ServiceName)
                     .Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList()
                     ?? new List<string>(),
@@ -157,7 +159,8 @@ public static class FacilityEndpoints
             FacilityStatusUpdateRequest request,
             IRepository<Order> orderRepo,
             IRealtimePusher pusher,
-            INotificationService notificationService) =>
+            INotificationService notificationService,
+            IGarmentService garments) =>
         {
             if (string.IsNullOrWhiteSpace(request.Status) ||
                 !AllowedStages.Contains(request.Status, StringComparer.OrdinalIgnoreCase))
@@ -229,6 +232,17 @@ public static class FacilityEndpoints
                 return Result<object>.Failure(
                     $"Cannot move stage backwards ({WireStatus(order)} -> {stage}).").ToResult();
             }
+
+            // Garment-tracked orders: processing needs every garment released,
+            // Ready needs the full garment check. Server-side, so no client
+            // (old or new) can skip it.
+            var garmentBlock = stage switch
+            {
+                StageWashing or StageIroning => await garments.ProcessingBlockAsync(order),
+                StageReady => await garments.ReadyBlockAsync(order),
+                _ => null,
+            };
+            if (garmentBlock != null) return Result<object>.Failure(garmentBlock).ToResult();
 
             var now = DateTime.UtcNow;
             // Remember where the order was so we only push the "ready" FCM
@@ -408,7 +422,8 @@ public static class FacilityEndpoints
             IRepository<Order> orderRepo,
             IRepository<OrderAssignment> assignmentRepo,
             IAzureBlobService blobService,
-            IRealtimePusher pusher) =>
+            IRealtimePusher pusher,
+            IGarmentService garments) =>
         {
             var order = await orderRepo.Query()
                 .Where(o => o.Id == id)
@@ -422,6 +437,9 @@ public static class FacilityEndpoints
             if (order.Status != OrderStatus.PickedUp)
                 return Result<object>.Failure(
                     $"Facility intake cannot be accepted from status {order.Status}.").ToResult();
+
+            var intakeBlock = await garments.IntakeBlockAsync(order);
+            if (intakeBlock != null) return Result<object>.Failure(intakeBlock).ToResult();
 
             var wasDropped = await assignmentRepo.Query().AnyAsync(a =>
                 a.OrderId == order.Id
@@ -465,7 +483,8 @@ public static class FacilityEndpoints
             Guid id,
             IRepository<Order> orderRepo,
             IRepository<OrderAssignment> assignmentRepo,
-            IAzureBlobService blobService) =>
+            IAzureBlobService blobService,
+            IGarmentService garments) =>
         {
             var order = await orderRepo.Query()
                 .Where(o => o.Id == id)
@@ -484,6 +503,9 @@ public static class FacilityEndpoints
                 && order.Status != OrderStatus.ReadyForDelivery)
                 return Result<object>.Failure(
                     $"Reset-to-ready is only allowed from OutForDelivery (status is {order.Status}).").ToResult();
+
+            var resetBlock = await garments.ReadyBlockAsync(order);
+            if (resetBlock != null) return Result<object>.Failure(resetBlock).ToResult();
 
             var now = DateTime.UtcNow;
             order.Status = OrderStatus.ReadyForDelivery;
@@ -725,7 +747,8 @@ public static class FacilityEndpoints
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
             IConfiguration config,
-            IRealtimePusher pusher) =>
+            IRealtimePusher pusher,
+            IGarmentService garments) =>
         {
             var order = await orderRepo.GetByIdAsync(id);
             if (order == null) return Result<object>.NotFound("Order not found").ToResult();
@@ -736,6 +759,9 @@ public static class FacilityEndpoints
                 (order.Status == OrderStatus.InProcess && order.FacilityStage == StageReady);
             if (!readyForDispatch)
                 return Result<object>.Failure($"Order is not ready for dispatch (status={order.Status}).").ToResult();
+
+            var dispatchBlock = await garments.ReadyBlockAsync(order);
+            if (dispatchBlock != null) return Result<object>.Failure(dispatchBlock).ToResult();
 
             var rider = await riderRepo.GetByIdAsync(request.RiderId);
             if (rider == null) return Result<object>.NotFound("Rider not found").ToResult();
@@ -922,7 +948,8 @@ public static class FacilityEndpoints
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
             IAzureBlobService blobService,
-            IRealtimePusher pusher) =>
+            IRealtimePusher pusher,
+            IGarmentService garments) =>
         {
             var order = await orderRepo.GetByIdAsync(id);
             if (order == null) return Result<object>.NotFound("Order not found").ToResult();
@@ -933,6 +960,9 @@ public static class FacilityEndpoints
                 (order.Status == OrderStatus.InProcess && order.FacilityStage == StageReady);
             if (!readyForDispatch)
                 return Result<object>.Failure($"Order is not ready for dispatch (status={order.Status}).").ToResult();
+
+            var dispatchBlock = await garments.ReadyBlockAsync(order);
+            if (dispatchBlock != null) return Result<object>.Failure(dispatchBlock).ToResult();
 
             var rider = await GetOrCreateRiderForCallerAsync(user, riderRepo);
 
@@ -1139,6 +1169,7 @@ public static class FacilityEndpoints
             isUrgent = order.IsUrgent,
             garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0,
             isAwaitingCount = order.IsAwaitingCount,
+            garmentTrackingEnabled = order.GarmentTrackingEnabled,
             items,
             shoeItems = new List<object>(),
             pickupPhotoUrls = (order.PickupPhotoUrls ?? new List<string>())
