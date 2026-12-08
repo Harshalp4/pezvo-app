@@ -57,10 +57,10 @@ public static class AdminStaffEndpoints
             if (!IsValidEmail(email))
                 return Results.BadRequest(ApiResponse.Fail("A valid email is required"));
 
-            if (string.IsNullOrWhiteSpace(request.Phone))
-                return Results.BadRequest(ApiResponse.Fail("Phone is required"));
-            var phone = NormalizePhone(request.Phone);
-            if (!IsValidPhone(phone))
+            // Phone is optional: the ops-app login is the email. When given it
+            // must be valid and unique (customers see a rider's number).
+            var phone = string.IsNullOrWhiteSpace(request.Phone) ? string.Empty : NormalizePhone(request.Phone);
+            if (phone.Length > 0 && !IsValidPhone(phone))
                 return Results.BadRequest(ApiResponse.Fail("Phone must be a valid 10-digit Indian mobile number"));
 
             // Email must be unique across ALL users (customers included) because
@@ -68,7 +68,7 @@ public static class AdminStaffEndpoints
             if (await db.Users.AnyAsync(u => u.Email == email))
                 return Results.Conflict(ApiResponse.Fail("A user with this email already exists"));
 
-            if (await db.Users.AnyAsync(u => u.Phone == phone))
+            if (phone.Length > 0 && await db.Users.AnyAsync(u => u.Phone == phone))
                 return Results.Conflict(ApiResponse.Fail("A user with this phone number already exists"));
 
             var user = new User
@@ -113,7 +113,12 @@ public static class AdminStaffEndpoints
                 user.Name = request.Name.Trim();
             }
 
-            if (request.Phone != null)
+            if (request.Phone != null && string.IsNullOrWhiteSpace(request.Phone))
+            {
+                user.Phone = string.Empty; // cleared: phone is optional
+                user.PhoneVerified = false;
+            }
+            else if (request.Phone != null)
             {
                 var phone = NormalizePhone(request.Phone);
                 if (!IsValidPhone(phone))

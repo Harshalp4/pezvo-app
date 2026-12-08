@@ -24,8 +24,8 @@ interface StaffForm {
         <div>
           <h1>Staff</h1>
           <p class="sub">
-            Register operations staff — riders and facility staff. New staff can
-            log in with the phone/email registered here.
+            Register operations staff — riders and facility staff. Only emails added
+            here can log in to the ops app (a one-time code is emailed to them).
           </p>
         </div>
         <button class="primary" (click)="openAdd()">+ Add staff</button>
@@ -53,7 +53,7 @@ interface StaffForm {
             <tr *ngFor="let s of staff">
               <td class="name">{{ s.name }}</td>
               <td>{{ s.email }}</td>
-              <td>{{ s.phone }}</td>
+              <td>{{ s.phone || "—" }}</td>
               <td>
                 <span
                   class="pill role"
@@ -117,7 +117,7 @@ interface StaffForm {
           </label>
 
           <label class="field">
-            <span>Phone <span class="req">*</span></span>
+            <span>Phone <span class="muted">(optional)</span></span>
             <input
               type="tel"
               placeholder="10-digit mobile, e.g. 9876543210"
@@ -290,8 +290,7 @@ export class StaffPageComponent implements OnInit {
       }
     }
     const phone = this.form.phone.trim();
-    if (!phone) return 'Phone is required.';
-    if (!/^[6-9]\d{9}$/.test(phone)) {
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) {
       return 'Enter a valid 10-digit Indian mobile number.';
     }
     return null;
