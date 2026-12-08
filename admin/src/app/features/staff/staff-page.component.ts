@@ -110,7 +110,7 @@ interface StaffForm {
               placeholder="name@example.com"
               [(ngModel)]="form.email"
             />
-            <span class="muted small">This is their ops-app login. It can't be an email already used for a Pezvo customer or admin login. With Gmail, add +tag before the @ (e.g. name+rider@gmail.com); codes still reach the same inbox.</span>
+            <span class="muted small">This is their ops-app login. It can't be an email already used for a Pezvo customer or admin login. With Gmail, add +tag before the &#64; (e.g. name+rider&#64;gmail.com); codes still reach the same inbox.</span>
           </label>
           <label class="field" *ngIf="editing">
             <span>Email <span class="muted">(cannot be changed)</span></span>
