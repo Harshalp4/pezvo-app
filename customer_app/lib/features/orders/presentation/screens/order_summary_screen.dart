@@ -2673,9 +2673,16 @@ class _WalletRow extends ConsumerWidget {
   final double used;
 
   /// Count-at-pickup: the bill is unknown, so only the ₹ limit applies.
-  double _maxRupees(WidgetRef ref, double balance) {
-    final max = ref.read(appConfigProvider).walletMaxRupeesPerOrder;
-    return max > 0 && max < balance ? max : balance;
+  /// "up to 20%, max ₹75" from the admin limits; empty when there's no limit.
+  String _limitText(WidgetRef ref) {
+    final cfg = ref.read(appConfigProvider);
+    final pct = cfg.walletMaxPercentPerOrder;
+    final max = cfg.walletMaxRupeesPerOrder;
+    final parts = <String>[
+      if (pct > 0) 'up to ${pct.toStringAsFixed(0)}%',
+      if (max > 0) 'max ${rupees(max)}',
+    ];
+    return parts.isEmpty ? '' : ' (${parts.join(', ')})';
   }
 
   @override
@@ -2721,7 +2728,9 @@ class _WalletRow extends ConsumerWidget {
                   Text(
                     on
                         ? (skip
-                            ? 'Up to ${rupees(_maxRupees(ref, balance))} off your final bill'
+                            // Nothing is held now: the wallet is used on the
+                            // final bill at pickup, from whatever is left then.
+                            ? '${rupees(balance)} available · used on your final bill after the rider counts${_limitText(ref)}'
                             : used > 0
                             ? '${rupees(used)} used on this bill · ${rupees(balance - used)} left for next orders'
                             : '${rupees(balance)} available')

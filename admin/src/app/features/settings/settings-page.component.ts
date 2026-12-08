@@ -1,347 +1,663 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { SettingsService, ConfigMap } from './settings.service';
+
+type FieldType = 'number' | 'text' | 'bool' | 'select' | 'textarea' | 'date';
 
 interface Field {
   key: string;
   label: string;
   hint: string;
   def: string;
-  type?: 'number' | 'text';
+  type?: FieldType;
+  /** Shown after the input, e.g. ₹, %, days. */
+  unit?: string;
+  /** Select options as [value, label]. */
+  options?: [string, string][];
+  /** Greyed out while this bool field is off. */
+  dependsOn?: string;
+  /** Wide input for longer text. */
+  wide?: boolean;
+  maxlength?: number;
 }
+
+interface Group {
+  title?: string;
+  note?: string;
+  fields: Field[];
+}
+
+interface Section {
+  id: string;
+  title: string;
+  blurb: string;
+  groups: Group[];
+}
+
+const ON_OFF = 'bool' as const;
+
+/**
+ * One AppConfig key per field; everything is stored as a string. Grouped by
+ * what a person is trying to change, one section visible at a time.
+ */
+const SECTIONS: Section[] = [
+  {
+    id: 'orders',
+    title: 'Pricing & orders',
+    blurb: 'Discounts and charges applied when a customer books.',
+    groups: [
+      {
+        fields: [
+          { key: 'student_discount_percent', label: 'Student discount', unit: '%', hint: 'Off the bill for verified students. Counts as the order’s one offer.', def: '20' },
+          { key: 'express_charge_percent', label: 'Express delivery charge', unit: '% of bill', hint: 'Set 0 to make express free.', def: '0' },
+          { key: 'min_order_value', label: 'Minimum order value', unit: '₹', hint: 'Orders below this are charged this amount. 0 = no minimum.', def: '0' },
+        ],
+      },
+      {
+        title: 'Urgent (ASAP) pickup',
+        fields: [
+          { key: 'urgent_pickup_enabled', label: 'Offer "As soon as possible" pickup', type: ON_OFF, hint: 'Shows the ASAP option at booking during the hours below.', def: 'true' },
+          { key: 'urgent_pickup_fee', label: 'Urgent pickup fee', unit: '₹', hint: 'Flat fee added to the order. 0 = free.', def: '0', dependsOn: 'urgent_pickup_enabled' },
+          { key: 'urgent_hours_open', label: 'Available from', unit: 'hour (0–23)', hint: 'e.g. 8 = 8 AM.', def: '8', dependsOn: 'urgent_pickup_enabled' },
+          { key: 'urgent_hours_close', label: 'Available until', unit: 'hour (0–23)', hint: 'e.g. 21 = 9 PM.', def: '21', dependsOn: 'urgent_pickup_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'wallet',
+    title: 'Wallet & offers',
+    blurb: 'Welcome money, how much of an order the wallet can pay, and how offers combine.',
+    groups: [
+      {
+        title: 'Welcome money',
+        fields: [
+          { key: 'welcome_wallet_amount', label: 'Welcome wallet money', unit: '₹', hint: 'Added to every new customer’s wallet at sign-up. 0 = stop.', def: '300' },
+          { key: 'welcome_wallet_expiry_days', label: 'Welcome money valid for', unit: 'days', hint: 'Unspent welcome money is taken back after this. 0 = never expires.', def: '90' },
+        ],
+      },
+      {
+        title: 'Wallet limit per order',
+        note: 'The wallet is used on the final bill. For rider-counts orders that is at pickup, from whatever balance is left then.',
+        fields: [
+          { key: 'wallet_max_percent_per_order', label: 'Up to', unit: '% of items total', hint: '0 = no % limit.', def: '20' },
+          { key: 'wallet_max_rupees_per_order', label: 'Never more than', unit: '₹ per order', hint: '0 = no ₹ limit.', def: '75' },
+        ],
+      },
+      {
+        title: 'How offers combine',
+        fields: [
+          { key: 'wallet_coupon_exclusive', label: 'Coupon or wallet, not both', type: ON_OFF, hint: 'On: an order uses a coupon or the wallet, and the app explains the choice. Off: the coupon applies first and the wallet pays from the rest.', def: 'true' },
+          { key: 'gift_cards_enabled', label: 'Gift cards', type: ON_OFF, hint: 'Customers can redeem gift card codes (made in Marketing → Gift cards) into their wallet.', def: 'false' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'coins',
+    title: 'Coins & referral',
+    blurb: 'Coins customers earn and spend, golden hour bonus and share & earn.',
+    groups: [
+      {
+        fields: [
+          { key: 'coin_earn_percent', label: 'Coins earned', unit: '% of bill', hint: 'Credited after delivery. 1% = 1 coin per ₹1 at 10 coins/₹.', def: '1' },
+          { key: 'max_coin_redemption_percent', label: 'Coins can pay up to', unit: '% of bill', hint: 'Coins can be used on top of any offer.', def: '10' },
+          { key: 'coins_per_rupee', label: 'Coins per ₹1', unit: 'coins', hint: '10 = one coin is worth ₹0.10.', def: '10' },
+          { key: 'referral_bonus_coins', label: 'Share & earn bonus', unit: 'coins each', hint: 'Given to both people after the friend’s first delivered order (10 coins = ₹1).', def: '500' },
+        ],
+      },
+      {
+        title: 'Golden hour',
+        fields: [
+          { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'Marks one pickup slot a day as Golden Hour. Customers who book it earn bonus coins on delivery.', def: 'true' },
+          { key: 'golden_hour_coins', label: 'Bonus coins', unit: 'coins', hint: 'Whole number, 0–10000.', def: '20', dependsOn: 'golden_hour_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'loyalty',
+    title: 'Free order card',
+    blurb: 'The stamp card: every Nth delivered order earns a free order.',
+    groups: [
+      {
+        fields: [
+          { key: 'loyalty_free_order_enabled', label: 'Run the stamp card', type: ON_OFF, hint: 'Off stops issuing new free orders. Ones already issued stay valid.', def: 'true' },
+          { key: 'loyalty_orders_needed', label: 'Orders needed', unit: 'orders', hint: '5 = the 6th order is free.', def: '5', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_min_order_amount', label: 'Stamp minimum', unit: '₹ items total', hint: 'Only orders of at least this earn a stamp.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_window_days', label: 'Stamps last', unit: 'days', hint: 'Older stamps drop off the card.', def: '60', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_reward_cap', label: 'Free order worth up to', unit: '₹', hint: 'Given as a personal coupon.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_reward_valid_days', label: 'Free order valid for', unit: 'days', hint: 'Days to use it.', def: '30', dependsOn: 'loyalty_free_order_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'home',
+    title: 'App home & content',
+    blurb: 'What customers see on the app Home screen.',
+    groups: [
+      {
+        title: 'Rewards ribbon (bottom of Home)',
+        note: 'The gold bar above the tab bar. Offer ribbons at the top of the app are set in Marketing → Offer ribbons.',
+        fields: [
+          { key: 'home_rewards_ribbon_enabled', label: 'Show the rewards ribbon', type: ON_OFF, hint: 'Shows a waiting scratch card, today’s free spin, or the text below.', def: 'true' },
+          { key: 'home_ribbon_scratch_text', label: 'When a scratch card is waiting', type: 'text', wide: true, hint: '{n} becomes how many cards.', def: 'You have {n} scratch card(s) waiting', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_spin_text', label: 'When today’s spin is ready', type: 'text', wide: true, hint: '', def: 'Your free spin is ready · win coins', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: 'Leave blank to hide the ribbon when there’s no spin or card.', def: 'Games, coins and your free 6th order', dependsOn: 'home_rewards_ribbon_enabled' },
+        ],
+      },
+      {
+        title: 'Home cards',
+        fields: [
+          { key: 'home_active_order_with_banner', label: 'Active-order card while a top banner is live', type: 'select', options: [['hide', 'Hide it (banner replaces it)'], ['below', 'Show it below the banner'], ['above', 'Keep it above the banner']], hint: '', def: 'hide' },
+          { key: 'savings_jar_enabled', label: 'Savings jar', type: ON_OFF, hint: 'Shows how much the customer has saved with coins, offers and wallet.', def: 'true' },
+          { key: 'care_promise_enabled', label: 'Care promise card', type: ON_OFF, hint: '', def: 'true' },
+          { key: 'care_promise_title', label: 'Care promise title', type: 'text', wide: true, maxlength: 80, hint: '', def: 'Pezvo care promise', dependsOn: 'care_promise_enabled' },
+          { key: 'care_promise_text', label: 'Care promise text', type: 'textarea', maxlength: 400, hint: '', def: 'Every item checked, cleaned with care and returned on time. Not happy? Free re-clean.', dependsOn: 'care_promise_enabled' },
+        ],
+      },
+      {
+        title: 'Festive banner (app)',
+        fields: [
+          { key: 'festive_banner_enabled', label: 'Show the festive banner', type: ON_OFF, hint: 'Hidden outside the dates below, if set.', def: 'false' },
+          { key: 'festive_banner_title', label: 'Title', type: 'text', wide: true, maxlength: 80, hint: '', def: 'Festive wardrobe care', dependsOn: 'festive_banner_enabled' },
+          { key: 'festive_banner_subtitle', label: 'Subtitle', type: 'text', wide: true, maxlength: 160, hint: '', def: 'Silks, sherwanis and lehengas cleaned with extra care', dependsOn: 'festive_banner_enabled' },
+          { key: 'festive_banner_code', label: 'Coupon code', type: 'text', maxlength: 40, hint: 'An existing coupon applied from the banner. Optional.', def: '', dependsOn: 'festive_banner_enabled' },
+          { key: 'festive_banner_starts', label: 'Starts', type: 'date', hint: 'Optional.', def: '', dependsOn: 'festive_banner_enabled' },
+          { key: 'festive_banner_ends', label: 'Ends', type: 'date', hint: 'Optional.', def: '', dependsOn: 'festive_banner_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'festival',
+    title: 'Website festival',
+    blurb: 'Festive mode on the website: skin, ribbon and landing page.',
+    groups: [
+      {
+        fields: [
+          { key: 'festival_skin', label: 'Website skin', type: 'select', options: [['none', 'Off'], ['ganeshotsav', 'Ganeshotsav'], ['navratri', 'Navratri'], ['diwali', 'Diwali'], ['christmas', 'Christmas'], ['holi', 'Holi'], ['generic', 'Generic festive']], hint: 'Switches itself off the day after the festival date.', def: 'none' },
+          { key: 'festival_name', label: 'Festival name', type: 'text', wide: true, hint: 'e.g. Ganeshotsav 2026.', def: '' },
+          { key: 'festival_date', label: 'Festival date (IST)', type: 'date', hint: 'Book-by dates and the countdown use this.', def: '' },
+          { key: 'festival_start_date', label: 'Start showing from (IST)', type: 'date', hint: 'Blank = 14 days before.', def: '' },
+          { key: 'festival_slug', label: 'Landing page slug', type: 'text', hint: 'e.g. ganpati → /festival/ganpati', def: '' },
+          { key: 'festival_ribbon_text', label: 'Ribbon text', type: 'text', wide: true, hint: 'The last-pickup date is added automatically.', def: '' },
+          { key: 'festival_headline', label: 'Hero headline', type: 'text', wide: true, hint: 'Five words or fewer.', def: '' },
+          { key: 'festival_subline', label: 'Hero support line', type: 'text', wide: true, hint: 'Only promise what checkout enforces.', def: '' },
+          { key: 'festival_hero_image_url', label: 'Hero image (desktop) URL', type: 'text', wide: true, hint: '1920×900, text-free, dark left side. Upload in Banners, paste the link. Blank = website banner image.', def: '' },
+          { key: 'festival_hero_image_mobile_url', label: 'Hero image (mobile) URL', type: 'text', wide: true, hint: '1080×1080. Blank = reuse desktop.', def: '' },
+          { key: 'festival_hero_video_url', label: 'Hero video URL', type: 'text', wide: true, hint: 'Optional silent MP4, 6–10 s, under 8 MB.', def: '' },
+          { key: 'festival_tips', label: 'Care tips (JSON list)', type: 'textarea', hint: 'Up to 6, e.g. ["Air zari sarees before storing"]. Real care advice only.', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'billing',
+    title: 'Billing & payments',
+    blurb: 'Invoices, GST and UPI.',
+    groups: [
+      {
+        title: 'Invoice & GST',
+        fields: [
+          { key: 'tax_enabled', label: 'Charge GST', type: ON_OFF, hint: 'Off = plain bill with no tax.', def: 'false' },
+          { key: 'tax_percent', label: 'GST rate', unit: '%', hint: 'Split as CGST + SGST. Confirm with your CA.', def: '0', dependsOn: 'tax_enabled' },
+          { key: 'gstin', label: 'GSTIN', type: 'text', hint: 'Printed on tax invoices. Blank if not registered.', def: '' },
+          { key: 'invoice_business_name', label: 'Legal business name', type: 'text', wide: true, hint: 'Shown on invoices.', def: 'Bit2sky India Pvt Ltd' },
+          { key: 'invoice_prefix', label: 'Invoice number prefix', type: 'text', hint: 'e.g. PEZVO → PEZVO/25-26/0042.', def: 'PEZVO' },
+        ],
+      },
+      {
+        title: 'UPI',
+        fields: [
+          { key: 'upi_vpa', label: 'UPI ID', type: 'text', hint: 'For pay-by-QR, e.g. pezvo@okhdfcbank. Blank hides the UPI button.', def: '' },
+          { key: 'upi_payee_name', label: 'Payee name', type: 'text', hint: 'Shown in the customer’s UPI app.', def: 'Pezvo' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'operations',
+    title: 'Operations',
+    blurb: 'Pickup reminders, garment tags and enquiry alerts.',
+    groups: [
+      {
+        title: 'Pickup reminders',
+        fields: [
+          { key: 'pickup_reminder_enabled', label: 'Pickup reminders', type: ON_OFF, hint: 'Reminds the rider 30/15/5 min before a slot, re-rings and auto-assigns when overdue, then escalates.', def: 'true' },
+          { key: 'pickup_reminder_overdue_interval_min', label: 'Re-ring an overdue pickup every', unit: 'min', hint: '', def: '5', dependsOn: 'pickup_reminder_enabled' },
+          { key: 'pickup_reminder_escalation_threshold', label: 'Escalate after', unit: 'ignored rings', hint: 'Goes to the telecaller/admin.', def: '3', dependsOn: 'pickup_reminder_enabled' },
+        ],
+      },
+      {
+        title: 'Shop',
+        fields: [
+          { key: 'garment_tracking_mode', label: 'Garment tags (pilot)', type: 'select', options: [['off', 'Off'], ['optional', 'Optional: staff can tag at intake'], ['required', 'Required: every order tagged before cleaning']], hint: 'Orders already tagged keep their checks if you switch this off.', def: 'off' },
+          { key: 'lead_alert_emails', label: 'New enquiry alert emails', type: 'text', wide: true, hint: 'Comma-separated. Emailed when a callback/enquiry arrives. Blank = off.', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'versions',
+    title: 'App versions',
+    blurb: 'Force or nudge people onto a newer app build.',
+    groups: [
+      {
+        title: 'Customer app',
+        fields: [
+          { key: 'min_supported_build', label: 'Minimum build (force update)', unit: 'build', hint: 'Older builds are blocked. 0 = off.', def: '0' },
+          { key: 'recommended_build', label: 'Recommended build (soft update)', unit: 'build', hint: 'Older builds see a dismissible prompt. 0 = off.', def: '0' },
+          { key: 'android_package_name', label: 'Android package', type: 'text', hint: 'For the Update button.', def: 'com.pezvo.pezvo_app' },
+          { key: 'ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'Set after App Store launch.', def: '' },
+        ],
+      },
+      {
+        title: 'Ops app',
+        fields: [
+          { key: 'ops_min_supported_build', label: 'Minimum build (force update)', unit: 'build', hint: '0 = off. Ops builds are numbered separately.', def: '0' },
+          { key: 'ops_recommended_build', label: 'Recommended build (soft update)', unit: 'build', hint: '0 = off.', def: '0' },
+          { key: 'ops_android_package_name', label: 'Android package', type: 'text', hint: '', def: 'in.pezvo.pezvo_operations' },
+          { key: 'ops_ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'If distributed on iOS.', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'integrations',
+    title: 'Integrations',
+    blurb: 'Keys for outside services. Stored on the server, never sent to the apps.',
+    groups: [],
+  },
+];
 
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="page">
-      <h1>Pricing & Rewards Settings</h1>
-      <p class="sub">
-        These values are the single source of truth — both the customer app and
-        the order engine read them, so changes apply to new orders immediately.
-      </p>
-
-      <div class="card" *ngIf="!loading">
-        <label *ngFor="let f of fields">
-          <span class="lbl">{{ f.label }}</span>
-          <input
-            [type]="f.type || 'number'"
-            [class.text]="(f.type || 'number') === 'text'"
-            [(ngModel)]="model[f.key]"
-          />
-          <span class="hint">{{ f.hint }}</span>
-        </label>
-
-        <div class="section-head">☀️ Golden hour</div>
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="goldenHourEnabled" />
-          <span class="lbl">Golden hour enabled</span>
-        </label>
-        <span class="hint toggle-hint">
-          Marks one pickup slot per day as Golden Hour. Customers who book it earn bonus coins when the order is delivered.
-        </span>
-        <label>
-          <span class="lbl">Golden hour bonus coins</span>
-          <input
-            type="number"
-            min="0"
-            max="10000"
-            step="1"
-            [(ngModel)]="goldenHourCoins"
-            [disabled]="!goldenHourEnabled"
-          />
-          <span class="hint">Coins credited on delivery for a Golden Hour pickup (whole number, 0–10000).</span>
-        </label>
-
-        <div class="section-head">✨ Customer app extras</div>
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="extras.savingsJarEnabled" />
-          <span class="lbl">Savings jar</span>
-        </label>
-        <span class="hint toggle-hint">Shows customers how much they've saved with Pezvo (coins, offers and wallet) on the app.</span>
-
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="extras.festiveEnabled" />
-          <span class="lbl">Festive banner</span>
-        </label>
-        <span class="hint toggle-hint">A festive wardrobe-care banner on the app home screen. Hidden outside the optional date window.</span>
-        <label>
-          <span class="lbl">Festive banner — title</span>
-          <input type="text" class="text" maxlength="80" [(ngModel)]="extras.festiveTitle" [disabled]="!extras.festiveEnabled" />
-        </label>
-        <label>
-          <span class="lbl">Festive banner — subtitle</span>
-          <input type="text" class="text" maxlength="160" [(ngModel)]="extras.festiveSubtitle" [disabled]="!extras.festiveEnabled" />
-        </label>
-        <label>
-          <span class="lbl">Festive banner — promo code (optional)</span>
-          <input type="text" maxlength="40" [(ngModel)]="extras.festiveCode" [disabled]="!extras.festiveEnabled" />
-          <span class="hint">An existing coupon code the banner applies at checkout. Leave blank for no code.</span>
-        </label>
-        <div class="row">
-          <label>
-            <span class="lbl">Starts (optional)</span>
-            <input type="date" [(ngModel)]="extras.festiveStarts" [disabled]="!extras.festiveEnabled" />
-          </label>
-          <label>
-            <span class="lbl">Ends (optional)</span>
-            <input type="date" [(ngModel)]="extras.festiveEnds" [disabled]="!extras.festiveEnabled" />
-          </label>
+      <header class="top">
+        <div>
+          <h1>Settings</h1>
+          <p class="sub">Changes apply to new orders as soon as you save.</p>
         </div>
+        <input class="search" type="search" placeholder="Find a setting…" aria-label="Find a setting"
+          [ngModel]="query()" (ngModelChange)="query.set($event)" />
+      </header>
 
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="extras.carePromiseEnabled" />
-          <span class="lbl">Care promise</span>
-        </label>
-        <span class="hint toggle-hint">A short care promise card customers see on the app.</span>
-        <label>
-          <span class="lbl">Care promise — title</span>
-          <input type="text" class="text" maxlength="80" [(ngModel)]="extras.carePromiseTitle" [disabled]="!extras.carePromiseEnabled" />
-        </label>
-        <label>
-          <span class="lbl">Care promise — text</span>
-          <textarea rows="3" maxlength="400" [(ngModel)]="extras.carePromiseText" [disabled]="!extras.carePromiseEnabled"></textarea>
-        </label>
-
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="extras.giftCardsEnabled" />
-          <span class="lbl">Gift cards</span>
-        </label>
-        <span class="hint toggle-hint">Lets customers redeem gift card codes (generated in Marketing → Gift cards) into their wallet.</span>
-
-        <label class="toggle">
-          <input type="checkbox" [(ngModel)]="extras.walletCouponExclusive" />
-          <span class="lbl">Coupon or wallet, not both</span>
-        </label>
-        <span class="hint toggle-hint">On: an order uses either a coupon or the wallet. The app explains the choice to the customer. Off: the coupon comes off first and the wallet pays the rest.</span>
-
-        <div class="section-head">🤖 AI Assistant</div>
-        <label *ngFor="let f of secretFields">
-          <span class="lbl">{{ f.label }}</span>
-          <input
-            type="password"
-            class="text"
-            autocomplete="off"
-            [placeholder]="secretStatus[f.key] ? 'Saved (' + secretStatus[f.key] + ') — paste a new key to replace' : 'Not set — paste key to enable'"
-            [(ngModel)]="secretModel[f.key]"
-          />
-          <span class="hint">{{ f.hint }}</span>
-        </label>
-
-        <div class="actions">
-          <button class="primary" (click)="save()" [disabled]="saving">
-            {{ saving ? 'Saving…' : 'Save settings' }}
-          </button>
-          <span class="ok" *ngIf="savedMsg">{{ savedMsg }}</span>
-          <span class="err" *ngIf="errorMsg">{{ errorMsg }}</span>
-        </div>
-      </div>
       <p *ngIf="loading">Loading…</p>
+
+      <div class="layout" *ngIf="!loading">
+        <nav class="rail" aria-label="Settings sections">
+          <button *ngFor="let s of sections" type="button" class="tab"
+            [class.active]="!query() && active() === s.id" (click)="open(s.id)">
+            <span class="t">{{ s.title }}</span>
+            <span class="dot" *ngIf="sectionDirty(s)" title="Unsaved changes" aria-label="unsaved changes"></span>
+          </button>
+        </nav>
+
+        <main class="panel">
+          <ng-container *ngFor="let s of visibleSections(); trackBy: trackSection">
+            <section class="sec">
+              <h2>{{ s.title }}</h2>
+              <p class="blurb">{{ s.blurb }}</p>
+
+              <div class="callout" *ngIf="s.id === 'home' && showRibbonCallout()">
+                <div>
+                  <b>Looking for the offer ribbon at the top of the app?</b>
+                  <span>Offer ribbons (the gold bar and scrolling ticker on Home, Services and Summary) have their own page. Two or more live ribbons scroll as one ticker.</span>
+                </div>
+                <a routerLink="/offer-ribbons" class="btn ghost">Open Offer ribbons →</a>
+              </div>
+
+              <div class="group" *ngFor="let g of groupsFor(s)">
+                <h3 *ngIf="g.title">{{ g.title }}</h3>
+                <p class="note" *ngIf="g.note">{{ g.note }}</p>
+
+                <div class="row" *ngFor="let f of g.fields; trackBy: trackKey" [class.off]="isOff(f)" [class.changed]="isChanged(f)">
+                  <ng-container [ngSwitch]="f.type || 'number'">
+                    <ng-container *ngSwitchCase="'bool'">
+                      <div class="txt">
+                        <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
+                        <span class="hint" *ngIf="f.hint">{{ f.hint }}</span>
+                      </div>
+                      <label class="switch">
+                        <input type="checkbox" role="switch" [id]="f.key" [checked]="bool(f.key)" (change)="setBool(f.key, $any($event.target).checked)" />
+                        <span class="track"><span class="knob"></span></span>
+                        <span class="state">{{ bool(f.key) ? 'On' : 'Off' }}</span>
+                      </label>
+                    </ng-container>
+
+                    <ng-container *ngSwitchDefault>
+                      <div class="txt">
+                        <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
+                        <span class="hint" *ngIf="f.hint">{{ f.hint }}</span>
+                      </div>
+                      <div class="ctl" [class.wide]="f.wide || f.type === 'textarea'">
+                        <select *ngIf="f.type === 'select'" [id]="f.key" [(ngModel)]="model[f.key]" [disabled]="isOff(f)">
+                          <option *ngFor="let o of f.options" [value]="o[0]">{{ o[1] }}</option>
+                        </select>
+                        <textarea *ngIf="f.type === 'textarea'" [id]="f.key" rows="3" [attr.maxlength]="f.maxlength || null"
+                          [(ngModel)]="model[f.key]" [disabled]="isOff(f)"></textarea>
+                        <input *ngIf="f.type !== 'select' && f.type !== 'textarea'" [id]="f.key"
+                          [type]="f.type === 'date' ? 'date' : (f.type === 'text' ? 'text' : 'number')"
+                          [attr.maxlength]="f.maxlength || null" [(ngModel)]="model[f.key]" [disabled]="isOff(f)" />
+                        <span class="unit" *ngIf="f.unit">{{ f.unit }}</span>
+                      </div>
+                    </ng-container>
+                  </ng-container>
+                </div>
+              </div>
+
+              <div class="group" *ngIf="s.id === 'integrations' && secretMatches()">
+                <div class="row" *ngFor="let f of secretFields">
+                  <div class="txt">
+                    <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
+                    <span class="hint">{{ f.hint }}</span>
+                  </div>
+                  <div class="ctl wide">
+                    <input [id]="f.key" type="password" autocomplete="off"
+                      [placeholder]="secretStatus[f.key] ? 'Saved (' + secretStatus[f.key] + ') — paste a new key to replace' : 'Not set — paste a key to enable'"
+                      [(ngModel)]="secretModel[f.key]" />
+                  </div>
+                </div>
+              </div>
+            </section>
+          </ng-container>
+
+          <p class="empty" *ngIf="query() && visibleSections().length === 0">No setting matches “{{ query() }}”.</p>
+        </main>
+      </div>
+
+      <div class="savebar" *ngIf="!loading" [class.show]="dirtyCount() > 0 || savedMsg || errorMsg">
+        <span class="status" role="status">
+          <span class="err" *ngIf="errorMsg">{{ errorMsg }}</span>
+          <span class="ok" *ngIf="!errorMsg && savedMsg && dirtyCount() === 0">{{ savedMsg }}</span>
+          <span *ngIf="!errorMsg && dirtyCount() > 0">{{ dirtyCount() }} unsaved {{ dirtyCount() === 1 ? 'change' : 'changes' }}</span>
+        </span>
+        <button class="btn ghost" type="button" (click)="discard()" [disabled]="saving || dirtyCount() === 0">Discard</button>
+        <button class="btn primary" type="button" (click)="save()" [disabled]="saving || dirtyCount() === 0">{{ saving ? 'Saving…' : 'Save changes' }}</button>
+      </div>
     </div>
   `,
   styles: [
     `
-      .page { padding: 24px; max-width: 720px; }
-      h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
-      .card {
-        background: #fff; color: #1f2937; border: 1px solid #e6e6e6; border-radius: 12px;
-        padding: 20px; display: flex; flex-direction: column; gap: 18px;
+      :host { --ink: #1f2937; --muted: #5b6472; --line: #e5e7eb; --teal: #044f60; --soft: #f4f8f9; }
+      .page { padding: 24px 24px 96px; max-width: 1180px; }
+      .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+      h1 { margin: 0 0 4px; font-size: 24px; }
+      .sub { margin: 0; opacity: .75; }
+      .search { width: 280px; max-width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfd6dc; font-size: 14px; }
+      .layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+      .rail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 8px; }
+      .tab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+        background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+      .tab:hover { background: var(--soft); }
+      .tab.active { background: var(--teal); color: #fff; }
+      .tab:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #9fd3dc; outline-offset: 1px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #d4a35b; flex: none; }
+      .panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .sec { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+      h2 { margin: 0; font-size: 18px; }
+      .blurb { margin: 4px 0 8px; color: var(--muted); font-size: 14px; }
+      .group { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
+      .group:first-of-type { border-top: 0; }
+      h3 { margin: 14px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--teal); }
+      .note { margin: 4px 0 4px; font-size: 13px; color: var(--muted); background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+      .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 12px 0; border-bottom: 1px dashed #eef0f2; }
+      .row:last-child { border-bottom: 0; }
+      .row.off .txt, .row.off .ctl { opacity: .45; }
+      .row.changed .lbl::after { content: '●'; color: #d4a35b; font-size: 10px; margin-left: 6px; vertical-align: middle; }
+      .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      .lbl { font-size: 14px; font-weight: 600; color: var(--ink); }
+      .hint { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+      .ctl { display: flex; align-items: center; gap: 8px; justify-self: end; }
+      .ctl.wide { grid-column: 1 / -1; justify-self: stretch; }
+      .ctl input, .ctl select, .ctl textarea { padding: 9px 11px; border: 1px solid #cfd6dc; border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background: #fff; }
+      .ctl input[type=number] { width: 110px; text-align: right; }
+      .ctl input[type=text], .ctl select { width: 240px; }
+      .ctl.wide input, .ctl.wide textarea { width: 100%; max-width: 640px; }
+      .ctl textarea { resize: vertical; }
+      .unit { font-size: 13px; color: var(--muted); white-space: nowrap; min-width: 116px; }
+      .ctl.wide .unit { min-width: 0; }
+      .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; justify-self: end; min-height: 44px; }
+      .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+      .track { width: 44px; height: 26px; border-radius: 13px; background: #cfd6dc; position: relative; transition: background .15s; }
+      .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+      .switch input:checked + .track { background: var(--teal); }
+      .switch input:checked + .track .knob { transform: translateX(18px); }
+      .switch input:focus-visible + .track { outline: 3px solid #9fd3dc; outline-offset: 2px; }
+      .state { font-size: 13px; font-weight: 600; width: 26px; color: var(--muted); }
+      .callout { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: #fbf5ea; border: 1px solid #ecd9b5; border-radius: 12px; padding: 12px 14px; margin: 8px 0 4px; }
+      .callout div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #5c4216; max-width: 560px; }
+      .callout b { font-size: 14px; color: #3d2c0e; }
+      .btn { min-height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; text-decoration: none; display: inline-flex; align-items: center; }
+      .btn.primary { background: var(--teal); color: #fff; }
+      .btn.ghost { background: #fff; color: var(--teal); border-color: #b9cdd2; }
+      .btn:disabled { opacity: .5; cursor: default; }
+      .savebar { position: fixed; left: 50%; bottom: 16px; transform: translate(-50%, 140%); transition: transform .2s ease-out; z-index: 50;
+        display: flex; align-items: center; gap: 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+        padding: 10px 12px 10px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.18); max-width: calc(100vw - 32px); }
+      .savebar.show { transform: translate(-50%, 0); }
+      .status { font-size: 14px; min-width: 150px; }
+      .ok { color: #1f6f43; } .err { color: #b42318; }
+      .empty { opacity: .8; }
+      @media (max-width: 860px) {
+        .layout { grid-template-columns: 1fr; }
+        .rail { position: static; flex-direction: row; flex-wrap: wrap; }
+        .tab { min-height: 40px; }
+        .row { grid-template-columns: 1fr; }
+        .ctl, .switch { justify-self: start; }
       }
-      label { display: flex; flex-direction: column; gap: 4px; }
-      .lbl { font-size: 13px; font-weight: 600; color: #333; }
-      input {
-        padding: 9px 11px; border: 1px solid #d4d4d4; border-radius: 8px;
-        font-size: 14px; max-width: 220px;
-      }
-      input.text { max-width: 360px; }
-      textarea {
-        padding: 9px 11px; border: 1px solid #d4d4d4; border-radius: 8px;
-        font-size: 14px; max-width: 480px; font-family: inherit; resize: vertical;
-      }
-      .row { display: flex; gap: 16px; flex-wrap: wrap; }
-      .hint { font-size: 11px; color: #999; }
-      label.toggle { flex-direction: row; align-items: center; gap: 10px; }
-      label.toggle input { width: 18px; height: 18px; max-width: none; padding: 0; }
-      .toggle-hint { margin-top: -12px; }
-      .section-head {
-        font-size: 13px; font-weight: 700; color: #1f2937; letter-spacing: .02em;
-        border-top: 1px solid #ececec; padding-top: 16px; margin-top: 2px;
-      }
-      .actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-      button.primary {
-        background: #044f60; color: #fff; border: none; border-radius: 8px;
-        padding: 10px 18px; font-weight: 600; cursor: pointer;
-      }
-      button.primary:disabled { opacity: 0.6; cursor: default; }
-      .ok { color: #1f6f43; font-size: 13px; }
-      .err { color: #c0392b; font-size: 13px; }
+      @media (prefers-reduced-motion: reduce) { .savebar, .track, .knob { transition: none; } }
     `,
   ],
 })
 export class SettingsPageComponent implements OnInit {
+  readonly sections = SECTIONS;
+  private readonly allFields: Field[] = SECTIONS.flatMap(s => s.groups.flatMap(g => g.fields));
+  private readonly byKey = new Map(this.allFields.map(f => [f.key, f] as const));
+
   loading = true;
   saving = false;
   savedMsg = '';
   errorMsg = '';
 
-  readonly fields: Field[] = [
-    { key: 'student_discount_percent', label: 'Student discount', hint: '% off the bill for verified students', def: '20' },
-    { key: 'coin_earn_percent', label: 'Coins earned', hint: '% of the bill earned back as coins (1% = 1 coin per ₹1 spent at 10 coins/₹)', def: '1' },
-    { key: 'max_coin_redemption_percent', label: 'Max coin redemption', hint: 'Most a customer can pay with coins, as % of the bill', def: '10' },
-    { key: 'coins_per_rupee', label: 'Coins per ₹1', hint: 'How many coins equal ₹1 (10 = 1 coin worth ₹0.10)', def: '10' },
-    { key: 'express_charge_percent', label: 'Express delivery charge', hint: '% of the bill for express (set 0 to make it free)', def: '0' },
-    { key: 'min_order_value', label: 'Minimum order value (₹)', hint: 'Orders below this amount are charged this minimum. Set 0 to disable.', def: '0' },
-
-    // ── Wallet rules ──
-    { key: 'welcome_wallet_amount', label: 'Welcome wallet money (₹)', hint: 'Added to the wallet of every new customer at sign-up. Set 0 to stop.', def: '300' },
-    { key: 'welcome_wallet_expiry_days', label: 'Welcome money valid for (days)', hint: 'Unspent welcome money is taken back after this many days. Set 0 for no expiry.', def: '90' },
-    { key: 'wallet_max_percent_per_order', label: 'Wallet use per order (% of items)', hint: 'Most of one order the wallet can pay, as % of the items total. Set 0 for no % limit.', def: '20' },
-    { key: 'wallet_max_rupees_per_order', label: 'Wallet use per order (max ₹)', hint: 'Most wallet money one order can use. With 20% and ₹75, ₹300 lasts 4+ orders. Set 0 for no ₹ limit.', def: '75' },
-
-    // ── Loyalty stamp card: every Nth order free ──
-    { key: 'loyalty_free_order_enabled', label: 'Free order stamp card', hint: 'Type true to run the stamp card (every Nth order free), or false to stop issuing new free orders.', def: 'true', type: 'text' },
-    { key: 'loyalty_orders_needed', label: 'Orders for a free order', hint: 'Delivered orders needed on the card. 5 = the 6th order is free.', def: '5' },
-    { key: 'loyalty_min_order_amount', label: 'Stamp minimum (₹ items total)', hint: 'Only orders with at least this items total earn a stamp.', def: '300' },
-    { key: 'loyalty_window_days', label: 'Stamp card window (days)', hint: 'Stamps older than this drop off the card.', def: '60' },
-    { key: 'loyalty_reward_cap', label: 'Free order worth up to (₹)', hint: 'The free order is a personal coupon worth up to this much.', def: '300' },
-    // ── App Home: gold rewards ribbon fixed above the tab bar ──
-    { key: 'home_rewards_ribbon_enabled', label: 'Home rewards ribbon', hint: 'Type true to show the gold ribbon at the bottom of app Home (scratch card / free spin / rewards), or false to hide it.', def: 'true', type: 'text' },
-    { key: 'home_ribbon_scratch_text', label: 'Home ribbon — scratch card waiting', hint: 'Shown when the customer has an unscratched card. {n} is replaced by how many.', def: 'You have {n} scratch card(s) waiting', type: 'text' },
-    { key: 'home_ribbon_spin_text', label: 'Home ribbon — free spin ready', hint: "Shown when today's free spin hasn't been used.", def: 'Your free spin is ready · win coins', type: 'text' },
-    { key: 'home_ribbon_text', label: 'Home ribbon — otherwise', hint: 'Shown the rest of the time. Leave blank to hide the ribbon when there is no spin or scratch card.', def: 'Games, coins and your free 6th order', type: 'text' },
-    { key: 'loyalty_reward_valid_days', label: 'Free order valid for (days)', hint: 'Days the customer has to use the free order.', def: '30' },
-
-    // ── Facility: garment tags pilot ──
-    { key: 'garment_tracking_mode', label: 'Garment tags (pilot)', hint: 'off = not used. optional = staff can tag an order at intake. required = every order must be tagged before processing. Orders already tagged keep their checks even if you switch this off.', def: 'off', type: 'text' },
-
-    // ── Taxes / GST ──
-    { key: 'tax_enabled', label: 'GST / tax applicable', hint: 'Type true to charge GST on invoices, or false for a plain bill with no tax. Currently false — no tax is applied.', def: 'false', type: 'text' },
-    { key: 'tax_percent', label: 'GST rate (%)', hint: 'Total GST %, split as CGST + SGST on the tax invoice. Only used when tax is applicable. Confirm the correct rate with your CA.', def: '0' },
-    { key: 'gstin', label: 'GSTIN', hint: "Your GST registration number, printed on tax invoices. Leave blank if you aren't GST registered.", def: '', type: 'text' },
-    { key: 'invoice_business_name', label: 'Invoice — legal business name', hint: 'Legal entity name shown on invoices, e.g. Bit2sky India Pvt Ltd.', def: 'Bit2sky India Pvt Ltd', type: 'text' },
-    { key: 'invoice_prefix', label: 'Invoice — number prefix', hint: 'Prefix for tax-invoice numbers, e.g. PEZVO in PEZVO/25-26/0042.', def: 'PEZVO', type: 'text' },
-    { key: 'urgent_pickup_enabled', label: 'Urgent pickup enabled', hint: 'Show the customer "As soon as possible" option. Type true or false.', def: 'true', type: 'text' },
-    { key: 'urgent_pickup_fee', label: 'Urgent pickup fee (₹)', hint: 'Flat fee added for an urgent pickup. Set 0 to make it free.', def: '0' },
-    { key: 'urgent_hours_open', label: 'Urgent pickup — open hour', hint: 'Hour (0–23) from which the ASAP option is shown, e.g. 8 for 8 AM.', def: '8' },
-    { key: 'urgent_hours_close', label: 'Urgent pickup — close hour', hint: 'Hour (0–23) after which the ASAP option is hidden, e.g. 21 for 9 PM.', def: '21' },
-    { key: 'home_active_order_with_banner', label: 'Home — active order card when a banner is live', hint: 'What the app does with the customer\'s active-order card while a top banner is live. Type hide (banner replaces the card), below (banner first, card under it) or above (card stays on top).', def: 'hide', type: 'text' },
-
-    // ── Website festive mode ──
-    { key: 'festival_skin', label: 'Festival — website skin', hint: 'Turns festive mode on the website. Type none, ganeshotsav, navratri, diwali, christmas, holi or generic. Switches itself off the day after the festival date.', def: 'none', type: 'text' },
-    { key: 'festival_name', label: 'Festival — name', hint: 'Shown in the ribbon and landing page, e.g. Ganeshotsav 2026.', def: '', type: 'text' },
-    { key: 'festival_date', label: 'Festival — date (IST)', hint: 'yyyy-mm-dd. Book-by dates and the countdown are computed from this and the turnaround hours.', def: '', type: 'text' },
-    { key: 'festival_start_date', label: 'Festival — start showing from (IST)', hint: 'Optional yyyy-mm-dd. Leave blank to start 14 days before the festival date.', def: '', type: 'text' },
-    { key: 'festival_slug', label: 'Festival — landing page slug', hint: 'Lowercase letters, digits and hyphens, e.g. ganpati → pezvo.com/festival/ganpati', def: '', type: 'text' },
-    { key: 'festival_ribbon_text', label: 'Festival — ribbon text', hint: 'One line for the top ribbon. The last-pickup date is added automatically.', def: '', type: 'text' },
-    { key: 'festival_headline', label: 'Festival — hero headline', hint: 'Five words or fewer, e.g. Bappa is coming. Wardrobe ready?', def: '', type: 'text' },
-    { key: 'festival_subline', label: 'Festival — hero support line', hint: 'One short line. Only promise what checkout enforces.', def: '', type: 'text' },
-    { key: 'festival_hero_image_url', label: 'Festival — hero background (desktop)', hint: 'URL of a text-free photo with dark left side, 1920×900. Upload it in Banners as a wide image and paste the link. Leave blank to reuse the website banner image.', def: '', type: 'text' },
-    { key: 'festival_hero_image_mobile_url', label: 'Festival — hero background (mobile)', hint: 'URL of a text-free square-ish photo, 1080×1080. Leave blank to reuse the desktop one.', def: '', type: 'text' },
-    { key: 'festival_hero_video_url', label: 'Festival — hero background video', hint: 'Optional URL of a short silent MP4 (6–10 s, under 8 MB). Upload it in Banners as a video and paste the link. Blank = the website plays its usual care film under the festive copy.', def: '', type: 'text' },
-    { key: 'festival_tips', label: 'Festival — care tips (JSON)', hint: 'JSON array of up to 6 short tips for the landing page, e.g. ["Air zari sarees before storing", "…"]. Real garment-care advice only.', def: '', type: 'text' },
-    { key: 'referral_bonus_coins', label: 'Referral bonus', hint: 'Coins given to referrer and friend after the friend\'s first delivered order (10 coins = ₹1)', def: '500' },
-    { key: 'upi_vpa', label: 'UPI ID (VPA)', hint: 'Merchant UPI ID for the pay-by-QR feature, e.g. pezvo@okhdfcbank. Leave blank to hide the UPI button.', def: '', type: 'text' },
-    { key: 'upi_payee_name', label: 'UPI payee name', hint: "Name shown in the customer's UPI app at payment", def: 'Pezvo', type: 'text' },
-    { key: 'lead_alert_emails', label: 'New-enquiry alert emails', hint: 'Comma-separated emails alerted by email whenever a callback/enquiry arrives — the fallback for when nobody has the admin portal open. Leave blank to disable.', def: '', type: 'text' },
-    { key: 'min_supported_build', label: 'Customer app — min build (FORCE update)', hint: 'Lowest customer-app build allowed. Below this = hard-blocked "Update required" screen. 0 = disabled.', def: '0' },
-    { key: 'recommended_build', label: 'Customer app — recommended build (SOFT update)', hint: 'Customer-app build to nudge toward. At/above min but below this shows a dismissible "Update available" prompt. 0 = disabled.', def: '0' },
-    { key: 'ops_min_supported_build', label: 'Ops app — min build (FORCE update)', hint: 'Lowest ops-app build allowed for riders/operators. Below this = hard block. 0 = disabled. (Ops builds version separately from the customer app.)', def: '0' },
-    { key: 'ops_recommended_build', label: 'Ops app — recommended build (SOFT update)', hint: 'Ops-app build to nudge toward with a dismissible prompt. 0 = disabled.', def: '0' },
-    { key: 'ops_android_package_name', label: 'Ops app — Android package', hint: 'Play Store package id for the ops Update button', def: 'in.pezvo.pezvo_operations', type: 'text' },
-    { key: 'ops_ios_app_store_id', label: 'Ops app — iOS App Store ID', hint: 'Numeric App Store ID for the ops Update button (if distributed on iOS)', def: '', type: 'text' },
-    { key: 'ios_app_store_id', label: 'iOS App Store ID', hint: 'Numeric App Store ID for the Update button (set after App Store launch)', def: '', type: 'text' },
-    { key: 'android_package_name', label: 'Android package name', hint: 'Play Store package id for the Update button', def: 'com.pezvo.pezvo_app', type: 'text' },
-    { key: 'pickup_reminder_enabled', label: 'Pickup reminders — enabled', hint: 'true/false. Reminds the operator/rider at T-30/15/5 before a pickup slot, rings + auto-assigns when overdue, and escalates to the telecaller.', def: 'true', type: 'text' },
-    { key: 'pickup_reminder_overdue_interval_min', label: 'Pickup reminders — overdue repeat (min)', hint: 'How often (minutes) to re-ring an overdue pickup until it is collected.', def: '5' },
-    { key: 'pickup_reminder_escalation_threshold', label: 'Pickup reminders — escalate after N overdue rings', hint: 'Number of ignored overdue rounds before it escalates to the telecaller/admin.', def: '3' },
-  ];
+  readonly active = signal<string>(this.initialSection());
+  readonly query = signal('');
+  /** Bumped on every edit so dirty counts recompute. */
+  private readonly rev = signal(0);
 
   // Write-only secrets. The raw value never loads into the input; the server
   // only ever returns a masked hint (e.g. "••••ab12"). We send a value only
   // when the admin types a new one, so re-saving never wipes the stored key.
   readonly secretFields: Field[] = [
-    { key: 'secret_anthropic_api_key', label: 'Anthropic API key', hint: 'Server-side key for the AI booking assistant (Claude). Stored encrypted-at-rest in the DB, never sent to the mobile apps. Paste a new key to replace the existing one.', def: '', type: 'text' },
+    { key: 'secret_anthropic_api_key', label: 'Anthropic API key', hint: 'For the AI booking assistant (Claude). Stored encrypted, never sent to the apps. Paste a new key to replace the saved one.', def: '', type: 'text' },
   ];
 
-  // Golden hour (AppConfig golden_hour_enabled: bool, golden_hour_coins: int).
-  // Defaults mirror the API: enabled unless explicitly "false", 20 coins.
-  goldenHourEnabled = true;
-  goldenHourCoins: number | null = 20;
-
-  // Customer app extras (public AppConfig keys read by the customer app).
-  extras = {
-    savingsJarEnabled: true,
-    festiveEnabled: false,
-    festiveTitle: 'Festive wardrobe care',
-    festiveSubtitle: 'Silks, sherwanis and lehengas cleaned with extra care',
-    festiveCode: '',
-    festiveStarts: '',
-    festiveEnds: '',
-    carePromiseEnabled: true,
-    carePromiseTitle: 'Pezvo care promise',
-    carePromiseText: 'Every item checked, cleaned with care and returned on time. Not happy? Free re-clean.',
-    giftCardsEnabled: false,
-    walletCouponExclusive: true,
-  };
-
   model: Record<string, string> = {};
+  private saved: Record<string, string> = {};
   secretModel: Record<string, string> = {};
-  secretStatus: Record<string, string> = {}; // masked hint from the server
+  secretStatus: Record<string, string> = {};
+
+  readonly visibleSections = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    if (!q) return this.sections.filter(s => s.id === this.active());
+    return this.sections.filter(s =>
+      s.groups.some(g => g.fields.some(f => this.matches(f, q))) ||
+      (s.id === 'integrations' && this.secretMatches()));
+  });
+
+  readonly dirtyCount = computed(() => {
+    this.rev();
+    return this.allFields.filter(f => this.isChanged(f)).length +
+      this.secretFields.filter(f => (this.secretModel[f.key] || '').trim()).length;
+  });
 
   constructor(private svc: SettingsService) {}
 
+  /** ngModel writes straight into `model`; any input/change marks the page dirty. */
+  @HostListener('input') @HostListener('change') onEdit() {
+    this.rev.update(v => v + 1);
+    if (this.savedMsg) this.savedMsg = '';
+  }
+
+  @HostListener('window:hashchange') onHash() {
+    const id = this.initialSection();
+    if (id !== this.active()) { this.query.set(''); this.active.set(id); }
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  warnUnsaved(e: BeforeUnloadEvent) {
+    if (this.dirtyCount() > 0) e.preventDefault();
+  }
+
   ngOnInit(): void {
     this.svc.get().subscribe({
-      next: (cfg: ConfigMap) => {
-        for (const f of this.fields) {
-          this.model[f.key] = cfg[f.key] ?? f.def;
-        }
-        for (const f of this.secretFields) {
-          this.secretStatus[f.key] = cfg[f.key] ?? '';
-          this.secretModel[f.key] = '';
-        }
-        this.goldenHourEnabled = (cfg['golden_hour_enabled'] ?? 'true').trim().toLowerCase() !== 'false';
-        const coins = parseInt(cfg['golden_hour_coins'] ?? '20', 10);
-        this.goldenHourCoins = Number.isFinite(coins) ? coins : 20;
-        this.loadExtras(cfg);
-        this.loading = false;
-      },
-      error: () => {
-        for (const f of this.fields) {
-          this.model[f.key] = f.def;
-        }
-        this.loading = false;
-      },
+      next: (cfg: ConfigMap) => this.applyLoaded(cfg),
+      error: () => this.applyLoaded({}),
     });
+  }
+
+  private applyLoaded(cfg: ConfigMap) {
+    for (const f of this.allFields) {
+      const raw = cfg[f.key];
+      let v = raw == null || (f.type === 'bool' && raw.trim() === '') ? f.def : raw;
+      if (f.type === 'bool') v = v.trim().toLowerCase() === 'true' ? 'true' : 'false';
+      if (f.type === 'select') {
+        v = v.trim().toLowerCase();
+        if (!f.options!.some(o => o[0] === v)) v = f.def;
+      }
+      this.model[f.key] = v;
+    }
+    // Golden hour was "on unless explicitly false"; keep that meaning.
+    const gh = (cfg['golden_hour_enabled'] ?? '').trim().toLowerCase();
+    this.model['golden_hour_enabled'] = gh === 'false' ? 'false' : 'true';
+    for (const f of this.secretFields) {
+      this.secretStatus[f.key] = cfg[f.key] ?? '';
+      this.secretModel[f.key] = '';
+    }
+    this.saved = { ...this.model };
+    this.loading = false;
+    this.rev.update(v => v + 1);
+  }
+
+  open(id: string) {
+    this.query.set('');
+    this.active.set(id);
+    // Full path: a bare '#id' resolves against <base href="/"> and drops /settings.
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#' + id); } catch {}
+  }
+
+  private initialSection(): string {
+    const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', '');
+    return SECTIONS.some(s => s.id === h) ? h : SECTIONS[0].id;
+  }
+
+  /**
+   * Filtered groups per section, computed once per query. Returning fresh
+   * arrays from a template call would re-create every input on each change
+   * detection, and ngModel's async write would loop forever.
+   */
+  private readonly filteredGroups = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const out: Record<string, Group[]> = {};
+    for (const s of SECTIONS) {
+      out[s.id] = !q ? s.groups : s.groups
+        .map(g => ({ ...g, fields: g.fields.filter(f => this.matches(f, q)) }))
+        .filter(g => g.fields.length > 0);
+    }
+    return out;
+  });
+
+  groupsFor(s: Section): Group[] {
+    return this.filteredGroups()[s.id];
+  }
+
+  /** The Offer ribbons pointer: on the Home section, or when searching for it. */
+  readonly showRibbonCallout = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    return !q || /ribbon|offer|ticker|banner|scroll/.test(q);
+  });
+
+  trackKey = (_: number, f: Field) => f.key;
+  trackSection = (_: number, s: Section) => s.id;
+
+  private matches(f: Field, q: string) {
+    return `${f.label} ${f.hint} ${f.key}`.toLowerCase().includes(q);
+  }
+
+  secretMatches() {
+    const q = this.query().trim().toLowerCase();
+    return !q || this.secretFields.some(f => this.matches(f, q)) || 'integrations api key'.includes(q);
+  }
+
+  bool(key: string) { return this.model[key] === 'true'; }
+
+  setBool(key: string, on: boolean) {
+    this.model[key] = on ? 'true' : 'false';
+    this.rev.update(v => v + 1);
+  }
+
+  isOff(f: Field) { return !!f.dependsOn && !this.bool(f.dependsOn); }
+
+  isChanged(f: Field) { return `${this.model[f.key] ?? ''}` !== `${this.saved[f.key] ?? ''}`; }
+
+  sectionDirty(s: Section) {
+    this.rev();
+    return s.groups.some(g => g.fields.some(f => this.isChanged(f))) ||
+      (s.id === 'integrations' && this.secretFields.some(f => (this.secretModel[f.key] || '').trim()));
+  }
+
+  discard() {
+    this.model = { ...this.saved };
+    for (const f of this.secretFields) this.secretModel[f.key] = '';
+    this.errorMsg = '';
+    this.rev.update(v => v + 1);
+  }
+
+  private validate(): { msg: string; key: string } | null {
+    const m = this.model;
+    const coins = Number(m['golden_hour_coins']);
+    if (!Number.isInteger(coins) || coins < 0 || coins > 10000)
+      return { msg: 'Golden hour bonus coins must be a whole number between 0 and 10000.', key: 'golden_hour_coins' };
+    for (const f of this.allFields) {
+      if ((f.type ?? 'number') === 'number' && `${m[f.key]}`.trim() !== '' && !Number.isFinite(Number(m[f.key])))
+        return { msg: `${f.label} must be a number.`, key: f.key };
+    }
+    const starts = (m['festive_banner_starts'] || '').trim();
+    const ends = (m['festive_banner_ends'] || '').trim();
+    if (starts && ends && starts > ends)
+      return { msg: 'Festive banner end date must be on or after the start date.', key: 'festive_banner_ends' };
+    if (this.bool('festive_banner_enabled') && !(m['festive_banner_title'] || '').trim())
+      return { msg: 'The festive banner needs a title while it is switched on.', key: 'festive_banner_title' };
+    if (this.bool('care_promise_enabled') && !(m['care_promise_text'] || '').trim())
+      return { msg: 'The care promise needs some text while it is switched on.', key: 'care_promise_text' };
+    return null;
   }
 
   save(): void {
     this.savedMsg = '';
     this.errorMsg = '';
+    const bad = this.validate();
+    if (bad) {
+      this.errorMsg = bad.msg;
+      const sec = SECTIONS.find(s => s.groups.some(g => g.fields.some(f => f.key === bad.key)));
+      if (sec) this.open(sec.id);
+      setTimeout(() => document.getElementById(bad.key)?.focus(), 0);
+      return;
+    }
     this.saving = true;
-    const coins = Number(this.goldenHourCoins);
-    if (!Number.isInteger(coins) || coins < 0 || coins > 10000) {
-      this.saving = false;
-      this.errorMsg = 'Golden hour bonus coins must be a whole number between 0 and 10000.';
-      return;
-    }
-    const extrasError = this.validateExtras();
-    if (extrasError) {
-      this.saving = false;
-      this.errorMsg = extrasError;
-      return;
-    }
     const updates: ConfigMap = {};
-    for (const f of this.fields) {
-      updates[f.key] = `${this.model[f.key]}`;
+    for (const f of this.allFields) {
+      let v = `${this.model[f.key] ?? ''}`.trim();
+      if (f.key === 'festive_banner_code') v = v.toUpperCase();
+      updates[f.key] = v;
     }
-    updates['golden_hour_enabled'] = this.goldenHourEnabled ? 'true' : 'false';
-    updates['golden_hour_coins'] = `${coins}`;
-    Object.assign(updates, this.extrasUpdates());
-    // Only include a secret when the admin actually typed a new value.
     for (const f of this.secretFields) {
       const v = (this.secretModel[f.key] || '').trim();
       if (v) updates[f.key] = v;
@@ -349,73 +665,19 @@ export class SettingsPageComponent implements OnInit {
     this.svc.save(updates).subscribe({
       next: (cfg: ConfigMap) => {
         this.saving = false;
-        this.savedMsg = 'Saved — applies to new orders immediately.';
-        // Refresh masked hints and clear the secret inputs after a successful save.
+        for (const f of this.allFields) this.model[f.key] = updates[f.key];
+        this.saved = { ...this.model };
         for (const f of this.secretFields) {
           this.secretStatus[f.key] = cfg[f.key] ?? this.secretStatus[f.key] ?? '';
           this.secretModel[f.key] = '';
         }
+        this.savedMsg = 'Saved. New orders use these settings now.';
+        this.rev.update(v => v + 1);
       },
       error: (e) => {
         this.saving = false;
-        this.errorMsg = e?.error?.message || 'Failed to save settings.';
+        this.errorMsg = e?.error?.message || 'Could not save. Check your connection and try again.';
       },
     });
-  }
-
-  private loadExtras(cfg: ConfigMap): void {
-    const bool = (key: string, def: boolean) => {
-      const v = (cfg[key] ?? '').trim().toLowerCase();
-      return v === '' ? def : v === 'true';
-    };
-    const str = (key: string, def: string) => cfg[key] ?? def;
-    const e = this.extras;
-    e.savingsJarEnabled = bool('savings_jar_enabled', true);
-    e.festiveEnabled = bool('festive_banner_enabled', false);
-    e.festiveTitle = str('festive_banner_title', e.festiveTitle);
-    e.festiveSubtitle = str('festive_banner_subtitle', e.festiveSubtitle);
-    e.festiveCode = str('festive_banner_code', '');
-    e.festiveStarts = str('festive_banner_starts', '');
-    e.festiveEnds = str('festive_banner_ends', '');
-    e.carePromiseEnabled = bool('care_promise_enabled', true);
-    e.carePromiseTitle = str('care_promise_title', e.carePromiseTitle);
-    e.carePromiseText = str('care_promise_text', e.carePromiseText);
-    e.giftCardsEnabled = bool('gift_cards_enabled', false);
-    e.walletCouponExclusive = bool('wallet_coupon_exclusive', true);
-  }
-
-  private validateExtras(): string {
-    const e = this.extras;
-    const iso = /^\d{4}-\d{2}-\d{2}$/;
-    const starts = (e.festiveStarts || '').trim();
-    const ends = (e.festiveEnds || '').trim();
-    if ((starts && !iso.test(starts)) || (ends && !iso.test(ends)))
-      return 'Festive banner dates must be valid dates (yyyy-mm-dd).';
-    if (starts && ends && starts > ends)
-      return 'Festive banner end date must be on or after the start date.';
-    if (e.festiveEnabled && !(e.festiveTitle || '').trim())
-      return 'Festive banner needs a title when it is switched on.';
-    if (e.carePromiseEnabled && !(e.carePromiseText || '').trim())
-      return 'Care promise needs some text when it is switched on.';
-    return '';
-  }
-
-  private extrasUpdates(): ConfigMap {
-    const e = this.extras;
-    const b = (v: boolean) => (v ? 'true' : 'false');
-    return {
-      savings_jar_enabled: b(e.savingsJarEnabled),
-      festive_banner_enabled: b(e.festiveEnabled),
-      festive_banner_title: (e.festiveTitle || '').trim(),
-      festive_banner_subtitle: (e.festiveSubtitle || '').trim(),
-      festive_banner_code: (e.festiveCode || '').trim().toUpperCase(),
-      festive_banner_starts: (e.festiveStarts || '').trim(),
-      festive_banner_ends: (e.festiveEnds || '').trim(),
-      care_promise_enabled: b(e.carePromiseEnabled),
-      care_promise_title: (e.carePromiseTitle || '').trim(),
-      care_promise_text: (e.carePromiseText || '').trim(),
-      gift_cards_enabled: b(e.giftCardsEnabled),
-      wallet_coupon_exclusive: b(e.walletCouponExclusive),
-    };
   }
 }

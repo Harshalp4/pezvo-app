@@ -521,7 +521,9 @@ class _OrderDetailContent extends ConsumerWidget {
                               SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.',
+                                  order.walletRequested
+                                      ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Wallet will be used on that bill, from the balance left then.'
+                                      : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: context.colors.textPrimary,

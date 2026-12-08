@@ -16,6 +16,9 @@ class OrderDetailModel {
   final double couponDiscount;
   // Paid from Pezvo Wallet (already deducted from totalAmount by the API).
   final double walletDiscount;
+  // Customer chose "Use Pezvo Wallet" at booking. For a rider-counts order
+  // nothing is taken until the final bill exists.
+  final bool walletRequested;
   // Booked in the day's golden-hour slot: bonus coins credited on delivery.
   final bool isGoldenHour;
   final int goldenHourCoins;
@@ -69,6 +72,7 @@ class OrderDetailModel {
     this.adminDiscount = 0.0,
     this.couponDiscount = 0.0,
     this.walletDiscount = 0.0,
+    this.walletRequested = false,
     this.isGoldenHour = false,
     this.goldenHourCoins = 0,
     this.appliedCouponCode,
@@ -121,6 +125,7 @@ class OrderDetailModel {
       adminDiscount: (json['adminDiscount'] as num?)?.toDouble() ?? 0.0,
       couponDiscount: (json['couponDiscount'] as num?)?.toDouble() ?? 0.0,
       walletDiscount: (json['walletDiscount'] as num?)?.toDouble() ?? 0.0,
+      walletRequested: json['walletRequested'] as bool? ?? false,
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
       goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
       appliedCouponCode: json['appliedCouponCode'] as String?,
