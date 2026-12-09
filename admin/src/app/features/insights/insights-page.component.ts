@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
@@ -39,7 +40,7 @@ const STEP_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-insights-page',
   standalone: true,
-  imports: [CommonModule, DatePipe, DecimalPipe],
+  imports: [CommonModule, DatePipe, DecimalPipe, RouterLink],
   template: `
     <div class="page">
       <header class="top">
@@ -111,7 +112,7 @@ const STEP_LABEL: Record<string, string> = {
 
           <!-- Who opened the app -->
           <section class="card wide" id="visitors">
-            <h2>Who opened the app <span class="count">{{ x.visitors.length }}</span></h2>
+            <h2>Who opened the app <span class="count">{{ x.visitors.length }}</span><a class="more" routerLink="/visitors">See all &amp; history →</a></h2>
             <p class="blurb">{{ periodText() }}. Signed-in customers, most recent first, with how far they got.
               <span *ngIf="x.guestVisitors"> Plus {{ x.guestVisitors }} guest{{ x.guestVisitors === 1 ? '' : 's' }} who never signed in, so we can’t see who they are.</span></p>
             <div class="chips" role="group" aria-label="Filter visitors">
@@ -217,6 +218,7 @@ const STEP_LABEL: Record<string, string> = {
     .card { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; min-width: 0; }
     .card.wide { grid-column: 1 / -1; }
     h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .more { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--teal); text-decoration: none; }
     .count { font-size: 12px; background: var(--soft); color: var(--teal); border-radius: 999px; padding: 2px 8px; }
     .blurb { margin: 4px 0 12px; color: var(--muted); font-size: 13.5px; }
     .muted { color: var(--muted); font-size: 12.5px; }

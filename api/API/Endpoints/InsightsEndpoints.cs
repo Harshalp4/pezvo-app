@@ -271,6 +271,132 @@ public static class InsightsEndpoints
             }));
         });
 
+        // GET /api/admin/insights/visitors?from=2026-12-01&to=2026-12-09&filter=noorder&q=&page=1
+        // Every signed-in customer who used the app in the date range (IST days).
+        group.MapGet("/visitors", async (string? from, string? to, string? filter, string? q, int? page, AppDbContext db) =>
+        {
+            var todayIst = DateTime.UtcNow.Add(Ist).Date;
+            var fromDay = DateTime.TryParse(from, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f.Date : todayIst.AddDays(-29);
+            var toDay = DateTime.TryParse(to, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t.Date : todayIst;
+            if (toDay < fromDay) (fromDay, toDay) = (toDay, fromDay);
+            var fromUtc = DateTime.SpecifyKind(fromDay - Ist, DateTimeKind.Utc);
+            var toUtc = DateTime.SpecifyKind(toDay.AddDays(1) - Ist, DateTimeKind.Utc);
+            var term = (q ?? "").Trim();
+            var like = "%" + term.Replace("%", "").Replace("_", "") + "%";
+            var mode = filter is "noorder" or "ordered" or "new" ? filter : "all";
+            var size = 50;
+            var pg = Math.Max(1, page ?? 1);
+            var offset = (pg - 1) * size;
+
+            var rows = await db.Database.SqlQuery<VisitorListRow>($"""
+                SELECT * FROM (
+                  SELECT e."UserId", u."Name", u."Phone", u."CreatedAt" AS "JoinedAt",
+                         MIN(e."OccurredAt") AS "FirstSeen", MAX(e."OccurredAt") AS "LastSeen",
+                         (array_agg(e."Platform" ORDER BY e."OccurredAt" DESC))[1] AS "Platform",
+                         COUNT(DISTINCT COALESCE(e."SessionId", e."Id"::text))::int AS "Visits",
+                         COUNT(*)::int AS "Actions",
+                         MAX(CASE e."Name" WHEN 'order_placed' THEN 5 WHEN 'checkout_started' THEN 4
+                                           WHEN 'item_added' THEN 3 WHEN 'service_viewed' THEN 2 ELSE 1 END)::int AS "Step",
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9
+                            AND o."CreatedAt" >= {fromUtc} AND o."CreatedAt" < {toUtc})::int AS "OrdersInRange",
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9)::int AS "TotalOrders",
+                         COUNT(*) OVER ()::int AS "Total"
+                  FROM "AppEvents" e
+                  JOIN "Users" u ON u."Id" = e."UserId"
+                  WHERE e."OccurredAt" >= {fromUtc} AND e."OccurredAt" < {toUtc}
+                    AND u."IsDeleted" = false AND u."Role" = 0
+                    AND ({term} = '' OR u."Name" ILIKE {like} OR u."Phone" LIKE {like})
+                  GROUP BY e."UserId", u."Name", u."Phone", u."CreatedAt"
+                ) v
+                WHERE {mode} = 'all'
+                   OR ({mode} = 'noorder' AND v."OrdersInRange" = 0)
+                   OR ({mode} = 'ordered' AND v."OrdersInRange" > 0)
+                   OR ({mode} = 'new' AND v."JoinedAt" >= {fromUtc})
+                ORDER BY v."LastSeen" DESC
+                LIMIT {size} OFFSET {offset}
+                """).ToListAsync();
+
+            // COUNT(*) OVER () runs before the outer filter, so count filtered rows separately.
+            var total = (await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*)::int AS "Value" FROM (
+                  SELECT e."UserId", u."CreatedAt",
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9
+                            AND o."CreatedAt" >= {fromUtc} AND o."CreatedAt" < {toUtc}) AS oc
+                  FROM "AppEvents" e JOIN "Users" u ON u."Id" = e."UserId"
+                  WHERE e."OccurredAt" >= {fromUtc} AND e."OccurredAt" < {toUtc}
+                    AND u."IsDeleted" = false AND u."Role" = 0
+                    AND ({term} = '' OR u."Name" ILIKE {like} OR u."Phone" LIKE {like})
+                  GROUP BY e."UserId", u."CreatedAt"
+                ) v
+                WHERE {mode} = 'all' OR ({mode} = 'noorder' AND v.oc = 0)
+                   OR ({mode} = 'ordered' AND v.oc > 0) OR ({mode} = 'new' AND v."CreatedAt" >= {fromUtc})
+                """).ToListAsync()).FirstOrDefault();
+
+            string[] stepNames = ["", "Opened the app", "Looked at a service", "Added an item", "Reached checkout", "Placed an order"];
+            return Results.Ok(ApiResponse<object>.Ok(new
+            {
+                from = fromDay.ToString("yyyy-MM-dd"),
+                to = toDay.ToString("yyyy-MM-dd"),
+                page = pg,
+                pageSize = size,
+                total,
+                items = rows.Select(r => new
+                {
+                    userId = r.UserId,
+                    name = r.Name,
+                    phone = r.Phone,
+                    joinedAt = r.JoinedAt,
+                    firstSeen = r.FirstSeen,
+                    lastSeen = r.LastSeen,
+                    platform = r.Platform,
+                    visits = r.Visits,
+                    actions = r.Actions,
+                    furthest = stepNames[Math.Clamp(r.Step, 1, 5)],
+                    ordersInRange = r.OrdersInRange,
+                    totalOrders = r.TotalOrders,
+                    isNew = r.JoinedAt >= fromUtc,
+                }),
+            }));
+        });
+
+        // GET /api/admin/insights/visitors/{userId}: one customer's app history.
+        group.MapGet("/visitors/{userId:guid}", async (Guid userId, AppDbContext db) =>
+        {
+            var user = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.Id, u.Name, u.Phone, u.CreatedAt })
+                .FirstOrDefaultAsync();
+            if (user == null) return Results.NotFound(ApiResponse.Fail("Customer not found"));
+
+            var events = await db.AppEvents.AsNoTracking()
+                .Where(e => e.UserId == userId)
+                .OrderByDescending(e => e.OccurredAt)
+                .Take(500)
+                .Select(e => new { e.Name, e.Screen, e.Platform, e.SessionId, e.OccurredAt, e.PropertiesJson })
+                .ToListAsync();
+            var orders = await db.Orders.AsNoTracking()
+                .Where(o => o.UserId == userId)
+                .OrderByDescending(o => o.CreatedAt)
+                .Take(50)
+                .Select(o => new { o.Id, o.OrderNumber, o.CreatedAt, status = o.Status.ToString(), o.TotalAmount })
+                .ToListAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(new
+            {
+                user = new { userId = user.Id, user.Name, user.Phone, joinedAt = user.CreatedAt },
+                events = events.Select(e => new
+                {
+                    name = e.Name,
+                    screen = e.Screen,
+                    platform = e.Platform,
+                    session = e.SessionId,
+                    at = e.OccurredAt,
+                    detail = e.Name == "screen_viewed" ? e.Screen : Detail(e.Name, e.PropertiesJson),
+                }),
+                orders,
+            }));
+        });
+
         return group;
     }
 
@@ -279,6 +405,28 @@ public static class InsightsEndpoints
             SELECT COUNT(DISTINCT COALESCE("UserId"::text, "AnonymousId"))::int AS "Value"
             FROM "AppEvents" WHERE "Name" = {name} AND "OccurredAt" >= {from} AND "OccurredAt" < {to}
             """).ToListAsync()).FirstOrDefault();
+
+    /// One short human line from an event's properties (no personal data is stored there).
+    private static string? Detail(string name, string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var p = doc.RootElement;
+            string? S(string k) => p.TryGetProperty(k, out var v) ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString()) : null;
+            return name switch
+            {
+                "search" => S("term") is { } term ? $"“{term}”" + (S("found") == "False" || S("found") == "false" ? " · no result" : "") : null,
+                "service_viewed" or "home_service_tapped" => S("service_name"),
+                "item_added" or "item_removed" => S("item_name") is { } item ? $"{item} · {S("service_name")}" : S("service_name"),
+                "checkout_started" => S("subtotal") is { } st ? $"{S("items") ?? "?"} items · ₹{(decimal.TryParse(st, NumberStyles.Any, CultureInfo.InvariantCulture, out var sv) ? sv.ToString("0.##", CultureInfo.InvariantCulture) : st)}" : null,
+                "order_placed" => S("order_number"),
+                "coupon_applied" => S("code"),
+                _ => null,
+            };
+        }
+        catch (JsonException) { return null; }
+    }
 
     private static string SourceLabel(string? leadSource, string? utm)
     {
@@ -309,6 +457,22 @@ public static class InsightsEndpoints
 
     private sealed class KeyCount { public string Key { get; set; } = ""; public int Count { get; set; } }
     private sealed class StepPlatformCount { public string Step { get; set; } = ""; public string Platform { get; set; } = ""; public int Count { get; set; } }
+    private sealed class VisitorListRow
+    {
+        public Guid UserId { get; set; }
+        public string? Name { get; set; }
+        public string Phone { get; set; } = "";
+        public DateTime JoinedAt { get; set; }
+        public DateTime FirstSeen { get; set; }
+        public DateTime LastSeen { get; set; }
+        public string Platform { get; set; } = "";
+        public int Visits { get; set; }
+        public int Actions { get; set; }
+        public int Step { get; set; }
+        public int OrdersInRange { get; set; }
+        public int TotalOrders { get; set; }
+        public int Total { get; set; }
+    }
     private sealed class VisitorRow
     {
         public Guid UserId { get; set; }

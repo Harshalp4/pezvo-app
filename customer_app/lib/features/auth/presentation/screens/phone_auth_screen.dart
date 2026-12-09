@@ -141,6 +141,19 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
   // ── OTP digit handling ──────────────────────────────────────────────────────
 
   void _onOtpDigitChanged(int index, String value) {
+    // A whole code arrived at once (iPhone/Android SMS autofill or paste):
+    // spread it across the boxes from this one onwards.
+    if (value.length > 1) {
+      final digits = value.replaceAll(RegExp(r'\D'), '');
+      for (var i = 0; i < digits.length && index + i < 6; i++) {
+        _otpControllers[index + i].text = digits[i];
+      }
+      final last = (index + digits.length - 1).clamp(0, 5);
+      _otpFocusNodes[last].requestFocus();
+      setState(() {});
+      if (_isOtpComplete) _verify();
+      return;
+    }
     if (value.length == 1 && index < 5) {
       _otpFocusNodes[index + 1].requestFocus();
     }
@@ -391,9 +404,14 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                             focusNode: _otpFocusNodes[index],
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
-                            maxLength: 1,
+                            // The SMS code is offered above the keyboard on
+                            // iPhone and Android; the first box takes it all.
+                            autofillHints: index == 0
+                                ? const [AutofillHints.oneTimeCode]
+                                : null,
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(6),
                             ],
                             style: TextStyle(
                               color: context.colors.textPrimary,

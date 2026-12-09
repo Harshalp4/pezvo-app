@@ -33,6 +33,7 @@ export class ShellComponent implements OnInit {
     { section: 'Orders & shop', label: 'Facility desk', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Shop work: receive, clean, pack, dispatch' },
     { section: 'Orders & shop', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
     { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Visitors, drop-offs, who to call back' },
+    { section: 'Customers', label: 'App visitors', icon: 'eye', route: '/visitors', perm: 'customers.view', hint: 'Who opened the app, with full history' },
     { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, wallet, coins, history' },
     { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callback requests from the website' },
     { section: 'Team', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view', hint: 'Rider list, live status, earnings' },
@@ -62,6 +63,7 @@ export class ShellComponent implements OnInit {
   /** 24×24 stroke icons (Lucide-style outlines), one path each. */
   readonly icons: Record<string, string> = {
     insights: 'M3 3v18h18 M7 15l4-4 3 3 5-6',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
     dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
     orders: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
     plus: 'M12 5v14 M5 12h14',
