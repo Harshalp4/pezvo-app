@@ -1336,6 +1336,36 @@ namespace Pezvo.API.Migrations
                     b.ToTable("DailyMessages");
                 });
 
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.DeviceToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DeviceTokens");
+                });
+
             modelBuilder.Entity("Pezvo.API.Domain.Entities.Expense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4158,6 +4188,15 @@ namespace Pezvo.API.Migrations
                     b.Navigation("UsedOnOrder");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.DeviceToken", b =>
+                {
+                    b.HasOne("Pezvo.API.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Pezvo.API.Domain.Entities.GamePlay", b =>

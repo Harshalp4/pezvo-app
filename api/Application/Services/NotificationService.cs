@@ -16,16 +16,19 @@ public class NotificationService : INotificationService
     private readonly IMapper _mapper;
     private readonly ILogger<NotificationService> _logger;
     private readonly IRealtimePusher _pusher;
+    private readonly IRepository<DeviceToken> _deviceRepo;
 
     public NotificationService(
         IRepository<Domain.Entities.Notification> notifRepo,
         IRepository<User> userRepo,
         IMapper mapper,
         ILogger<NotificationService> logger,
-        IRealtimePusher pusher)
+        IRealtimePusher pusher,
+        IRepository<DeviceToken> deviceRepo)
     {
         _notifRepo = notifRepo;
         _userRepo = userRepo;
+        _deviceRepo = deviceRepo;
         _mapper = mapper;
         _logger = logger;
         _pusher = pusher;
@@ -115,13 +118,13 @@ public class NotificationService : INotificationService
                 OrderId = orderId?.ToString(),
             });
 
-            // Send FCM
-            var user = await _userRepo.GetByIdAsync(userId);
-            if (user?.FcmToken != null)
+            // Send FCM to every device this person is signed in on.
+            var tokens = await TokensForAsync(_userRepo.Query().Where(u => u.Id == userId));
+            if (tokens.Count > 0)
             {
-                var message = new Message
+                var message = new MulticastMessage
                 {
-                    Token = user.FcmToken,
+                    Tokens = tokens,
                     Notification = new FirebaseAdmin.Messaging.Notification
                     {
                         Title = title,
@@ -134,7 +137,8 @@ public class NotificationService : INotificationService
                     }
                 };
 
-                await FirebaseMessaging.DefaultInstance.SendAsync(message);
+                var resp = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
+                await PruneDeadTokensAsync(tokens, resp);
             }
         }
         catch (Exception ex)
@@ -150,7 +154,7 @@ public class NotificationService : INotificationService
     {
         var users = await _userRepo.Query()
             .Where(u => u.IsActive && u.Role == UserRole.Customer)
-            .Select(u => new { u.Id, u.FcmToken })
+            .Select(u => new { u.Id })
             .ToListAsync();
 
         // One shared timestamp for the whole broadcast so the admin history can
@@ -191,16 +195,14 @@ public class NotificationService : INotificationService
         }
 
         // Push to devices that have an FCM token (max 500 tokens per multicast).
-        var tokens = users
-            .Where(u => !string.IsNullOrEmpty(u.FcmToken))
-            .Select(u => u.FcmToken!)
-            .ToList();
+        var tokens = await TokensForAsync(
+            _userRepo.Query().Where(u => u.IsActive && u.Role == UserRole.Customer));
         for (var i = 0; i < tokens.Count; i += 500)
         {
             var batch = tokens.Skip(i).Take(500).ToList();
             try
             {
-                await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(
+                var resp = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(
                     new MulticastMessage
                     {
                         Tokens = batch,
@@ -214,6 +216,7 @@ public class NotificationService : INotificationService
                             ["type"] = NotificationType.General.ToString(),
                         },
                     });
+                await PruneDeadTokensAsync(batch, resp);
             }
             catch (Exception ex)
             {
@@ -268,12 +271,9 @@ public class NotificationService : INotificationService
     {
         try
         {
-            var tokens = await _userRepo.Query()
+            var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
-                    && (u.Role == UserRole.Rider || u.Role == UserRole.Operator)
-                    && u.FcmToken != null && u.FcmToken != "")
-                .Select(u => u.FcmToken!)
-                .ToListAsync();
+                    && (u.Role == UserRole.Rider || u.Role == UserRole.Operator)));
             if (tokens.Count == 0) return;
 
             var title = isUrgent ? "⚡ URGENT pickup available" : "New pickup available";
@@ -396,12 +396,9 @@ public class NotificationService : INotificationService
     {
         try
         {
-            var tokens = await _userRepo.Query()
+            var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
-                    && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)
-                    && u.FcmToken != null && u.FcmToken != "")
-                .Select(u => u.FcmToken!)
-                .ToListAsync();
+                    && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)));
             await SendPickupPushAsync(tokens, "pickup_escalation", orderId, orderNumber, area,
                 "⚠️ Pickup overdue — please call",
                 $"Order {orderNumber}{(area != null ? $" · {area}" : "")} hasn't been picked up. Call the rider/customer.",
@@ -424,19 +421,12 @@ public class NotificationService : INotificationService
     {
         if (assignedUserId.HasValue)
         {
-            var token = await _userRepo.Query()
-                .Where(u => u.Id == assignedUserId.Value && u.IsActive
-                    && u.FcmToken != null && u.FcmToken != "")
-                .Select(u => u.FcmToken!)
-                .FirstOrDefaultAsync();
-            return token != null ? new List<string> { token } : new List<string>();
+            return await TokensForAsync(_userRepo.Query()
+                .Where(u => u.Id == assignedUserId.Value && u.IsActive));
         }
         // No assignee yet → remind the operator pool.
-        return await _userRepo.Query()
-            .Where(u => u.IsActive && u.Role == UserRole.Operator
-                && u.FcmToken != null && u.FcmToken != "")
-            .Select(u => u.FcmToken!)
-            .ToListAsync();
+        return await TokensForAsync(_userRepo.Query()
+            .Where(u => u.IsActive && u.Role == UserRole.Operator));
     }
 
     private async Task SendPickupPushAsync(
@@ -507,5 +497,45 @@ public class NotificationService : INotificationService
         }
         _logger.LogInformation("Pickup {Type} ({Siren}) sent to {Count} devices for order {OrderNumber}",
             type, siren ? "siren" : "normal", tokens.Count, orderNumber);
+    }
+
+    /// Push tokens for a set of people: every registered device, plus the
+    /// older single User.FcmToken (accounts not seen since multi-device).
+    private async Task<List<string>> TokensForAsync(IQueryable<User> users)
+    {
+        var ids = users.Select(u => u.Id);
+        var devices = await _deviceRepo.Query()
+            .Where(d => ids.Contains(d.UserId))
+            .Select(d => d.Token)
+            .ToListAsync();
+        var legacy = await users
+            .Where(u => u.FcmToken != null && u.FcmToken != "")
+            .Select(u => u.FcmToken!)
+            .ToListAsync();
+        return devices.Concat(legacy).Distinct().ToList();
+    }
+
+    /// Forget tokens Firebase says are gone (app uninstalled, browser
+    /// permission revoked), so we stop sending to them.
+    private async Task PruneDeadTokensAsync(List<string> tokens, BatchResponse resp)
+    {
+        try
+        {
+            var dead = new List<string>();
+            for (var i = 0; i < resp.Responses.Count && i < tokens.Count; i++)
+            {
+                var code = resp.Responses[i].Exception?.MessagingErrorCode;
+                if (code is MessagingErrorCode.Unregistered or MessagingErrorCode.SenderIdMismatch)
+                    dead.Add(tokens[i]);
+            }
+            if (dead.Count == 0) return;
+            var rows = await _deviceRepo.Query().Where(d => dead.Contains(d.Token)).ToListAsync();
+            foreach (var r in rows) _deviceRepo.Remove(r);
+            await _deviceRepo.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Pruning dead push tokens failed");
+        }
     }
 }

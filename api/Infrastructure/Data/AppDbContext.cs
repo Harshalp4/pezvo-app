@@ -45,6 +45,7 @@ public class AppDbContext : DbContext
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<Testimonial> Testimonials => Set<Testimonial>();
     public DbSet<AppEvent> AppEvents => Set<AppEvent>();
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
     public DbSet<GiftCard> GiftCards => Set<GiftCard>();
     public DbSet<GarmentPiece> GarmentPieces => Set<GarmentPiece>();
     public DbSet<PieceEvent> PieceEvents => Set<PieceEvent>();
@@ -61,6 +62,8 @@ public class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        await SyncDeviceTokensAsync(cancellationToken);
+
         var entries = ChangeTracker.Entries()
             .Where(e => e.State == EntityState.Modified);
 
@@ -72,5 +75,50 @@ public class AppDbContext : DbContext
         }
 
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    /// Every place that saves User.FcmToken (logins, PATCH /me/fcm-token,
+    /// logout, account delete) also keeps the per-device list in step, so a
+    /// person signed in on phone and web gets pushes on both.
+    private async Task SyncDeviceTokensAsync(CancellationToken ct)
+    {
+        var users = ChangeTracker.Entries<User>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .ToList();
+        foreach (var e in users)
+        {
+            var prop = e.Property(u => u.FcmToken);
+            var newToken = string.IsNullOrWhiteSpace(e.Entity.FcmToken) ? null : e.Entity.FcmToken.Trim();
+            var oldToken = e.State == EntityState.Modified ? prop.OriginalValue : null;
+
+            // Account switched off or deleted: forget all its devices.
+            if (e.State == EntityState.Modified && !e.Entity.IsActive)
+            {
+                var all = await DeviceTokens.Where(d => d.UserId == e.Entity.Id).ToListAsync(ct);
+                DeviceTokens.RemoveRange(all);
+                continue;
+            }
+            if (e.State == EntityState.Modified && !prop.IsModified) continue;
+
+            // Signed out. Logout revokes every refresh token for the account
+            // (all devices end up signed out), so stop pushing to all of them.
+            if (newToken == null && !string.IsNullOrWhiteSpace(oldToken))
+            {
+                var gone = await DeviceTokens.Where(d => d.UserId == e.Entity.Id).ToListAsync(ct);
+                DeviceTokens.RemoveRange(gone);
+                continue;
+            }
+            if (newToken == null) continue;
+
+            var row = DeviceTokens.Local.FirstOrDefault(d => d.Token == newToken)
+                      ?? await DeviceTokens.FirstOrDefaultAsync(d => d.Token == newToken, ct);
+            if (row == null)
+                DeviceTokens.Add(new DeviceToken { Id = Guid.NewGuid(), UserId = e.Entity.Id, Token = newToken });
+            else
+            {
+                row.UserId = e.Entity.Id; // same phone, different account → moves over
+                row.UpdatedAt = DateTime.UtcNow;
+            }
+        }
     }
 }
