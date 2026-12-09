@@ -336,8 +336,12 @@ public class AuthService : IAuthService
         if (phone == null || password.Length == 0 || password.Length > 128)
             return Result<AuthResponse>.Unauthorized(WrongLogin);
 
+        // Older staff rows store the bare 10 digits (or 91XXXXXXXXXX); newer
+        // ones store +91XXXXXXXXXX. Match any of them.
+        var bare = phone[3..];
+        var with91 = "91" + bare;
         var user = await _userRepo.FirstOrDefaultAsync(u =>
-            u.Phone == phone
+            (u.Phone == phone || u.Phone == bare || u.Phone == with91)
             && (u.Role == UserRole.Rider || u.Role == UserRole.FacilityStaff || u.Role == UserRole.Operator));
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
