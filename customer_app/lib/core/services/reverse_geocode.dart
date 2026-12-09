@@ -69,13 +69,37 @@ Future<Placemark?> _osmReverse(double lat, double lon) async {
   }
 }
 
-/// Map tiles for the small address maps. CARTO's Voyager basemap (built on
-/// OpenStreetMap data) is free with attribution and, unlike
-/// tile.openstreetmap.org, doesn't block app traffic, so it loads on phones.
-const mapTileUrl =
-    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const mapTileSubdomains = ['a', 'b', 'c', 'd'];
-const mapAttribution = '© OpenStreetMap © CARTO';
+/// Map tiles for the small address maps. Default: OpenStreetMap's own tiles
+/// (free, no key; fine for low traffic with our app's user agent). CARTO
+/// stopped serving keyless tiles ("API KEY REQUIRED"). Admin → Settings →
+/// Integrations can point the app at a keyed provider (MapTiler, Stadia…)
+/// with no app release: `map_tile_url` + `map_tile_attribution`.
+const defaultMapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const defaultMapAttribution = '© OpenStreetMap contributors';
+
+class MapTiles {
+  final String url;
+  final String attribution;
+  final List<String> subdomains;
+  const MapTiles(this.url, this.attribution, this.subdomains);
+
+  /// Retina tiles only when the provider has an {r} slot (else 4× requests).
+  bool get supportsRetina => url.contains('{r}');
+}
+
+/// Server value if it is a usable https tile template, else the default.
+MapTiles mapTilesFrom(String? url, String? attribution) {
+  final u = (url ?? '').trim();
+  final ok = u.startsWith('https://') &&
+      u.contains('{z}') && u.contains('{x}') && u.contains('{y}');
+  if (!ok) return const MapTiles(defaultMapTileUrl, defaultMapAttribution, []);
+  final a = (attribution ?? '').trim();
+  return MapTiles(
+    u,
+    a.isEmpty ? defaultMapAttribution : a,
+    u.contains('{s}') ? const ['a', 'b', 'c'] : const [],
+  );
+}
 
 /// One address read from a map point, split the same way as the address form,
 /// so the text on the map and the filled fields always match.

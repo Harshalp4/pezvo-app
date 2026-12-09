@@ -13,6 +13,7 @@ interface NavItem {
   route: string;
   section: string;
   perm?: string; // permission key required to see this item
+  hint?: string; // what the page is for (tooltip)
 }
 
 @Component({
@@ -23,42 +24,44 @@ interface NavItem {
   styleUrl: './shell.component.scss',
 })
 export class ShellComponent implements OnInit {
-  // Ordered by how often each page is used: daily work first, set-up and
-  // admin pages last. Settings lives under Admin, not Marketing.
+  // Grouped by purpose, most-used first. Each item has a one-line "what is
+  // this for" hint (tooltip), and each section a short purpose line.
   readonly nav: NavItem[] = [
-    { section: 'Daily work', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view' },
-    { section: 'Daily work', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view' },
-    { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create' },
-    { section: 'Daily work', label: 'Facility desk', icon: 'store', route: '/facility', perm: 'facility.desk' },
-    { section: 'Daily work', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view' },
-    { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create' },
-    { section: 'People', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view' },
-    { section: 'People', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view' },
-    { section: 'People', label: 'Staff & logins', icon: 'user', route: '/staff', perm: 'staff.view' },
-    { section: 'Set-up', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage' },
-    { section: 'Set-up', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage' },
-    { section: 'Set-up', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view' },
-    { section: 'Set-up', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view' },
-    { section: 'Marketing', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view' },
-    { section: 'Marketing', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view' },
-    { section: 'Marketing', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view' },
-    { section: 'Marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view' },
-    { section: 'Marketing', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage' },
-    { section: 'Marketing', label: 'Broadcast', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage' },
-    { section: 'Marketing', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage' },
-    { section: 'Money', label: 'Profit & earnings', icon: 'trend', route: '/finance/pnl', perm: 'finance.view' },
-    { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view' },
-    { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view' },
-    { section: 'Admin', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage' },
-    { section: 'Admin', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage' },
-    { section: 'Admin', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage' },
-    { section: 'Admin', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage' },
+    { section: 'Orders & shop', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today’s numbers at a glance' },
+    { section: 'Orders & shop', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Every order: find, check status, update' },
+    { section: 'Orders & shop', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book an order for a customer (phone or walk-in)' },
+    { section: 'Orders & shop', label: 'Facility desk', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Shop work: receive, clean, pack, dispatch' },
+    { section: 'Orders & shop', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
+    { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Visitors, drop-offs, who to call back' },
+    { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, wallet, coins, history' },
+    { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callback requests from the website' },
+    { section: 'Team', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view', hint: 'Rider list, live status, earnings' },
+    { section: 'Team', label: 'Staff & logins', icon: 'user', route: '/staff', perm: 'staff.view', hint: 'Ops app logins for riders and shop staff' },
+    { section: 'Offers & marketing', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
+    { section: 'Offers & marketing', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add money to a wallet' },
+    { section: 'Offers & marketing', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'Big images in the app and website' },
+    { section: 'Offers & marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar at the top of the app' },
+    { section: 'Offers & marketing', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'Popup shown to new visitors' },
+    { section: 'Offers & marketing', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message every customer at once' },
+    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'What we clean: services and garment types' },
+    { section: 'Services & prices', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage', hint: 'Price per item for each service' },
+    { section: 'Services & prices', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times customers can choose' },
+    { section: 'Services & prices', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes and areas we serve' },
+    { section: 'Services & prices', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage', hint: 'Garment care terms customers accept' },
+    { section: 'Money', label: 'Profit & earnings', icon: 'trend', route: '/finance/pnl', perm: 'finance.view', hint: 'Revenue, costs and profit' },
+    { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view', hint: 'Record business expenses' },
+    { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view', hint: 'Rider and staff payments' },
+    { section: 'Admin', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage', hint: 'Charges, rewards, garment tags, app updates' },
+    { section: 'Admin', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage', hint: 'Who can sign in to this admin' },
+    { section: 'Admin', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage', hint: 'What each admin role can see' },
+    { section: 'Admin', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'Crashes and errors from the apps' },
   ];
 
-  readonly sections = ['Daily work', 'People', 'Set-up', 'Marketing', 'Money', 'Admin'];
+  readonly sections = ['Orders & shop', 'Customers', 'Team', 'Offers & marketing', 'Services & prices', 'Money', 'Admin'];
 
   /** 24×24 stroke icons (Lucide-style outlines), one path each. */
   readonly icons: Record<string, string> = {
+    insights: 'M3 3v18h18 M7 15l4-4 3 3 5-6',
     dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
     orders: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
     plus: 'M12 5v14 M5 12h14',

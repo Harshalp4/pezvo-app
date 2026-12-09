@@ -10,6 +10,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:pezvo_app/core/services/reverse_geocode.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_text_styles.dart';
@@ -512,9 +513,10 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                           ),
                           children: [
                             TileLayer(
-                              urlTemplate: mapTileUrl,
-                              subdomains: mapTileSubdomains,
-                              retinaMode: RetinaMode.isHighDensity(context),
+                              urlTemplate: ref.watch(appConfigProvider).mapTiles.url,
+                              subdomains: ref.watch(appConfigProvider).mapTiles.subdomains,
+                              retinaMode: ref.watch(appConfigProvider).mapTiles.supportsRetina &&
+                                  RetinaMode.isHighDensity(context),
                               userAgentPackageName: 'com.pezvo.customer',
                             ),
                           ],
@@ -556,12 +558,12 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                           ),
                         ),
                       ),
-                      const Positioned(
+                      Positioned(
                         top: 8,
                         right: 8,
                         child: Text(
-                          mapAttribution,
-                          style: TextStyle(fontSize: 9, color: Colors.black54),
+                          ref.watch(appConfigProvider).mapTiles.attribution,
+                          style: const TextStyle(fontSize: 9, color: Colors.black54),
                         ),
                       ),
 

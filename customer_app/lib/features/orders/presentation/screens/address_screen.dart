@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:pezvo_app/core/services/reverse_geocode.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_app/core/constants/api_constants.dart';
@@ -207,9 +208,10 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate: mapTileUrl,
-                        subdomains: mapTileSubdomains,
-                        retinaMode: RetinaMode.isHighDensity(context),
+                        urlTemplate: ref.watch(appConfigProvider).mapTiles.url,
+                        subdomains: ref.watch(appConfigProvider).mapTiles.subdomains,
+                        retinaMode: ref.watch(appConfigProvider).mapTiles.supportsRetina &&
+                            RetinaMode.isHighDensity(context),
                         userAgentPackageName: 'com.pezvo.customer',
                       ),
                       MarkerLayer(

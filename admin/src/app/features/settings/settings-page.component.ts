@@ -285,8 +285,17 @@ const SECTIONS: Section[] = [
   {
     id: 'integrations', area: 'System',
     title: 'Integrations',
-    blurb: 'Keys for outside services. Stored on the server, never sent to the apps.',
-    groups: [],
+    blurb: 'Outside services the apps use.',
+    groups: [
+      {
+        title: 'Address map',
+        note: 'Blank = free OpenStreetMap tiles (fine while traffic is small). For more traffic, paste a tile address from a map provider such as MapTiler. Changes reach the app without a new release.',
+        fields: [
+          { key: 'map_tile_url', label: 'Map tile address', type: 'text', wide: true, hint: 'Must start with https:// and contain {z}, {x} and {y}. Example: https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=YOUR_KEY', def: '' },
+          { key: 'map_tile_attribution', label: 'Map credit line', type: 'text', wide: true, hint: 'Shown on the map, as the provider asks. Blank = © OpenStreetMap contributors.', def: '' },
+        ],
+      },
+    ],
   },
 ];
 
@@ -666,6 +675,9 @@ export class SettingsPageComponent implements OnInit {
       if ((f.type ?? 'number') === 'number' && `${m[f.key]}`.trim() !== '' && !Number.isFinite(Number(m[f.key])))
         return { msg: `${f.label} must be a number.`, key: f.key };
     }
+    const tiles = (m['map_tile_url'] || '').trim();
+    if (tiles && !(tiles.startsWith('https://') && ['{z}', '{x}', '{y}'].every(t => tiles.includes(t))))
+      return { msg: 'Map tile address must start with https:// and contain {z}, {x} and {y}.', key: 'map_tile_url' };
     const starts = (m['festive_banner_starts'] || '').trim();
     const ends = (m['festive_banner_ends'] || '').trim();
     if (starts && ends && starts > ends)

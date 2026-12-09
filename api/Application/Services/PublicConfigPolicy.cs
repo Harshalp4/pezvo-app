@@ -49,6 +49,8 @@ public static class PublicConfigPolicy
         "loyalty_diamond_threshold",
         "loyalty_gold_threshold",
         "loyalty_platinum_threshold",
+        "map_tile_attribution",
+        "map_tile_url",
         "max_coin_redemption_percent",
         "min_app_version",
         "min_order_items",

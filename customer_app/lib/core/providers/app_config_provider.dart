@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/reverse_geocode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
 import 'package:pezvo_app/core/network/dio_client.dart';
@@ -12,6 +13,10 @@ class AppConfigState {
     : _values = values ?? const {};
 
   String? getString(String key) => _values[key];
+
+  /// Address-map tiles (server-switchable, see [mapTilesFrom]).
+  MapTiles get mapTiles =>
+      mapTilesFrom(_values['map_tile_url'], _values['map_tile_attribution']);
 
   int getInt(String key, {int fallback = 0}) {
     final v = _values[key];

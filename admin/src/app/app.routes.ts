@@ -146,6 +146,15 @@ export const routes: Routes = [
       },
       {
         // Callback requests from the marketing website.
+        path: 'insights',
+        canActivate: [permissionGuard],
+        data: { perm: 'customers.view' },
+        loadComponent: () =>
+          import('./features/insights/insights-page.component').then(
+            (m) => m.InsightsPageComponent
+          ),
+      },
+      {
         path: 'leads',
         canActivate: [permissionGuard],
         data: { perm: 'customers.view' },
