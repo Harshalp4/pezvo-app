@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:developer' as dev;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pezvo_app/firebase_options.dart';
 
 typedef FcmNotificationCallback = void Function(RemoteMessage message);
 typedef FcmTokenCallback = Future<void> Function(String token);
@@ -112,7 +113,9 @@ class FcmService {
     }
 
     try {
-      _currentToken = await FirebaseMessaging.instance.getToken();
+      _currentToken = await FirebaseMessaging.instance.getToken(
+        vapidKey: kIsWeb ? DefaultFirebaseOptions.webVapidKey : null,
+      );
       final token = _currentToken;
       if (token != null && token.isNotEmpty) {
         dev.log('[FCM] Token ready: ${token.substring(0, 10)}...', name: 'FCM');
