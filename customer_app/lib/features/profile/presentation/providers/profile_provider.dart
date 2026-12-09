@@ -120,6 +120,9 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
         isDefault: body['isDefault'] as bool? ?? false,
         latitude: body['latitude'] as double?,
         longitude: body['longitude'] as double?,
+        flatNumber: body['flatNumber'] as String?,
+        wing: body['wing'] as String?,
+        buildingName: body['buildingName'] as String?,
       );
     }
 

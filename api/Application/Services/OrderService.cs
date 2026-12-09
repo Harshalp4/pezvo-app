@@ -506,7 +506,7 @@ public class OrderService : IOrderService
             // rider/operator where to go and what to expect, at a glance.
             var fullAddress = pickupAddr == null
                 ? null
-                : string.Join(", ", new[] { pickupAddr.AddressLine1, pickupAddr.City }
+                : string.Join(", ", new[] { pickupAddr.FullLine1, pickupAddr.City }
                     .Where(s => !string.IsNullOrWhiteSpace(s)));
             var itemCount = items?.Sum(i => i.Quantity) ?? 0;
             await NotifyNewJobAvailableAsync(
@@ -1632,7 +1632,7 @@ public class OrderService : IOrderService
                 var rider = await _context.Set<Rider>().FirstOrDefaultAsync(r => r.Id == rid);
                 if (rider != null)
                 {
-                    var msg = $"Order #{order.OrderNumber}: pickup address changed to {address.AddressLine1}, {address.Pincode}.";
+                    var msg = $"Order #{order.OrderNumber}: pickup address changed to {address.FullLine1}, {address.Pincode}.";
                     await _pusher.PushToUserAsync(rider.UserId, "ReceiveNotification", new
                     {
                         title = "Pickup address changed",

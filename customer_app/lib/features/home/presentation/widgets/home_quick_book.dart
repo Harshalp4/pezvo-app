@@ -127,7 +127,7 @@ class HomeAddressHeader extends ConsumerWidget {
         address == null
             ? 'So we know where to come'
             : [
-              address.addressLine1,
+              address.line1Full,
               address.city,
             ].where((s) => s.trim().isNotEmpty).join(', ');
     return Row(

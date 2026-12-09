@@ -9,6 +9,9 @@ public class CreateAddressRequestValidator : AbstractValidator<CreateAddressRequ
     {
         RuleFor(x => x.Label).NotEmpty().MaximumLength(50);
         RuleFor(x => x.AddressLine1).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.FlatNumber).MaximumLength(40);
+        RuleFor(x => x.Wing).MaximumLength(20);
+        RuleFor(x => x.BuildingName).MaximumLength(120);
         RuleFor(x => x.AddressLine2).MaximumLength(200);
         RuleFor(x => x.City).NotEmpty().MaximumLength(100);
         RuleFor(x => x.Pincode).NotEmpty().Matches(@"^\d{6}$").WithMessage("Pincode must be 6 digits");

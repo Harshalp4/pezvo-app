@@ -11,6 +11,10 @@ public class AddressConfiguration : IEntityTypeConfiguration<Address>
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Label).HasMaxLength(50).IsRequired();
         builder.Property(a => a.AddressLine1).HasMaxLength(200).IsRequired();
+        builder.Property(a => a.FlatNumber).HasMaxLength(40);
+        builder.Property(a => a.Wing).HasMaxLength(20);
+        builder.Property(a => a.BuildingName).HasMaxLength(120);
+        builder.Ignore(a => a.FullLine1);
         builder.Property(a => a.AddressLine2).HasMaxLength(200);
         builder.Property(a => a.City).HasMaxLength(100).IsRequired();
         builder.Property(a => a.Pincode).HasMaxLength(6).IsRequired();

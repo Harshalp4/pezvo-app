@@ -1,3 +1,25 @@
+/// "Flat 302, B Wing, Sai Heights, Sector 19" — mirrors Address.Compose on
+/// the API so the app shows the same line riders see.
+String composeAddressLine1(
+  String? flat,
+  String? wing,
+  String? building,
+  String? line1,
+) {
+  final parts = <String>[];
+  final f = flat?.trim() ?? '';
+  if (f.isNotEmpty) parts.add(RegExp(r'^\d').hasMatch(f) ? 'Flat $f' : f);
+  final w = wing?.trim() ?? '';
+  if (w.isNotEmpty) {
+    parts.add(w.toLowerCase().contains('wing') ? w : '$w Wing');
+  }
+  final b = building?.trim() ?? '';
+  if (b.isNotEmpty) parts.add(b);
+  final l = line1?.trim() ?? '';
+  if (l.isNotEmpty) parts.add(l);
+  return parts.join(', ');
+}
+
 class AddressModel {
   final String id;
   final String label;
@@ -9,6 +31,9 @@ class AddressModel {
   final String type; // 'home' | 'work' | 'other'
   final double? latitude;
   final double? longitude;
+  final String? flatNumber;
+  final String? wing;
+  final String? buildingName;
 
   const AddressModel({
     required this.id,
@@ -21,7 +46,14 @@ class AddressModel {
     this.type = 'home',
     this.latitude,
     this.longitude,
+    this.flatNumber,
+    this.wing,
+    this.buildingName,
   });
+
+  /// Flat, wing and building first, then the street line.
+  String get line1Full =>
+      composeAddressLine1(flatNumber, wing, buildingName, addressLine1);
 
   factory AddressModel.fromJson(Map<String, dynamic> json) {
     return AddressModel(
@@ -40,6 +72,9 @@ class AddressModel {
       longitude:
           (json['longitude'] as num?)?.toDouble() ??
           (json['lng'] as num?)?.toDouble(),
+      flatNumber: json['flatNumber'] as String?,
+      wing: json['wing'] as String?,
+      buildingName: json['buildingName'] as String?,
     );
   }
 
@@ -55,12 +90,15 @@ class AddressModel {
       'type': type,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
+      if (flatNumber != null) 'flatNumber': flatNumber,
+      if (wing != null) 'wing': wing,
+      if (buildingName != null) 'buildingName': buildingName,
     };
   }
 
   String get fullAddress {
     final parts = <String>[
-      addressLine1,
+      line1Full,
       if (addressLine2 != null && addressLine2!.isNotEmpty) addressLine2!,
       city,
       if (pincode != null && pincode!.isNotEmpty) pincode!,

@@ -10,15 +10,22 @@ public record UpdateProfileRequest(
 
 public record AddressDto(
     Guid Id, string Label, string AddressLine1, string? AddressLine2,
-    string City, string Pincode, double Lat, double Lng, bool IsDefault);
+    string City, string Pincode, double Lat, double Lng, bool IsDefault,
+    string? FlatNumber = null, string? Wing = null, string? BuildingName = null,
+    string? FullLine1 = null);
 
 public record CreateAddressRequest(
     string Label, string AddressLine1, string? AddressLine2,
-    string City, string Pincode, double Lat, double Lng, bool IsDefault);
+    string City, string Pincode, double Lat, double Lng, bool IsDefault,
+    string? FlatNumber = null, string? Wing = null, string? BuildingName = null,
+    // The apps send the pin as latitude/longitude; accept both spellings.
+    double? Latitude = null, double? Longitude = null);
 
 public record UpdateAddressRequest(
     string? Label, string? AddressLine1, string? AddressLine2,
-    string? City, string? Pincode, double? Lat, double? Lng);
+    string? City, string? Pincode, double? Lat, double? Lng,
+    string? FlatNumber = null, string? Wing = null, string? BuildingName = null,
+    double? Latitude = null, double? Longitude = null);
 
 public record SavingsDto(
     decimal TotalSaved,

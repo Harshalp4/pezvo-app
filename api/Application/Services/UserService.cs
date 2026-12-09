@@ -148,6 +148,14 @@ public class UserService : IUserService
         }
 
         var address = _mapper.Map<Address>(request);
+        address.FlatNumber = NullIfBlank(address.FlatNumber);
+        address.Wing = NullIfBlank(address.Wing);
+        address.BuildingName = NullIfBlank(address.BuildingName);
+        if (address.Lat == 0 && address.Lng == 0 && request.Latitude.HasValue && request.Longitude.HasValue)
+        {
+            address.Lat = request.Latitude.Value;
+            address.Lng = request.Longitude.Value;
+        }
         address.Id = Guid.NewGuid();
         address.UserId = userId;
 
@@ -164,10 +172,16 @@ public class UserService : IUserService
         if (request.Label != null) address.Label = request.Label;
         if (request.AddressLine1 != null) address.AddressLine1 = request.AddressLine1;
         if (request.AddressLine2 != null) address.AddressLine2 = request.AddressLine2;
+        // Empty string clears the field; null leaves it unchanged.
+        if (request.FlatNumber != null) address.FlatNumber = NullIfBlank(request.FlatNumber);
+        if (request.Wing != null) address.Wing = NullIfBlank(request.Wing);
+        if (request.BuildingName != null) address.BuildingName = NullIfBlank(request.BuildingName);
         if (request.City != null) address.City = request.City;
         if (request.Pincode != null) address.Pincode = request.Pincode;
         if (request.Lat.HasValue) address.Lat = request.Lat.Value;
+        else if (request.Latitude.HasValue) address.Lat = request.Latitude.Value;
         if (request.Lng.HasValue) address.Lng = request.Lng.Value;
+        else if (request.Longitude.HasValue) address.Lng = request.Longitude.Value;
 
         _addressRepo.Update(address);
         await _addressRepo.SaveChangesAsync();
@@ -269,4 +283,7 @@ public class UserService : IUserService
         await _userRepo.SaveChangesAsync();
         return Result<bool>.Success(true);
     }
+
+    private static string? NullIfBlank(string? v) =>
+        string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 }

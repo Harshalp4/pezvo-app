@@ -379,7 +379,7 @@ public class RiderService : IRiderService
                 RealPhone(order.User?.Phone ?? "")),
             new RiderAssignmentAddressDto(
                 string.IsNullOrEmpty(order.Address.Label) ? null : order.Address.Label,
-                order.Address.AddressLine1,
+                order.Address.FullLine1,
                 order.Address.AddressLine2,
                 order.Address.City,
                 order.Address.Pincode,

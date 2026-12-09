@@ -309,7 +309,7 @@ class _AddressCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            address.addressLine1,
+            address.line1Full,
             style: AppTextStyles.body.copyWith(
               color: context.colors.textSecondary,
             ),

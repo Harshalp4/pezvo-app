@@ -301,8 +301,12 @@ class OrderAddressInfo {
     return OrderAddressInfo(
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
       label: json['label'] as String? ?? '',
+      // fullLine1 = flat, wing, building + street (newer API); else line 1.
       addressLine1:
-          json['addressLine1'] as String? ?? json['line1'] as String? ?? '',
+          json['fullLine1'] as String? ??
+          json['addressLine1'] as String? ??
+          json['line1'] as String? ??
+          '',
       addressLine2: json['addressLine2'] as String? ?? json['line2'] as String?,
       city: json['city'] as String? ?? '',
       pincode: json['pincode'] as String? ?? json['postalCode'] as String?,

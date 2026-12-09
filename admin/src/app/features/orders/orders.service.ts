@@ -79,6 +79,8 @@ export interface AddressInfo {
   id: string;
   label: string | null;
   addressLine1: string;
+  // Flat, wing, building + street (API composes it). Older addresses: line 1 only.
+  fullLine1?: string | null;
   addressLine2: string | null;
   city: string;
   pincode: string;

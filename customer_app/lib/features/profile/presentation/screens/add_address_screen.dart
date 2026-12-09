@@ -35,6 +35,10 @@ class AddAddressScreen extends ConsumerStatefulWidget {
 
 class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
   final _formKey = GlobalKey<FormState>();
+  // Typed by the customer: the map pin can't tell flat, wing or building.
+  final _flatController = TextEditingController();
+  final _wingController = TextEditingController();
+  final _buildingController = TextEditingController();
   final _line1Controller = TextEditingController();
   final _line2Controller = TextEditingController();
   final _cityController = TextEditingController();
@@ -103,6 +107,9 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
   void dispose() {
     _pinDebounce?.cancel();
     _pincodeController.removeListener(_onPincodeChanged);
+    _flatController.dispose();
+    _wingController.dispose();
+    _buildingController.dispose();
     _line1Controller.dispose();
     _line2Controller.dispose();
     _cityController.dispose();
@@ -260,8 +267,16 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
       'state': _stateController.text.trim(),
       'pincode': _pincodeController.text.trim(),
       'isDefault': _isDefault,
+      'flatNumber': _flatController.text.trim(),
+      if (_wingController.text.trim().isNotEmpty)
+        'wing': _wingController.text.trim(),
+      if (_buildingController.text.trim().isNotEmpty)
+        'buildingName': _buildingController.text.trim(),
+      // Older API builds read lat/lng; newer ones accept both.
       if (_latitude != null) 'latitude': _latitude,
       if (_longitude != null) 'longitude': _longitude,
+      if (_latitude != null) 'lat': _latitude,
+      if (_longitude != null) 'lng': _longitude,
     };
 
     // Guest booking: keep the address in the booking; it's saved to their
@@ -284,6 +299,15 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
               type: _selectedLabel.toLowerCase(),
               latitude: _latitude,
               longitude: _longitude,
+              flatNumber: _flatController.text.trim(),
+              wing:
+                  _wingController.text.trim().isEmpty
+                      ? null
+                      : _wingController.text.trim(),
+              buildingName:
+                  _buildingController.text.trim().isEmpty
+                      ? null
+                      : _buildingController.text.trim(),
             ),
           );
       setState(() => _isSaving = false);
@@ -691,15 +715,72 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
 
               const SizedBox(height: 20),
 
-              // ── Address Line 1 ──
+              // ── Flat, wing, building (typed — the map can't know these) ──
+              Text(
+                'The map finds your street. Add your flat and building so the rider reaches your door.',
+                style: AppTextStyles.body.copyWith(
+                  color: context.colors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: PezvoTextField(
+                      label: 'Flat / House no.',
+                      hint: 'e.g. 302',
+                      controller: _flatController,
+                      textInputAction: TextInputAction.next,
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Enter your flat or house number';
+                        }
+                        if (v.trim().length > 40) return 'Too long';
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: PezvoTextField(
+                      label: 'Wing (optional)',
+                      hint: 'e.g. B',
+                      controller: _wingController,
+                      textInputAction: TextInputAction.next,
+                      validator: (v) =>
+                          (v != null && v.trim().length > 20) ? 'Too long' : null,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+
               PezvoTextField(
-                label: 'Address Line 1',
-                hint: 'House/flat number, street name',
+                label: 'Building / Society name',
+                hint: 'e.g. Sai Heights CHS',
+                controller: _buildingController,
+                textInputAction: TextInputAction.next,
+                validator: (v) =>
+                    (v != null && v.trim().length > 120) ? 'Too long' : null,
+              ),
+
+              const SizedBox(height: 14),
+
+              // ── Street (filled from the map pin) ──
+              PezvoTextField(
+                label: 'Street / road',
+                hint: 'Filled from the map — edit if needed',
                 controller: _line1Controller,
                 textInputAction: TextInputAction.next,
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
-                    return 'Address is required';
+                    return 'Street or road is required';
                   }
                   return null;
                 },
@@ -707,10 +788,10 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
 
               const SizedBox(height: 14),
 
-              // ── Address Line 2 ──
+              // ── Landmark ──
               PezvoTextField(
-                label: 'Address Line 2 (optional)',
-                hint: 'Landmark, area',
+                label: 'Area / landmark (optional)',
+                hint: 'e.g. Sector 19, near D-Mart',
                 controller: _line2Controller,
                 textInputAction: TextInputAction.next,
               ),

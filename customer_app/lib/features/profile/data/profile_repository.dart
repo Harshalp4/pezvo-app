@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/network/dio_client.dart';
+import '../../orders/domain/models/address_model.dart' show composeAddressLine1;
 
 // ── Address Model ──────────────────────────────────────────────────────────────
 
@@ -17,6 +18,9 @@ class AddressModel {
   final bool isDefault;
   final double? latitude;
   final double? longitude;
+  final String? flatNumber;
+  final String? wing;
+  final String? buildingName;
 
   const AddressModel({
     required this.id,
@@ -28,7 +32,14 @@ class AddressModel {
     required this.isDefault,
     this.latitude,
     this.longitude,
+    this.flatNumber,
+    this.wing,
+    this.buildingName,
   });
+
+  /// Flat, wing and building first, then the street line.
+  String get line1Full =>
+      composeAddressLine1(flatNumber, wing, buildingName, addressLine1);
 
   factory AddressModel.fromJson(Map<String, dynamic> json) {
     return AddressModel(
@@ -41,8 +52,15 @@ class AddressModel {
       city: json['city'] as String? ?? '',
       pincode: json['pincode'] as String? ?? json['zip'] as String? ?? '',
       isDefault: json['isDefault'] as bool? ?? false,
-      latitude: (json['latitude'] as num?)?.toDouble(),
-      longitude: (json['longitude'] as num?)?.toDouble(),
+      latitude:
+          (json['latitude'] as num?)?.toDouble() ??
+          (json['lat'] as num?)?.toDouble(),
+      longitude:
+          (json['longitude'] as num?)?.toDouble() ??
+          (json['lng'] as num?)?.toDouble(),
+      flatNumber: json['flatNumber'] as String?,
+      wing: json['wing'] as String?,
+      buildingName: json['buildingName'] as String?,
     );
   }
 
@@ -56,6 +74,9 @@ class AddressModel {
     'isDefault': isDefault,
     if (latitude != null) 'latitude': latitude,
     if (longitude != null) 'longitude': longitude,
+    if (flatNumber != null) 'flatNumber': flatNumber,
+    if (wing != null) 'wing': wing,
+    if (buildingName != null) 'buildingName': buildingName,
   };
 
   AddressModel copyWith({

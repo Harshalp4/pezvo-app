@@ -130,7 +130,7 @@
           @if (o().address.label) {
             <div class="label">{{ o().address.label }}</div>
           }
-          <div>{{ o().address.addressLine1 }}</div>
+          <div>{{ o().address.fullLine1 || o().address.addressLine1 }}</div>
           @if (o().address.addressLine2) {
             <div>{{ o().address.addressLine2 }}</div>
           }

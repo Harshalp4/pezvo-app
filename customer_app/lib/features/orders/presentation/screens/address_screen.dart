@@ -629,7 +629,7 @@ class _AddressCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    address.addressLine1,
+                    address.line1Full,
                     style: AppTextStyles.bodySmall.copyWith(
                       color: context.colors.textSecondary,
                     ),
