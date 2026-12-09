@@ -35,6 +35,20 @@ import { BroadcastService, BroadcastHistory } from './broadcast.service';
         </div>
       </div>
 
+      <h2 class="hist-title">Send a test to one customer</h2>
+      <div class="card">
+        <p class="sub" style="margin:0">Checks that push is set up, then sends “Test from Pezvo” to every device that customer has notifications turned on for. Use your own number.</p>
+        <label>
+          <span class="lbl">Customer mobile number</span>
+          <input [(ngModel)]="testPhone" inputmode="tel" maxlength="16" placeholder="98765 43210" />
+        </label>
+        <div class="actions">
+          <button class="primary" (click)="sendTest()" [disabled]="testing || !testPhone.trim()">{{ testing ? 'Sending…' : 'Send test' }}</button>
+        </div>
+        <p class="ok" *ngIf="testOk">{{ testOk }}</p>
+        <p class="err" *ngIf="testErr">{{ testErr }}</p>
+      </div>
+
       <h2 class="hist-title">Sent notifications</h2>
       <p class="sub" *ngIf="!loadingHistory && history.length === 0">
         No notifications sent yet.
@@ -112,7 +126,29 @@ export class NotificationsPageComponent implements OnInit {
   history: (BroadcastHistory & { deleting?: boolean })[] = [];
   loadingHistory = false;
 
+  testPhone = '';
+  testing = false;
+  testOk = '';
+  testErr = '';
+
   constructor(private svc: BroadcastService) {}
+
+  sendTest(): void {
+    this.testing = true;
+    this.testOk = '';
+    this.testErr = '';
+    this.svc.testPush(this.testPhone).subscribe({
+      next: (r) => {
+        this.testing = false;
+        if (!r.pushReady) { this.testErr = 'Push is not set up on the server yet: the Firebase key was not found. Check the secret file and the Firebase__ServiceAccountKeyPath variable in Render.'; return; }
+        if (!r.found) { this.testErr = 'No customer with that number.'; return; }
+        if (r.devices === 0) { this.testErr = `${r.name || 'This customer'} has no device with notifications turned on. Turn them on in the app: Profile → Notifications.`; return; }
+        if (r.delivered > 0) this.testOk = `Sent to ${r.delivered} of ${r.devices} device${r.devices === 1 ? '' : 's'}. Check the phone or browser.`;
+        if (r.failed > 0) this.testErr = `${r.failed} device${r.failed === 1 ? '' : 's'} failed: ${r.errors.join(', ')}.`;
+      },
+      error: (e) => { this.testing = false; this.testErr = e?.error?.message || 'Could not send the test.'; },
+    });
+  }
 
   ngOnInit(): void {
     this.loadHistory();

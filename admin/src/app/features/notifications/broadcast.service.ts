@@ -7,6 +7,16 @@ interface ApiEnvelope<T> {
   data: T;
 }
 
+export interface TestPushResult {
+  pushReady: boolean;
+  found: boolean;
+  name?: string | null;
+  devices: number;
+  delivered: number;
+  failed: number;
+  errors: string[];
+}
+
 export interface BroadcastHistory {
   title: string;
   body: string;
@@ -20,6 +30,12 @@ export class BroadcastService {
   private readonly base = `${environment.apiBaseUrl}/api/admin/notifications`;
 
   constructor(private http: HttpClient) {}
+
+  testPush(phone: string): Observable<TestPushResult> {
+    return this.http
+      .post<ApiEnvelope<TestPushResult>>(`${this.base}/test`, { phone })
+      .pipe(map((r) => r.data));
+  }
 
   broadcast(title: string, body: string): Observable<number> {
     return this.http

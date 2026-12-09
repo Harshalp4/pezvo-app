@@ -10,6 +10,7 @@ import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/config/env_config.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:smart_auth/smart_auth.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
 class PhoneAuthScreen extends ConsumerStatefulWidget {
@@ -39,6 +40,37 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
   bool get _isPhoneValid => _phoneController.text.trim().length == 10;
   String get _otpCode => _otpControllers.map((c) => c.text).join();
   bool get _isOtpComplete => _otpCode.length == 6;
+
+  @override
+  void initState() {
+    super.initState();
+    // Android: offer the SIM number(s) in Google's Phone Number Hint sheet
+    // (no SIM permission needed). iPhone and web suggest the number from the
+    // keyboard instead, via autofillHints on the field.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _suggestNumber());
+  }
+
+  bool _hintShown = false;
+
+  Future<void> _suggestNumber() async {
+    if (_hintShown || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_otpSent || _phoneController.text.isNotEmpty) return;
+    _hintShown = true;
+    try {
+      final res = await SmartAuth.instance.requestPhoneNumberHint();
+      final number = res.data;
+      if (!mounted || !res.isSuccess || number == null) return;
+      final digits = IndianMobileFormatter.normalise(number);
+      if (digits.length != 10) return;
+      setState(() {
+        _phoneController.text = digits;
+        _phoneController.selection =
+            TextSelection.collapsed(offset: digits.length);
+      });
+    } catch (_) {
+      // No Play services or no SIM: the person just types it.
+    }
+  }
 
   @override
   void dispose() {
@@ -247,7 +279,12 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                         height: 50,
                         child: TextFormField(
                           controller: _phoneController,
-                          keyboardType: TextInputType.number,
+                          keyboardType: TextInputType.phone,
+                          autofillHints: const [
+                            AutofillHints.telephoneNumberNational,
+                            AutofillHints.telephoneNumber,
+                          ],
+                          onTap: _suggestNumber,
                           maxLength: 10,
                           autofocus: !_otpSent,
                           enabled: !_otpSent,
@@ -255,7 +292,7 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                           onFieldSubmitted:
                               (_) => _isPhoneValid ? _sendOtp() : null,
                           inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
+                            IndianMobileFormatter(),
                           ],
                           onChanged: (_) => setState(() {}),
                           style: TextStyle(
@@ -589,6 +626,32 @@ class _GradientButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// Keeps the phone field to a 10-digit Indian mobile, whatever arrives:
+/// typed digits, a pasted "+91 98765 43210", "09876543210" or a keyboard /
+/// SIM autofill of the full international number.
+class IndianMobileFormatter extends TextInputFormatter {
+  static String normalise(String raw) {
+    var d = raw.replaceAll(RegExp(r'\D'), '');
+    if (d.length == 12 && d.startsWith('91')) d = d.substring(2);
+    if (d.length == 11 && d.startsWith('0')) d = d.substring(1);
+    return d.length > 10 ? d.substring(0, 10) : d;
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final d = normalise(newValue.text);
+    if (d == newValue.text) return newValue;
+    return TextEditingValue(
+      text: d,
+      selection: TextSelection.collapsed(offset: d.length),
     );
   }
 }
