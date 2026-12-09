@@ -124,7 +124,7 @@ const STEP_LABEL: Record<string, string> = {
                 <thead><tr><th>Customer</th><th>Last seen</th><th>Got as far as</th><th>Orders</th><th></th></tr></thead>
                 <tbody>
                   <tr *ngFor="let v of filteredVisitors()">
-                    <td><b>{{ v.name || 'No name' }}</b><span class="badge" *ngIf="v.newCustomer">New</span><span class="muted block">{{ v.phone }} · {{ device(v.platform) }} · {{ v.visits }} visit{{ v.visits === 1 ? '' : 's' }}</span></td>
+                    <td><a class="who" [routerLink]="['/customers', v.userId]">{{ v.name || 'No name' }}</a><span class="badge" *ngIf="v.newCustomer">New</span><span class="muted block">{{ v.phone }} · {{ device(v.platform) }} · {{ v.visits }} visit{{ v.visits === 1 ? '' : 's' }}</span></td>
                     <td>{{ v.lastSeen | date: 'EEE d MMM, h:mm a' }}</td>
                     <td>{{ v.furthest }}</td>
                     <td>{{ v.orderedInPeriod ? 'Ordered' : (v.totalOrders ? v.totalOrders + ' before' : 'Never') }}</td>
@@ -144,7 +144,7 @@ const STEP_LABEL: Record<string, string> = {
               <thead><tr><th>Customer</th><th>When</th><th>Cart</th><th>Device</th><th></th></tr></thead>
               <tbody>
                 <tr *ngFor="let c of x.callBack">
-                  <td><b>{{ c.name || 'No name' }}</b><span class="muted block">{{ c.phone }} · {{ c.everOrdered ? 'Has ordered before' : 'Never ordered' }}</span></td>
+                  <td><a class="who" [routerLink]="['/customers', c.userId]">{{ c.name || 'No name' }}</a><span class="muted block">{{ c.phone }} · {{ c.everOrdered ? 'Has ordered before' : 'Never ordered' }}</span></td>
                   <td>{{ c.at | date: 'EEE, h:mm a' }}</td>
                   <td>{{ c.items ?? '–' }} items{{ c.subtotal != null ? ' · ₹' + (c.subtotal | number: '1.0-0') : '' }}</td>
                   <td>{{ device(c.platform) }}</td>
@@ -163,7 +163,7 @@ const STEP_LABEL: Record<string, string> = {
               <thead><tr><th>Customer</th><th>Last order</th><th>Orders</th><th>Spent</th><th></th></tr></thead>
               <tbody>
                 <tr *ngFor="let w of x.winBack">
-                  <td><b>{{ w.name || 'No name' }}</b><span class="muted block">{{ w.phone }}</span></td>
+                  <td><a class="who" [routerLink]="['/customers', w.userId]">{{ w.name || 'No name' }}</a><span class="muted block">{{ w.phone }}</span></td>
                   <td>{{ w.daysSince }} days ago</td>
                   <td>{{ w.orders }}</td>
                   <td>₹{{ w.spent | number: '1.0-0' }}</td>
@@ -218,6 +218,8 @@ const STEP_LABEL: Record<string, string> = {
     .card { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; min-width: 0; }
     .card.wide { grid-column: 1 / -1; }
     h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .who { font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-color: #b9cdd2; text-underline-offset: 3px; }
+    .who:hover { color: var(--teal); }
     .more { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--teal); text-decoration: none; }
     .count { font-size: 12px; background: var(--soft); color: var(--teal); border-radius: 999px; padding: 2px 8px; }
     .blurb { margin: 4px 0 12px; color: var(--muted); font-size: 13.5px; }

@@ -381,8 +381,29 @@ public static class InsightsEndpoints
                 .Select(o => new { o.Id, o.OrderNumber, o.CreatedAt, status = o.Status.ToString(), o.TotalAmount })
                 .ToListAsync();
 
+            // All-time figures (the event list itself is capped at 500).
+            var sum = (await db.Database.SqlQuery<ActivitySummaryRow>($"""
+                SELECT MIN("OccurredAt") AS "FirstSeen", MAX("OccurredAt") AS "LastSeen",
+                       COUNT(DISTINCT COALESCE("SessionId", "Id"::text))::int AS "Visits",
+                       COUNT(DISTINCT COALESCE("SessionId", "Id"::text)) FILTER (WHERE "OccurredAt" >= now() - interval '30 days')::int AS "Visits30",
+                       COUNT(*) FILTER (WHERE "Name" = 'checkout_started')::int AS "Checkouts",
+                       COUNT(*) FILTER (WHERE "Name" = 'search')::int AS "Searches",
+                       string_agg(DISTINCT "Platform", ',') AS "Platforms"
+                FROM "AppEvents" WHERE "UserId" = {userId}
+                """).ToListAsync()).FirstOrDefault();
+
             return Results.Ok(ApiResponse<object>.Ok(new
             {
+                summary = sum == null || sum.Visits == 0 ? null : new
+                {
+                    firstSeen = sum.FirstSeen,
+                    lastSeen = sum.LastSeen,
+                    visits = sum.Visits,
+                    visits30 = sum.Visits30,
+                    checkouts = sum.Checkouts,
+                    searches = sum.Searches,
+                    platforms = (sum.Platforms ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                },
                 user = new { userId = user.Id, user.Name, user.Phone, joinedAt = user.CreatedAt },
                 events = events.Select(e => new
                 {
@@ -457,6 +478,16 @@ public static class InsightsEndpoints
 
     private sealed class KeyCount { public string Key { get; set; } = ""; public int Count { get; set; } }
     private sealed class StepPlatformCount { public string Step { get; set; } = ""; public string Platform { get; set; } = ""; public int Count { get; set; } }
+    private sealed class ActivitySummaryRow
+    {
+        public DateTime? FirstSeen { get; set; }
+        public DateTime? LastSeen { get; set; }
+        public int Visits { get; set; }
+        public int Visits30 { get; set; }
+        public int Checkouts { get; set; }
+        public int Searches { get; set; }
+        public string? Platforms { get; set; }
+    }
     private sealed class VisitorListRow
     {
         public Guid UserId { get; set; }
