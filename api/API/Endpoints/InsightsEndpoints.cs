@@ -170,6 +170,56 @@ public static class InsightsEndpoints
                 spent = l.Spent,
             }).ToList();
 
+            // ── Recent visitors: signed-in people active in the period ─────────
+            // Furthest booking step they reached, so the team knows what to say.
+            var visitorRows = await db.Database.SqlQuery<VisitorRow>($"""
+                SELECT "UserId",
+                       MAX("OccurredAt") AS "LastSeen",
+                       (array_agg("Platform" ORDER BY "OccurredAt" DESC))[1] AS "Platform",
+                       COUNT(DISTINCT COALESCE("SessionId", "Id"::text))::int AS "Visits",
+                       MAX(CASE "Name" WHEN 'order_placed' THEN 5 WHEN 'checkout_started' THEN 4
+                                       WHEN 'item_added' THEN 3 WHEN 'service_viewed' THEN 2 ELSE 1 END)::int AS "Step"
+                FROM "AppEvents"
+                WHERE "OccurredAt" >= {since} AND "UserId" IS NOT NULL
+                GROUP BY "UserId"
+                ORDER BY 2 DESC
+                LIMIT 200
+                """).ToListAsync();
+            var visitorIds = visitorRows.Select(v => v.UserId).ToList();
+            var visitorUsers = await db.Users.AsNoTracking()
+                .Where(u => visitorIds.Contains(u.Id) && !u.IsDeleted && u.Role == UserRole.Customer)
+                .Select(u => new { u.Id, u.Name, u.Phone, u.CreatedAt })
+                .ToDictionaryAsync(u => u.Id);
+            var visitorOrders = await db.Orders.AsNoTracking()
+                .Where(o => visitorIds.Contains(o.UserId) && o.Status != OrderStatus.Cancelled)
+                .GroupBy(o => o.UserId)
+                .Select(g => new { UserId = g.Key, Count = g.Count(), Last = g.Max(o => o.CreatedAt) })
+                .ToDictionaryAsync(x => x.UserId);
+            string[] stepNames = ["", "Opened the app", "Looked at a service", "Added an item", "Reached checkout", "Placed an order"];
+            var visitors = visitorRows.Where(v => visitorUsers.ContainsKey(v.UserId)).Select(v =>
+            {
+                var u = visitorUsers[v.UserId];
+                visitorOrders.TryGetValue(v.UserId, out var ord);
+                return new
+                {
+                    userId = v.UserId,
+                    name = u.Name,
+                    phone = u.Phone,
+                    lastSeen = v.LastSeen,
+                    platform = v.Platform,
+                    visits = v.Visits,
+                    furthest = stepNames[Math.Clamp(v.Step, 1, 5)],
+                    orderedInPeriod = ord != null && ord.Last >= since,
+                    totalOrders = ord?.Count ?? 0,
+                    newCustomer = u.CreatedAt >= since,
+                };
+            }).ToList();
+            var guestVisitors = (await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(DISTINCT "AnonymousId")::int AS "Value" FROM "AppEvents"
+                WHERE "OccurredAt" >= {since} AND "UserId" IS NULL
+                  AND "AnonymousId" NOT IN (SELECT DISTINCT "AnonymousId" FROM "AppEvents" WHERE "UserId" IS NOT NULL)
+                """).ToListAsync()).FirstOrDefault();
+
             // ── Demand we miss: searches with no results ──────────────────────
             var missedSearches = await db.Database.SqlQuery<KeyCount>($"""
                 SELECT lower(trim("PropertiesJson"->>'term')) AS "Key", COUNT(*)::int AS "Count"
@@ -213,6 +263,8 @@ public static class InsightsEndpoints
                 trend,
                 callBack,
                 winBack,
+                visitors,
+                guestVisitors,
                 missedSearches = missedSearches.Select(m => new { term = m.Key, count = m.Count }),
                 offers = offerTaps.Where(o => !string.IsNullOrEmpty(o.Key)).Select(o => new { label = o.Key, people = o.Count }),
                 sources,
@@ -257,6 +309,14 @@ public static class InsightsEndpoints
 
     private sealed class KeyCount { public string Key { get; set; } = ""; public int Count { get; set; } }
     private sealed class StepPlatformCount { public string Step { get; set; } = ""; public string Platform { get; set; } = ""; public int Count { get; set; } }
+    private sealed class VisitorRow
+    {
+        public Guid UserId { get; set; }
+        public DateTime LastSeen { get; set; }
+        public string Platform { get; set; } = "";
+        public int Visits { get; set; }
+        public int Step { get; set; }
+    }
     private sealed class StuckRow
     {
         public Guid UserId { get; set; }

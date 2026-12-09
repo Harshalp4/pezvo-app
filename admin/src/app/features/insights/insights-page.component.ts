@@ -7,6 +7,7 @@ interface DayStats { visitors: number; signups: number; orders: number; revenue:
 interface FunnelStep { step: string; total: number; web: number; android: number; ios: number; }
 interface TrendDay { day: string; visitors: number; signups: number; orders: number; }
 interface CallBack { userId: string; name: string | null; phone: string; at: string; platform: string; subtotal: number | null; items: number | null; everOrdered: boolean; }
+interface Visitor { userId: string; name: string | null; phone: string; lastSeen: string; platform: string; visits: number; furthest: string; orderedInPeriod: boolean; totalOrders: number; newCustomer: boolean; }
 interface WinBack { userId: string; name: string | null; phone: string; lastOrderAt: string; daysSince: number; orders: number; spent: number; }
 interface Insights {
   days: number;
@@ -16,6 +17,8 @@ interface Insights {
   trend: TrendDay[];
   callBack: CallBack[];
   winBack: WinBack[];
+  visitors: Visitor[];
+  guestVisitors: number;
   missedSearches: { term: string; count: number }[];
   offers: { label: string; people: number }[];
   sources: { source: string; orders: number; revenue: number }[];
@@ -103,6 +106,31 @@ const STEP_LABEL: Record<string, string> = {
                 </div>
                 <div class="axis"><span>{{ x.trend[0]?.day | date: 'd MMM' }}</span><span>{{ x.trend[x.trend.length - 1]?.day | date: 'd MMM' }}</span></div>
               </div>
+            </div>
+          </section>
+
+          <!-- Who opened the app -->
+          <section class="card wide" id="visitors">
+            <h2>Who opened the app <span class="count">{{ x.visitors.length }}</span></h2>
+            <p class="blurb">{{ periodText() }}. Signed-in customers, most recent first, with how far they got.
+              <span *ngIf="x.guestVisitors"> Plus {{ x.guestVisitors }} guest{{ x.guestVisitors === 1 ? '' : 's' }} who never signed in, so we can’t see who they are.</span></p>
+            <div class="chips" role="group" aria-label="Filter visitors">
+              <button type="button" *ngFor="let f of visitorFilters" [class.on]="vFilter() === f.key" (click)="vFilter.set(f.key)">{{ f.label }} <b>{{ countVisitors(x, f.key) }}</b></button>
+            </div>
+            <p class="empty" *ngIf="!filteredVisitors().length">Nobody matches this filter in this period.</p>
+            <div class="scroll" *ngIf="filteredVisitors().length">
+              <table>
+                <thead><tr><th>Customer</th><th>Last seen</th><th>Got as far as</th><th>Orders</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let v of filteredVisitors()">
+                    <td><b>{{ v.name || 'No name' }}</b><span class="badge" *ngIf="v.newCustomer">New</span><span class="muted block">{{ v.phone }} · {{ device(v.platform) }} · {{ v.visits }} visit{{ v.visits === 1 ? '' : 's' }}</span></td>
+                    <td>{{ v.lastSeen | date: 'EEE d MMM, h:mm a' }}</td>
+                    <td>{{ v.furthest }}</td>
+                    <td>{{ v.orderedInPeriod ? 'Ordered' : (v.totalOrders ? v.totalOrders + ' before' : 'Never') }}</td>
+                    <td class="acts"><a class="btn" [href]="'tel:' + v.phone">Call</a><a class="btn ghost" [href]="wa(v.phone, v.name, v.totalOrders ? 'visit' : 'firstvisit')" target="_blank" rel="noopener">WhatsApp</a></td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -214,6 +242,13 @@ const STEP_LABEL: Record<string, string> = {
     .acts { text-align: right; white-space: nowrap; }
     .btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 9px; background: var(--teal); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; margin-left: 6px; border: 1px solid transparent; }
     .btn.ghost { background: #fff; color: var(--teal); border-color: #b9cdd2; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .chips button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .chips button b { color: var(--muted); margin-left: 4px; }
+    .chips button.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .chips button.on b { color: #cfe7ec; }
+    .badge { margin-left: 6px; font-size: 11px; font-weight: 700; background: #e7f6ee; color: #1f6f43; border-radius: 999px; padding: 1px 7px; }
+    .scroll { overflow-x: auto; }
     .list { list-style: none; margin: 0; padding: 0; }
     .list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed #eef0f2; font-size: 14px; }
     .list li:last-child { border-bottom: 0; }
@@ -239,10 +274,24 @@ export class InsightsPageComponent implements OnInit {
     { key: 'orders', label: 'Orders' },
   ];
 
+  readonly visitorFilters = [
+    { key: 'noorder', label: 'Didn’t order' },
+    { key: 'all', label: 'All' },
+    { key: 'new', label: 'New sign-ups' },
+  ];
+  readonly vFilter = signal('noorder');
   readonly days = signal(7);
   readonly data = signal<Insights | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+
+  readonly filteredVisitors = computed(() => this.pick(this.data()?.visitors ?? [], this.vFilter()));
+  countVisitors(x: Insights, key: string) { return this.pick(x.visitors, key).length; }
+  private pick(list: Visitor[], key: string) {
+    if (key === 'noorder') return list.filter((v) => !v.orderedInPeriod);
+    if (key === 'new') return list.filter((v) => v.newCustomer);
+    return list;
+  }
 
   readonly periodText = computed(() => (this.days() === 1 ? 'Today' : `Last ${this.days()} days`));
 
@@ -279,13 +328,16 @@ export class InsightsPageComponent implements OnInit {
   device(p: string) { return p === 'ios' ? 'iPhone' : p === 'android' ? 'Android' : 'Web'; }
 
   /** WhatsApp link with a short, friendly opener the team can edit before sending. */
-  wa(phone: string, name: string | null, kind: 'checkout' | 'winback') {
+  wa(phone: string, name: string | null, kind: 'checkout' | 'winback' | 'visit' | 'firstvisit') {
     const digits = phone.replace(/\D/g, '');
     const to = digits.length === 10 ? '91' + digits : digits;
     const hi = name ? `Hi ${name.split(' ')[0]}` : 'Hi';
-    const text = kind === 'checkout'
-      ? `${hi}, this is Pezvo. We saw you were booking a pickup. Can we help you finish it?`
-      : `${hi}, this is Pezvo. It's been a while! Want us to pick up your laundry this week?`;
+    const text = {
+      checkout: `${hi}, this is Pezvo. We saw you were booking a pickup. Can we help you finish it?`,
+      winback: `${hi}, this is Pezvo. It's been a while! Want us to pick up your laundry this week?`,
+      visit: `${hi}, this is Pezvo. Thanks for checking the app! Want us to schedule a pickup for you?`,
+      firstvisit: `${hi}, welcome to Pezvo! Happy to help you book your first pickup. Free pickup and delivery, ready in 48 hours.`,
+    }[kind];
     return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
   }
 }
