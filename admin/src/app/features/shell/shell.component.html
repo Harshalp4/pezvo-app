@@ -16,7 +16,7 @@
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: true }"
           >
-            <span class="icon">{{ item.icon }}</span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="icons[item.icon]"></path></svg>
             <span>{{ item.label }}</span>
             @if (item.route === '/leads' && leadNotify.newCount() > 0) {
               <span class="nav-badge">{{ leadNotify.newCount() }}</span>
@@ -46,7 +46,7 @@
   <!-- Global new-enquiry toast — appears on ANY page when a callback lands. -->
   @if (leadNotify.toast(); as lead) {
     <div class="lead-toast" role="alert">
-      <div class="lead-toast-icon">📞</div>
+      <div class="lead-toast-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="icons['phone']"></path></svg></div>
       <div class="lead-toast-body">
         <div class="lead-toast-title">
           New callback request
