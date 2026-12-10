@@ -5,7 +5,7 @@
   "PRIVACY_URL": "https://app.pezvo.in/privacy.html",
   "TERMS_URL": "",
   "ENABLE_FIREBASE": "true",
-  "ENABLE_APPLE_SIGN_IN": "false",
+  "ENABLE_APPLE_SIGN_IN": "true",
   "GOOGLE_SERVER_CLIENT_ID": "495449621994-iepelef8ebsjn651sqtooj3c6fvf86to.apps.googleusercontent.com",
   "GOOGLE_IOS_CLIENT_ID": "495449621994-fo7ra2gukn1dg8tdg9nig9l8o1poqr2u.apps.googleusercontent.com"
 }
