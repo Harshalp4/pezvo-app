@@ -10,6 +10,8 @@ import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+import 'package:pezvo_app/core/services/install_attribution.dart';
+import 'package:pezvo_app/features/referral/data/referral_repository.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -24,8 +26,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final _phoneController = TextEditingController();
   final _nameFocusNode = FocusNode();
   final _phoneFocusNode = FocusNode();
+  final _referralController = TextEditingController();
 
   bool _isLoading = false;
+  // Set once name/phone are saved, so a second tap after a refused referral
+  // code doesn't redo the profile.
+  bool _profileSaved = false;
   String? _errorMessage;
 
   bool get _canContinue =>
@@ -52,6 +58,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       }
       setState(() {});
     });
+    // A friend's Refer & Earn link (Android) carries their code: fill it in.
+    InstallAttribution.referralCode().then((code) {
+      if (!mounted || code == null || _referralController.text.isNotEmpty) {
+        return;
+      }
+      setState(() => _referralController.text = code);
+    });
   }
 
   @override
@@ -60,6 +73,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _phoneController.dispose();
     _nameFocusNode.dispose();
     _phoneFocusNode.dispose();
+    _referralController.dispose();
     super.dispose();
   }
 
@@ -75,13 +89,34 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final phone = _phoneController.text.trim();
 
     final container = ProviderScope.containerOf(context);
-    final success = await container
-        .read(authProvider.notifier)
-        .updateProfile(name: name, phone: phone);
+    final success =
+        _profileSaved ||
+        await container
+            .read(authProvider.notifier)
+            .updateProfile(name: name, phone: phone);
 
     if (!mounted) return;
 
     if (success) {
+      _profileSaved = true;
+      // Optional friend's code. A refused code keeps the customer here with
+      // the reason; clearing the box and saving again continues.
+      final referral = _referralController.text.trim();
+      if (referral.isNotEmpty) {
+        final res = await container
+            .read(referralRepositoryProvider)
+            .applyCode(referral);
+        if (!mounted) return;
+        if (!res.success) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'Profile saved. Referral code not added: ${res.message ?? 'please check it'}. '
+                'Fix or clear it, then tap Save again.';
+          });
+          return;
+        }
+      }
       // Release the Name/Phone field focus so iOS dismisses the keyboard before
       // navigating (it otherwise stays up on the home screen after first login).
       FocusManager.instance.primaryFocus?.unfocus();
@@ -265,6 +300,52 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           decoration: _inputDecor(
                             '9876543210',
                           ).copyWith(counterText: ''),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // ── Friend's referral code (optional) ──
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Referral code (optional)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: context.colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          key: const Key('signup-referral-code'),
+                          controller: _referralController,
+                          textCapitalization: TextCapitalization.characters,
+                          maxLength: 12,
+                          textInputAction: TextInputAction.done,
+                          style: TextStyle(
+                            color: context.colors.textPrimary,
+                            fontSize: 14,
+                            letterSpacing: 1.5,
+                          ),
+                          cursorColor: context.colors.primary,
+                          decoration: _inputDecor(
+                            'Friend\u2019s code, e.g. TE8U87YG',
+                          ).copyWith(counterText: ''),
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Consumer(
+                            builder:
+                                (context, ref, _) => Text(
+                                  'You both get ${ref.watch(appConfigProvider).referralBonusCoins} coins when your first order is delivered.',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: context.colors.textHint,
+                                  ),
+                                ),
+                          ),
                         ),
 
                         const SizedBox(height: 20),

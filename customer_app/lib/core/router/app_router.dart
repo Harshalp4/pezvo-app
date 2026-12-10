@@ -33,7 +33,6 @@ import '../../features/profile/presentation/screens/saved_addresses_screen.dart'
 import '../../features/profile/presentation/screens/add_address_screen.dart';
 import '../../features/profile/presentation/screens/notifications_screen.dart';
 import '../../features/profile/presentation/screens/student_verify_screen.dart';
-import '../../features/profile/presentation/screens/refer_earn_screen.dart';
 import '../../features/profile/presentation/screens/help_support_screen.dart';
 import '../../features/profile/presentation/screens/about_screen.dart';
 import '../../features/rewards/presentation/screens/rewards_hub_screen.dart';
@@ -514,8 +513,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/refer',
         name: 'profile-refer',
+        // Same screen as /referral: code, real reward, friends list and the
+        // "Have a friend's code?" box.
         pageBuilder:
-            (ctx, state) => _slideTransition(state, const ReferEarnScreen()),
+            (ctx, state) => _slideTransition(state, const ReferScreen()),
       ),
       GoRoute(
         path: '/profile/support',

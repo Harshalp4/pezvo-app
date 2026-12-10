@@ -9,9 +9,29 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import '../../../../core/providers/app_config_provider.dart';
+import '../../../../core/services/install_attribution.dart';
 import '../providers/referral_provider.dart';
+import '../../data/referral_repository.dart';
 import '../../domain/models/referral_model.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+
+const _appStoreUrl = 'https://apps.apple.com/app/id6780192938';
+
+/// What "Share Code" sends: the code, the real reward from admin settings
+/// (referral_bonus_coins), and store links. The Android link carries the code
+/// in the install referrer so the friend's signup fills it in.
+String referralShareText({
+  required String code,
+  required int bonusCoins,
+  required double coinValueRupees,
+}) {
+  final rupees = (bonusCoins * coinValueRupees).toStringAsFixed(0);
+  return 'Hey! I use Pezvo for laundry pickup & delivery \u{1F455}\u2728\n\n'
+      'Sign up with my code $code and we both get $bonusCoins Pezvo coins '
+      '(\u20B9$rupees) when your first order is delivered.\n\n'
+      'Android: ${referralInstallLink(code)}\n'
+      'iPhone: $_appStoreUrl';
+}
 
 class ReferScreen extends ConsumerStatefulWidget {
   const ReferScreen({super.key});
@@ -31,10 +51,13 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
   }
 
   void _shareCode(String code, int bonusCoins, double coinRate) {
-    final rupeeValue = (bonusCoins * coinRate).toStringAsFixed(0);
-    final text =
-        'Hey! Try Pezvo for laundry pickup & delivery. Use my code $code when you sign up and get \u20B9$rupeeValue in Pezvo coins after your first order! \u{1F455}\u2728';
-    Share.share(text);
+    Share.share(
+      referralShareText(
+        code: code,
+        bonusCoins: bonusCoins,
+        coinValueRupees: coinRate,
+      ),
+    );
   }
 
   @override
@@ -265,6 +288,19 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
                                 ),
                               ),
 
+                              const SizedBox(height: 16),
+
+                              // ── Friend's code (new customers) ──
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: ApplyFriendCodeCard(
+                                  bonusCoins: bonusCoins,
+                                  ownCode: code,
+                                ),
+                              ),
+
                               const SizedBox(height: 24),
 
                               // ── YOUR REFERRALS section ──
@@ -330,6 +366,167 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ─── Apply a friend's code ───────────────────────────────────────────────────
+
+/// "Have a friend's code?" — a new customer enters the code that referred
+/// them (also offered at signup). The server refuses it after the first
+/// order, twice, or for their own code, and says why.
+class ApplyFriendCodeCard extends ConsumerStatefulWidget {
+  final int bonusCoins;
+  final String ownCode;
+
+  const ApplyFriendCodeCard({
+    super.key,
+    required this.bonusCoins,
+    this.ownCode = '',
+  });
+
+  @override
+  ConsumerState<ApplyFriendCodeCard> createState() =>
+      _ApplyFriendCodeCardState();
+}
+
+class _ApplyFriendCodeCardState extends ConsumerState<ApplyFriendCodeCard> {
+  final _controller = TextEditingController();
+  bool _open = false;
+  String? _localError;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply() async {
+    final code = normalizeReferralCode(_controller.text);
+    if (code.length != 8) {
+      setState(() => _localError = 'Referral codes have 8 letters and numbers');
+      return;
+    }
+    if (widget.ownCode.isNotEmpty && code == widget.ownCode.toUpperCase()) {
+      setState(
+        () =>
+            _localError =
+                'That\u2019s your own code \u2014 share it with friends',
+      );
+      return;
+    }
+    setState(() => _localError = null);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await ref.read(referralProvider.notifier).applyCode(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(referralProvider);
+    final error = _localError ?? state.applyError;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.colors.border, width: 0.8),
+      ),
+      child:
+          state.applySuccess != null
+              ? Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, color: context.colors.green),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Friend\u2019s code added. You both get ${widget.bonusCoins} coins when your first order is delivered.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.textPrimary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _open = !_open),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Have a friend\u2019s code?',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: context.colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          _open
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          color: context.colors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_open) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Add it before your first order to get ${widget.bonusCoins} coins after it\u2019s delivered.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('friend-code-field'),
+                            controller: _controller,
+                            textCapitalization: TextCapitalization.characters,
+                            maxLength: 12,
+                            onSubmitted: (_) => _apply(),
+                            decoration: InputDecoration(
+                              hintText: 'e.g. TE8U87YG',
+                              counterText: '',
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        FilledButton(
+                          key: const Key('friend-code-apply'),
+                          onPressed: state.applyLoading ? null : _apply,
+                          child: Text(state.applyLoading ? '\u2026' : 'Apply'),
+                        ),
+                      ],
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        error,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: context.colors.red,
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
     );
   }
 }

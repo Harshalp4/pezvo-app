@@ -32,6 +32,38 @@ String sanitizeCampaign(String? raw) {
   }
 }
 
+/// Play install link a customer shares from Refer & Earn. The friend's code
+/// rides in the install referrer (utm_source=referral, utm_content=CODE), so
+/// Android signups get it filled in for them.
+String referralInstallLink(String code) {
+  final referrer =
+      Uri(
+        queryParameters: {
+          'utm_source': 'referral',
+          'utm_medium': 'share',
+          'utm_content': code,
+        },
+      ).query;
+  return Uri.https('play.google.com', '/store/apps/details', {
+    'id': 'com.pezvo.customer',
+    'referrer': referrer,
+  }).toString();
+}
+
+/// The referral code inside a sanitized install campaign, if it came from a
+/// Refer & Earn link.
+String? referralCodeFromCampaign(String campaign) {
+  if (campaign.isEmpty) return null;
+  try {
+    final q = Uri.splitQueryString(campaign);
+    if (q['utm_source'] != 'referral') return null;
+    final code = (q['utm_content'] ?? '').trim().toUpperCase();
+    return RegExp(r'^[A-Z0-9]{8}$').hasMatch(code) ? code : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 class InstallAttribution {
   static const _channel = MethodChannel('pezvo/install_referrer');
   static Future<void>? _pending;
@@ -60,6 +92,10 @@ class InstallAttribution {
       return '';
     }
   }
+
+  /// Friend's code from a Refer & Earn install link (Android only).
+  static Future<String?> referralCode() async =>
+      referralCodeFromCampaign(await campaign());
 
   static Future<void> _capture() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
