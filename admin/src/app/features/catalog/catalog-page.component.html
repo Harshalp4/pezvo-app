@@ -75,6 +75,9 @@
           </div>
         </div>
         <h3 class="svc-name">{{ s.name }}</h3>
+        @if (s.displayName && s.displayName !== s.name) {
+          <div class="svc-slug">Customers see: {{ s.displayName }}</div>
+        }
         <div class="svc-slug">
           slug: {{ slug(s) }} · from ₹{{ s.pricePerPiece }}
         </div>
@@ -85,6 +88,18 @@
         }
         <div class="svc-foot">
           <span class="linked">{{ s.garmentCount }} garments linked</span>
+          <a
+            class="care-link"
+            [routerLink]="['/catalog/services', s.id, 'care-levels']"
+            title="Regular / Premium / Premium Express levels and prices"
+          >
+            Care levels
+            @if (s.careLevelsEnabled) {
+              <span class="chip chip-care">ON</span>
+            } @else {
+              <span class="chip chip-off">OFF</span>
+            }
+          </a>
           @if (s.isActive) {
             <span class="chip chip-live">LIVE</span>
           } @else {

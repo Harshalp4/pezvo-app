@@ -316,6 +316,15 @@ export const routes: Routes = [
             (m) => m.PricingMatrixComponent
           ),
       },
+      {
+        path: 'catalog/services/:id/care-levels',
+        canActivate: [permissionGuard],
+        data: { perm: 'settings.manage' },
+        loadComponent: () =>
+          import('./features/catalog/care-levels.component').then(
+            (m) => m.CareLevelsComponent
+          ),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

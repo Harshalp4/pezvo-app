@@ -15,6 +15,8 @@ export interface AdminService {
   sortOrder: number;
   garmentCount: number;
   treatmentCount: number;
+  careLevelsEnabled?: boolean;
+  displayName?: string | null;
 }
 
 export interface CreateServiceRequest {
@@ -88,6 +90,67 @@ export interface UpdateTreatmentRequest {
   sortOrder?: number | null;
 }
 
+// ============ Care levels (Regular / Premium / Premium Express) ============
+export type CareLevelCode = 'regular' | 'premium' | 'express';
+
+export interface AdminCareLevel {
+  id: string | null; // null = not saved yet (defaults shown)
+  code: CareLevelCode;
+  name: string;
+  benefits: string | null;
+  priceMultiplier: number;
+  turnaroundHours: number | null;
+  coinMultiplier: number;
+  isDefault: boolean;
+  badgeText: string | null;
+  showBadge: boolean;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface AdminCareItemPrice {
+  code: CareLevelCode;
+  computedPrice: number;
+  overridePrice: number | null;
+  price: number;
+}
+
+export interface AdminCareItem {
+  garmentTypeId: string;
+  name: string;
+  basePrice: number;
+  prices: AdminCareItemPrice[];
+}
+
+export interface AdminCareLevels {
+  serviceId: string;
+  name: string;
+  displayName: string | null;
+  careLevelsEnabled: boolean;
+  pricePerPiece: number;
+  levels: AdminCareLevel[];
+  items: AdminCareItem[];
+}
+
+export interface UpdateCareLevelRequest {
+  code: CareLevelCode;
+  name: string;
+  benefits: string | null;
+  priceMultiplier: number;
+  turnaroundHours: number | null;
+  coinMultiplier: number;
+  isDefault: boolean;
+  badgeText: string | null;
+  showBadge: boolean;
+  isActive: boolean;
+}
+
+export interface UpdateCareLevelsRequest {
+  careLevelsEnabled: boolean;
+  displayName: string | null;
+  levels: UpdateCareLevelRequest[];
+}
+
 interface ApiEnvelope<T> {
   success: boolean;
   message: string | null;
@@ -159,6 +222,32 @@ export class CatalogService {
   updateTreatment(id: string, body: UpdateTreatmentRequest): Observable<AdminTreatment> {
     return this.http
       .patch<ApiEnvelope<AdminTreatment>>(`${this.base}/treatments/${id}`, body)
+      .pipe(map((r) => r.data));
+  }
+
+  // Care levels
+  getCareLevels(serviceId: string): Observable<AdminCareLevels> {
+    return this.http
+      .get<ApiEnvelope<AdminCareLevels>>(`${this.base}/services/${serviceId}/care-levels`)
+      .pipe(map((r) => r.data));
+  }
+  updateCareLevels(serviceId: string, body: UpdateCareLevelsRequest): Observable<AdminCareLevels> {
+    return this.http
+      .put<ApiEnvelope<AdminCareLevels>>(`${this.base}/services/${serviceId}/care-levels`, body)
+      .pipe(map((r) => r.data));
+  }
+  /** price null = go back to the computed price (clears the override). */
+  setCareItemPrice(
+    serviceId: string,
+    code: CareLevelCode,
+    garmentTypeId: string,
+    price: number | null
+  ): Observable<AdminCareLevels> {
+    return this.http
+      .put<ApiEnvelope<AdminCareLevels>>(
+        `${this.base}/services/${serviceId}/care-levels/${code}/prices/${garmentTypeId}`,
+        { price }
+      )
       .pipe(map((r) => r.data));
   }
 }

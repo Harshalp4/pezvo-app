@@ -66,6 +66,24 @@ import {
               </button>
               <span *ngIf="!services().length" class="hint">Loading services…</span>
             </div>
+            <div class="care" *ngIf="careService() as cs">
+              <label class="lbl mt">Care level · {{ cs.displayName || cs.name }}</label>
+              <div class="svc">
+                <button
+                  *ngFor="let l of cs.careLevels"
+                  type="button"
+                  class="schip"
+                  [class.sel]="careLevel() === l.code"
+                  (click)="careLevel.set(l.code)"
+                  [title]="l.benefits || ''"
+                >
+                  {{ l.name }}
+                  <span class="cl-sub" *ngIf="l.fromPrice !== null">from ₹{{ l.fromPrice }}</span>
+                  <span class="cl-sub" *ngIf="l.turnaroundHours">· {{ l.turnaroundHours }}h</span>
+                </button>
+              </div>
+              <p class="cl-ben" *ngIf="careLevelInfo() as ci">{{ ci.benefits }}</p>
+            </div>
             <div class="toggle" (click)="riderCounts.set(!riderCounts())">
               <span class="sw" [class.on]="riderCounts()"></span>
               <div>
@@ -132,6 +150,7 @@ import {
           <div class="srow"><span class="k">Customer</span><span>{{ name || '—' }}</span></div>
           <div class="srow"><span class="k">Phone</span><span>{{ phone ? '+91 ' + phone : '—' }}</span></div>
           <div class="srow"><span class="k">Service</span><span>{{ serviceName() || '—' }}</span></div>
+          <div class="srow" *ngIf="careLevelInfo() as ci"><span class="k">Care level</span><span>{{ ci.name }}</span></div>
           <div class="srow"><span class="k">Items</span><span>{{ riderCounts() ? 'Rider counts' : quantity + ' pcs' }}</span></div>
           <div class="srow"><span class="k">Pickup</span><span>{{ pickupLabel() }}</span></div>
           <div class="srow"><span class="k">Address</span><span>{{ city || pincode || '—' }}</span></div>
@@ -171,6 +190,8 @@ import {
       .svc { display: flex; flex-wrap: wrap; gap: 8px; }
       .schip { font-size: 13px; font-weight: 600; border: 1px solid #e0e0e0; border-radius: 999px; padding: 7px 13px; background: #fff; color: #1f2937; cursor: pointer; }
       .schip.sel { background: #044f60; color: #fff; border-color: #044f60; }
+      .cl-sub { font-weight: 500; font-size: 11px; opacity: .75; margin-left: 3px; }
+      .cl-ben { font-size: 12px; color: #6b7280; margin: 7px 0 0; }
       .toggle { display: flex; align-items: center; gap: 11px; background: #eef7f1; border: 1px solid #cfe8da; border-radius: 10px; padding: 10px 12px; margin-top: 12px; cursor: pointer; }
       .sw { width: 34px; height: 20px; border-radius: 999px; background: #c8ccd2; position: relative; flex: none; transition: background .15s; }
       .sw.on { background: #1f7a43; }
@@ -226,6 +247,32 @@ export class NewOrderPageComponent implements OnInit {
   today = new Date().toISOString().slice(0, 10);
   date = this.today;
 
+  careLevel = signal<string | null>(null);
+
+  /** First chosen service that sells care levels (levels come from GET /api/services). */
+  careService = computed(() => {
+    const ids = this.serviceIds();
+    return (
+      this.services().find(
+        (s) => ids.includes(s.id) && s.careLevelsEnabled && (s.careLevels?.length ?? 0) > 0
+      ) ?? null
+    );
+  });
+
+  careLevelInfo = computed(() => {
+    const cs = this.careService();
+    return cs?.careLevels?.find((l) => l.code === this.careLevel()) ?? null;
+  });
+
+  /** Pre-select the service's default level when the care service changes. */
+  private syncCareLevel(): void {
+    const cs = this.careService();
+    if (!cs) { this.careLevel.set(null); return; }
+    const levels = cs.careLevels ?? [];
+    if (levels.some((l) => l.code === this.careLevel())) return;
+    this.careLevel.set((levels.find((l) => l.isDefault) ?? levels[0])?.code ?? null);
+  }
+
   serviceName = computed(() => {
     const chosen = this.services().filter((x) => this.serviceIds().includes(x.id));
     return chosen.length
@@ -261,6 +308,7 @@ export class NewOrderPageComponent implements OnInit {
     this.svc.getServices().subscribe((s) => {
       this.services.set(s);
       if (s.length && !this.serviceIds().length) this.serviceIds.set([s[0].id]);
+      this.syncCareLevel();
     });
     this.onDateChange();
 
@@ -308,6 +356,7 @@ export class NewOrderPageComponent implements OnInit {
     this.serviceIds.set(
       cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
     );
+    this.syncCareLevel();
   }
 
   /** ASAP is a toggle — tapping it again turns it OFF and brings the slots
@@ -330,6 +379,7 @@ export class NewOrderPageComponent implements OnInit {
     const svcNote = chosen.length
         ? `Services: ${chosen.map((s) => s.name).join(', ')}`
         : '';
+    const careLevel = this.careService() ? this.careLevel() : null;
     const combinedNotes =
         [svcNote, this.notes.trim()].filter((p) => p).join('. ') || null;
     this.svc
@@ -340,7 +390,11 @@ export class NewOrderPageComponent implements OnInit {
         riderCountsAtPickup: this.riderCounts(),
         items: this.riderCounts()
           ? []
-          : [{ serviceId: this.serviceIds()[0], quantity: this.quantity }],
+          : [{
+              serviceId: this.serviceIds()[0],
+              quantity: this.quantity,
+              careLevel: this.careService()?.id === this.serviceIds()[0] ? careLevel : null,
+            }],
         pickupSlotId: this.isUrgent() ? null : this.slotId(),
         pickupDate: this.isUrgent() ? null : this.date,
         isUrgent: this.isUrgent(),
@@ -353,6 +407,7 @@ export class NewOrderPageComponent implements OnInit {
         },
         specialInstructions: combinedNotes,
         leadId: this.leadId,
+        careLevel,
       })
       .subscribe({
         next: (o) => {

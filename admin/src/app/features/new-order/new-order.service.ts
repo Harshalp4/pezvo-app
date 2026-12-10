@@ -11,11 +11,26 @@ export interface CustomerMatch {
   lastOrderAt: string | null;
 }
 
+export interface CareLevelOption {
+  id: string;
+  code: string;
+  name: string;
+  benefits: string | null;
+  turnaroundHours: number | null;
+  isDefault: boolean;
+  badgeText: string | null;
+  pricePerPiece: number;
+  fromPrice: number | null;
+}
+
 export interface ServiceOption {
   id: string;
   name: string;
   emoji: string | null;
   category: string;
+  displayName?: string | null;
+  careLevelsEnabled?: boolean;
+  careLevels?: CareLevelOption[];
 }
 
 export interface SlotOption {
@@ -32,7 +47,7 @@ export interface NewOrderPayload {
   customerPhone: string;
   serviceId: string | null;
   riderCountsAtPickup: boolean;
-  items: { serviceId: string; quantity: number }[] | null;
+  items: { serviceId: string; quantity: number; careLevel?: string | null }[] | null;
   pickupSlotId: string | null;
   pickupDate: string | null;
   isUrgent: boolean;
@@ -44,6 +59,8 @@ export interface NewOrderPayload {
     pincode: string;
   } | null;
   specialInstructions: string | null;
+  /** Care level code ("regular" | "premium" | "express") when the service sells levels. */
+  careLevel?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })

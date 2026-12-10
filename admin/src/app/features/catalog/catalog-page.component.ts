@@ -1,6 +1,7 @@
 import { Component, computed, signal, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import {
   CatalogService,
@@ -14,7 +15,7 @@ type Tab = 'services' | 'garments' | 'treatments';
 @Component({
   selector: 'app-catalog-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './catalog-page.component.html',
   styleUrl: './catalog-page.component.scss',
 })

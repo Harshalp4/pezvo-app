@@ -1,0 +1,253 @@
+<div class="breadcrumb">
+  <h1>Care levels</h1>
+  <span class="crumb">
+    / <a routerLink="/catalog">Services &amp; Items</a>
+    @if (data(); as d) { / {{ d.name }} }
+  </span>
+</div>
+
+@if (loading()) {
+  <div class="empty">Loading care levels…</div>
+} @else if (loadError()) {
+  <div class="alert">{{ loadError() }}</div>
+  <button class="btn btn-ghost" (click)="load()">Try again</button>
+} @else {
+@if (data(); as d) {
+  <div class="page-head">
+    <div>
+      <h2>{{ d.name }} — care levels</h2>
+      <p>
+        Offer this service in three levels: Regular, Premium and Premium Express.
+        Each level's price is today's item price × its price multiplier, rounded to
+        whole rupees. You can also set your own price for any single item below.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn-ghost" routerLink="/catalog">← Back to services</a>
+    </div>
+  </div>
+
+  <!-- ============ Service settings ============ -->
+  <section class="card-section">
+    <label class="switch-row">
+      <input type="checkbox" [(ngModel)]="enabled" />
+      <span class="sw" [class.on]="enabled"></span>
+      <div>
+        <div class="t">Sell this service in care levels</div>
+        <div class="s">
+          {{ enabled
+            ? 'On — customers pick Regular, Premium or Premium Express when they book.'
+            : 'Off — customers see one normal price, exactly as today.' }}
+        </div>
+      </div>
+    </label>
+
+    <label class="field narrow">
+      <span>Name customers see</span>
+      <input
+        type="text"
+        maxlength="100"
+        [(ngModel)]="displayName"
+        [placeholder]="d.name"
+      />
+      <small>e.g. "Ironing (Steam Press)". Leave empty to show "{{ d.name }}".</small>
+    </label>
+  </section>
+
+  <!-- ============ Level cards ============ -->
+  <div class="level-grid">
+    @for (l of levels; track l.code) {
+      <div class="level-card" [class.off]="!l.isActive" [class.def]="l.isDefault">
+        <div class="level-head">
+          <span class="code">{{ l.code === 'express' ? 'Premium Express' : (l.code | titlecase) }}</span>
+          @if (l.showBadge && l.badgeText.trim()) {
+            <span class="badge-preview">{{ l.badgeText }}</span>
+          }
+          @if (!l.id) {
+            <span class="chip chip-paused" title="Suggested values — press Save to keep them">NOT SAVED</span>
+          }
+        </div>
+
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="l.isActive" />
+          Offer this level
+        </label>
+
+        <label class="field">
+          <span>Level name</span>
+          <input type="text" maxlength="100" [(ngModel)]="l.name" />
+        </label>
+
+        <label class="field">
+          <span>What's included</span>
+          <textarea rows="3" maxlength="500" [(ngModel)]="l.benefits"
+            placeholder="e.g. Steam press, crisp collar &amp; cuffs"></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Price multiplier (1 = today's price)</span>
+            <input type="number" min="0.01" max="10" step="0.05" [(ngModel)]="l.priceMultiplier" />
+          </label>
+          <label class="field">
+            <span>Ready in (hours)</span>
+            <input type="number" min="1" max="720" step="1" [(ngModel)]="l.turnaroundHours"
+              placeholder="Normal" />
+          </label>
+          <label class="field">
+            <span>Coins (2 = double coins)</span>
+            <input type="number" min="0" max="10" step="0.5" [(ngModel)]="l.coinMultiplier" />
+          </label>
+        </div>
+        @if (previewPerPiece(l); as pp) {
+          <div class="hint">Plain per-piece price at this level: <b>₹{{ pp }}</b> (today ₹{{ d.pricePerPiece }})</div>
+        }
+
+        <label class="radio">
+          <input
+            type="radio"
+            name="defaultLevel"
+            [checked]="l.isDefault"
+            [disabled]="!l.isActive"
+            (change)="setDefault(l.code)"
+          />
+          Pre-selected for customers
+        </label>
+
+        <div class="badge-row">
+          <label class="field">
+            <span>Badge text</span>
+            <input type="text" maxlength="40" [(ngModel)]="l.badgeText" placeholder="e.g. Most chosen" />
+          </label>
+          <label class="check">
+            <input type="checkbox" [(ngModel)]="l.showBadge" [disabled]="!l.badgeText.trim()" />
+            Show badge
+          </label>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="save-bar">
+    @if (saveError(); as e) {
+      <div class="alert">{{ e }}</div>
+    }
+    @if (saveOk(); as m) {
+      <div class="ok">{{ m }}</div>
+    }
+    <div class="save-actions">
+      @if (dirty) {
+        <span class="unsaved">You have unsaved changes</span>
+      }
+      <button class="btn btn-ghost" (click)="reset()" [disabled]="saving() || !dirty">Undo changes</button>
+      <button class="btn btn-primary" (click)="save()" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : 'Save care levels' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- ============ Item prices ============ -->
+  <section class="card-section">
+    <div class="section-head">
+      <h2>Item prices by level</h2>
+      @if (overrideCount() > 0) {
+        <span class="muted-sm">{{ overrideCount() }} price{{ overrideCount() === 1 ? '' : 's' }} set by you</span>
+      }
+    </div>
+    <p class="section-sub">
+      The price customers pay for each item. <span class="tag tag-auto">auto</span> = today's
+      price × the level's multiplier. <span class="tag tag-own">your price</span> = a price you
+      set yourself; it stays the same even if you change the multiplier. Click a price to change it.
+    </p>
+    @if (!levelsSaved) {
+      <div class="info">
+        Save the care levels first (button above), then you can set your own price for single items.
+        Prices shown now are a preview.
+      </div>
+    }
+    @if (dirty) {
+      <div class="info">
+        Prices marked <span class="tag tag-preview">preview</span> use the multiplier you typed and
+        go live when you press "Save care levels".
+      </div>
+    }
+    @if (priceError(); as e) {
+      <div class="alert">{{ e }}</div>
+    }
+
+    @if (d.items.length === 0) {
+      <div class="empty small">
+        This service has no items yet. Add garment types on the Services &amp; Items page.
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="price-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="num">Today's price</th>
+              @for (l of levels; track l.code) {
+                <th class="num" [class.off]="!l.isActive">
+                  {{ l.name || l.code }}
+                  <div class="th-sub">×{{ l.priceMultiplier }}</div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of d.items; track item.garmentTypeId) {
+              <tr>
+                <td><b class="item-name">{{ item.name }}</b></td>
+                <td class="num muted-sm">₹{{ item.basePrice }}</td>
+                @for (l of levels; track l.code) {
+                  @let p = priceFor(item, l.code);
+                  @let key = cellKey(item, l.code);
+                  <td class="num cell" [class.off]="!l.isActive">
+                    @if (editKey() === key) {
+                      <div class="cell-edit">
+                        <span class="rs">₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          [(ngModel)]="editValue"
+                          (keydown.enter)="saveCell(item, l)"
+                          (keydown.escape)="cancelEdit()"
+                        />
+                        <button class="btn btn-primary btn-sm" (click)="saveCell(item, l)"
+                          [disabled]="priceBusy() === key">Save</button>
+                        <button class="btn btn-ghost btn-sm" (click)="cancelEdit()">Cancel</button>
+                      </div>
+                    } @else if (p && p.overridePrice !== null) {
+                      <button class="price-btn" (click)="startEdit(item, l)" title="Change your price">
+                        ₹{{ p.overridePrice }}
+                      </button>
+                      <span class="tag tag-own">your price</span>
+                      <div class="cell-sub">
+                        auto would be ₹{{ previewPrice(item, l) ?? p.computedPrice }}
+                        <button class="link" (click)="useComputed(item, l.code)"
+                          [disabled]="priceBusy() === key">Use computed price</button>
+                      </div>
+                    } @else {
+                      <button class="price-btn" (click)="startEdit(item, l)" [disabled]="!l.id"
+                        [title]="l.id ? 'Set your own price' : 'Save the care levels first'">
+                        ₹{{ previewPrice(item, l) ?? p?.computedPrice }}
+                      </button>
+                      @if (isPreviewChanged(item, l)) {
+                        <span class="tag tag-preview">preview</span>
+                        <div class="cell-sub">now ₹{{ p?.computedPrice }}</div>
+                      } @else {
+                        <span class="tag tag-auto">auto</span>
+                      }
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+}

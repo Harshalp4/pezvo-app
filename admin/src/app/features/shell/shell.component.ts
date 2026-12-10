@@ -44,7 +44,7 @@ export class ShellComponent implements OnInit {
     { section: 'Offers & marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar at the top of the app' },
     { section: 'Offers & marketing', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'Popup shown to new visitors' },
     { section: 'Offers & marketing', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message every customer at once' },
-    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'What we clean: services and garment types' },
+    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'What we clean: services, garment types and care levels' },
     { section: 'Services & prices', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage', hint: 'Price per item for each service' },
     { section: 'Services & prices', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times customers can choose' },
     { section: 'Services & prices', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes and areas we serve' },
