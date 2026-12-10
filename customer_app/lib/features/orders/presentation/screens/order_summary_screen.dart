@@ -437,7 +437,9 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         );
         if (!mounted) return false;
         if (!bookWithout) {
-          context.push('/home/services/${careService.id}');
+          // The summary's own add-items screen (a top-level route), never
+          // the Home tab's service page, which is already under this screen.
+          context.push('/browse/${careService.id}');
           return false;
         }
         ref.read(createOrderFlowProvider.notifier).declineIroning();
