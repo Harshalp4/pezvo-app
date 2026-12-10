@@ -264,6 +264,7 @@ export const FALLBACK_SERVICES: Service[] = [
     "treatments": [],
     "displayName": "Ironing (Steam Press)",
     "careLevelsEnabled": true,
+    "badgeStyle": "ribbon",
     "careLevels": [
       {
         "id": "31000000-0000-0000-0000-000000000001",
@@ -305,7 +306,7 @@ export const FALLBACK_SERVICES: Service[] = [
         "turnaroundHours": 24,
         "coinMultiplier": 2,
         "isDefault": false,
-        "badgeText": null,
+        "badgeText": "Fastest · 24 hrs",
         "sortOrder": 3,
         "pricePerPiece": 32,
         "fromPrice": 32

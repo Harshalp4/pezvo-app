@@ -3,7 +3,7 @@ const load = (file) => {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const ctx = { exports: {}, require: () => ({}) }; vm.runInNewContext(code, ctx); return ctx.exports;
 };
-const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel, levelFeatures, resolvedFeatures, compareFeatureRows, exampleItems } = load('src/lib/care-levels.ts');
+const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel, levelFeatures, resolvedFeatures, compareFeatureRows, exampleItems, badgeStyleOf, levelBadge } = load('src/lib/care-levels.ts');
 const plain = (o) => o && JSON.parse(JSON.stringify(o));
 
 const level = (code, name, extra) => ({ id: code, code, name, benefits: null, priceMultiplier: 1, turnaroundHours: 48, coinMultiplier: 1, isDefault: false, badgeText: null, sortOrder: 0, pricePerPiece: 0, fromPrice: 0, ...extra });
@@ -73,7 +73,8 @@ const services = JSON.parse(fb.slice(at, fb.indexOf('\n];', at) + 2));
 const fpress = services.find(s => s.name === 'Steam Press');
 assert.equal(fpress.displayName, 'Ironing (Steam Press)');
 assert.equal(initialCareLevel(fpress), 'premium');
-assert.deepEqual(careLevelsOf(fpress).map(l => [l.name, l.turnaroundHours, l.badgeText]), [['Regular', 48, null], ['Premium', 48, 'Recommended'], ['Premium Express', 24, null]]);
+assert.deepEqual(careLevelsOf(fpress).map(l => [l.name, l.turnaroundHours, l.badgeText]), [['Regular', 48, null], ['Premium', 48, 'Recommended'], ['Premium Express', 24, 'Fastest · 24 hrs']]);
+assert.equal(fpress.badgeStyle, 'ribbon');
 const halfUp = (v) => Math.floor(v + 0.5 + 1e-9);
 for (const l of fpress.careLevels) {
   for (const g of fpress.garmentTypes) assert.equal(g.carePrices[l.code], halfUp(g.priceOverride * l.priceMultiplier), `${g.name} ${l.code}`);
@@ -102,4 +103,19 @@ console.log('PASS fallback Steam Press care levels match the seeded defaults');
   assert.deepEqual(plain(exampleItems(withSaree)), ['Shirt', 'Saree']);
   assert.deepEqual(plain(exampleItems(press)), ['Shirt', 'Jeans']);
   console.log('PASS care level features and comparison rows');
+}
+
+// Badge style: ribbon by default, label or none from the admin.
+{
+  assert.equal(badgeStyleOf(press), 'ribbon', 'older API without badgeStyle → ribbon');
+  assert.equal(badgeStyleOf({ badgeStyle: 'Label' }), 'label');
+  assert.equal(badgeStyleOf({ badgeStyle: 'none' }), 'none');
+  assert.equal(badgeStyleOf({ badgeStyle: 'banner' }), 'ribbon');
+  assert.equal(badgeStyleOf(null), 'ribbon');
+  assert.equal(levelBadge({ badgeText: 'Recommended' }, 'ribbon'), 'Recommended');
+  assert.equal(levelBadge({ badgeText: 'Recommended' }, 'label'), 'Recommended');
+  assert.equal(levelBadge({ badgeText: 'Recommended' }, 'none'), null, 'none hides every badge');
+  assert.equal(levelBadge({ badgeText: '  ' }, 'ribbon'), null);
+  assert.equal(levelBadge({ badgeText: null }, 'label'), null);
+  console.log('PASS care level badge style');
 }

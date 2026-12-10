@@ -40,6 +40,15 @@ html{scroll-padding-top:105px}body{background:var(--pz-ivory);font-size:16px;col
 .pz-care-level-ready{font-size:11px;font-weight:600;color:#147b80;margin-top:auto}
 .pz-care-level-check{position:absolute;top:14px;right:14px;width:20px;height:20px;border-radius:50%;border:1px solid #c3d2cc;display:flex;align-items:center;justify-content:center;color:transparent;background:#fff}
 .pz-care-level.is-checked .pz-care-level-check{background:#073d4b;border-color:#073d4b;color:#fff}
+.pz-care-level.has-ribbon{overflow:hidden}
+.pz-care-level.has-ribbon .pz-care-level-top{padding-right:64px}
+.pz-care-level.has-ribbon .pz-care-level-check{top:auto;bottom:14px}
+.pz-care-ribbon{position:absolute;top:0;right:0;width:104px;height:104px;overflow:hidden;pointer-events:none}
+.pz-care-ribbon span{position:absolute;top:26px;right:-51px;width:170px;box-sizing:border-box;padding:4px 37px;transform:rotate(45deg);background:#073d4b;color:#fff;text-align:center;font-size:9px;font-weight:700;letter-spacing:.05em;line-height:1.2;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.pz-care-ribbon.is-gold span{background:#8a6327}
+.pz-care-compare-tab,.pz-care-compare-chip{display:block;width:max-content;max-width:100%;margin:5px auto 0;white-space:normal}
+.pz-care-compare-tab{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:#073d4b;color:#fff;border-radius:3px;padding:3px 6px;line-height:1.3}
+.pz-care-compare-tab.is-gold{background:#8a6327}
 .pz-care-level-features{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.4}
 .pz-care-level-features li{display:flex;align-items:center;gap:6px}
 .pz-care-level-features .is-in{color:#1f4f4a}.pz-care-level-features .is-in svg{color:#2e9e6b;flex:none}

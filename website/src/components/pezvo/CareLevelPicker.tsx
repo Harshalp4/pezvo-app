@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { Check, CircleCheck, CircleX } from "lucide-react";
-import { careRateRows, compareFeatureRows, exampleItems, levelFeatures, levelFromPrice, turnaroundLabel } from "@/lib/care-levels";
+import { badgeStyleOf, careRateRows, compareFeatureRows, exampleItems, levelBadge, levelFeatures, levelFromPrice, turnaroundLabel } from "@/lib/care-levels";
 import type { CareLevel, Service } from "@/lib/types";
 
 const rupees = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -21,17 +21,22 @@ export default function CareLevelPicker({ service, levels, value, onChange, labe
 }) {
   const name = useId();
   if (!levels.length) return null;
+  const style = badgeStyleOf(service);
+  // With a ribbon on any card, every card makes room for it so they line up.
+  const ribbonLayout = style === "ribbon" && levels.some(l => levelBadge(l, style));
   return <fieldset className="pz-care-levels">
     <legend className="pz-care-levels-legend">{label}</legend>
     <div className="pz-care-levels-grid">
       {levels.map(level => {
         const checked = value === level.code;
         const ready = turnaroundLabel(level.turnaroundHours);
-        return <label key={level.code} className={`pz-care-level${checked ? " is-checked" : ""}`}>
+        const badge = levelBadge(level, style);
+        return <label key={level.code} className={`pz-care-level${checked ? " is-checked" : ""}${ribbonLayout ? " has-ribbon" : ""}`}>
           <input type="radio" className="sr-only" name={name} value={level.code} checked={checked} onChange={() => onChange(level.code)} />
+          {badge && style === "ribbon" && <span className={`pz-care-ribbon${level.code === "express" ? " is-gold" : ""}`}><span>{badge}</span></span>}
           <span className="pz-care-level-top">
             <strong>{level.name}</strong>
-            {level.badgeText && <span className="pz-care-level-badge">{level.badgeText}</span>}
+            {badge && style === "label" && <span className="pz-care-level-badge">{badge}</span>}
           </span>
           <span className="pz-care-level-price">From <b>₹{rupees.format(levelFromPrice(service, level.code))}</b></span>
           {levelFeatures(level).length
@@ -56,11 +61,15 @@ function CareCompare({ service, levels }: { service: Service; levels: CareLevel[
   const items = exampleItems(service);
   const priceOf = (item: string, code: string) => careRateRows(service, code).find(r => r.name === item)?.price;
   const hasImages = levels.some(l => !!l.imageUrl);
+  const style = badgeStyleOf(service);
   return <details className="pz-care-compare">
     <summary>Compare care levels</summary>
     <div className="pz-care-compare-scroll">
       <table>
-        <thead><tr><th scope="col"><span className="sr-only">Feature</span></th>{levels.map(l => <th key={l.code} scope="col">{l.name}</th>)}</tr></thead>
+        <thead><tr><th scope="col"><span className="sr-only">Feature</span></th>{levels.map(l => {
+          const badge = levelBadge(l, style);
+          return <th key={l.code} scope="col">{l.name}{badge && <span className={style === "ribbon" ? `pz-care-compare-tab${l.code === "express" ? " is-gold" : ""}` : "pz-care-level-badge pz-care-compare-chip"}>{badge}</span>}</th>;
+        })}</tr></thead>
         <tbody>
           {hasImages && <tr><th scope="row">Before / after</th>{levels.map(l => <td key={l.code}>{l.imageUrl
             // eslint-disable-next-line @next/next/no-img-element

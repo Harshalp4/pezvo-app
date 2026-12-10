@@ -68,7 +68,11 @@ export type Service = {
   displayName?: string | null;
   careLevelsEnabled?: boolean;
   careLevels?: CareLevel[];
+  /** How level badges are drawn (admin → Care levels). Older APIs omit it: ribbon. */
+  badgeStyle?: CareBadgeStyle | string | null;
 };
+
+export type CareBadgeStyle = "ribbon" | "label" | "none";
 
 /** PEZVO.API/Application/DTOs/Admin — ServiceZoneDto */
 export type ServiceZone = {

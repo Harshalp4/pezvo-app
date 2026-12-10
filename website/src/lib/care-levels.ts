@@ -1,4 +1,4 @@
-import type { CareLevel, CareLevelFeature, RateRow, Service } from "./types";
+import type { CareBadgeStyle, CareLevel, CareLevelFeature, RateRow, Service } from "./types";
 
 /**
  * Care levels (Regular / Premium / Premium Express) for services such as Steam
@@ -15,6 +15,18 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 export function serviceTitle(service: Pick<Service, "name" | "displayName">): string {
   const display = typeof service.displayName === "string" ? service.displayName.trim() : "";
   return display || service.name;
+}
+
+/** Badge style for a service's levels: "ribbon" (default, also for unknown values), "label" or "none". */
+export function badgeStyleOf(service: Pick<Service, "badgeStyle"> | null | undefined): CareBadgeStyle {
+  const s = typeof service?.badgeStyle === "string" ? service.badgeStyle.trim().toLowerCase() : "";
+  return s === "label" || s === "none" ? s : "ribbon";
+}
+
+/** The badge to show on [level] under [style]; null when hidden or there is none. */
+export function levelBadge(level: Pick<CareLevel, "badgeText">, style: CareBadgeStyle): string | null {
+  const t = typeof level.badgeText === "string" ? level.badgeText.trim() : "";
+  return style === "none" || !t ? null : t;
 }
 
 /** Levels to offer, in sortOrder; empty when the service has none (or they are off). */
