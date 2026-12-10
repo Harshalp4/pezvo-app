@@ -51,4 +51,14 @@ public class WelcomePopupContentTests
         Assert.Equal("Hi Riya, ₹300 is yours for 90 days",
             WelcomePopupContent.Fill("Hi {name}, {welcome_amount} is yours for {expiry_days} days", "Riya", 300, 90));
     }
+
+    [Fact]
+    public void Offer_ribbon_placeholders_filled_from_coupon()
+    {
+        var p = new PromoCode { Code = "HELLO20", Type = RewardType.PercentDiscount, Value = 20, MaxDiscountAmount = 150 };
+        Assert.Equal("20% off, up to ₹150 · HELLO20",
+            OfferRibbonPolicy.FillFromPromo("{discount} off, up to {cap} · {code}", p));
+        Assert.Equal("Plain text", OfferRibbonPolicy.FillFromPromo("Plain text", p));
+        Assert.True(OfferRibbonPolicy.HasPromoPlaceholders("SAVE {discount}"));
+    }
 }
