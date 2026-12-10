@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:video_player/video_player.dart';
-import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import 'youtube_embed/youtube_embed.dart';
 
 /// Picture shown at the top of the welcome popup. Falls back to [fallback]
 /// (the emoji badge) when it can't load.
@@ -222,88 +222,32 @@ typedef WelcomeYouTubePlayerFactory =
       required VoidCallback onError,
     });
 
-/// Real player: youtube_player_iframe (WebView on iOS/Android, iframe on
-/// web) on youtube-nocookie.com. Muted autoplay, inline, no controls, no
-/// related videos from other channels, no annotations. We loop it ourselves
-/// (YouTube's loop flag needs a playlist). Touches never reach the iframe
-/// (pointer-events: none), so YouTube's title / logo can't open a link.
-class _IframeYouTubePlayer implements WelcomeYouTubePlayer {
-  _IframeYouTubePlayer({
+/// Real player: a plain YouTube embed (see youtube_embed.dart) on
+/// youtube-nocookie.com. Muted autoplay, inline, looping, no controls.
+/// Touches never reach it, so YouTube's title / logo can't open a link.
+class _EmbedYouTubePlayer implements WelcomeYouTubePlayer {
+  _EmbedYouTubePlayer({
     required String videoId,
-    required this.onPlaying,
-    required this.onError,
-  }) : _controller = YoutubePlayerController(
-         params: const YoutubePlayerParams(
-           mute: true,
-           showControls: false,
-           showFullscreenButton: false,
-           enableKeyboard: false,
-           enableCaption: false,
-           showVideoAnnotations: false,
-           strictRelatedVideos: true,
-           playsInline: true,
-           loop: false,
-           pointerEvents: PointerEvents.none,
-         ),
-       ) {
-    _sub = _controller.listen((v) {
-      if (v.error != YoutubeError.none) {
-        _fail();
-        return;
-      }
-      switch (v.playerState) {
-        case PlayerState.playing:
-          if (!_playing) {
-            _playing = true;
-            onPlaying();
-          }
-        case PlayerState.ended:
-          // Loop like a GIF.
-          _controller.seekTo(seconds: 0, allowSeekAhead: true);
-          _controller.playVideo();
-        default:
-          break;
-      }
-    });
-    _controller.loadVideoById(videoId: videoId);
-  }
+    required VoidCallback onPlaying,
+  }) : _embed = YouTubeEmbed(
+         videoId: videoId,
+         // The embed starts on its own once loaded; give it a moment to
+         // show its first frame before the picture fades out.
+         onLoaded:
+             () =>
+                 Future.delayed(const Duration(milliseconds: 1200), onPlaying),
+       );
 
-  final YoutubePlayerController _controller;
-  final VoidCallback onPlaying;
-  final VoidCallback onError;
-  StreamSubscription<YoutubePlayerValue>? _sub;
-  bool _playing = false;
-  bool _failed = false;
-
-  void _fail() {
-    if (_failed) return;
-    _failed = true;
-    onError();
-  }
+  final YouTubeEmbed _embed;
 
   @override
-  Widget build(BuildContext context) => YoutubePlayer(
-    controller: _controller,
-    aspectRatio: 16 / 9,
-    backgroundColor: Colors.transparent,
-    enableFullScreenOnVerticalDrag: false,
-  );
+  Widget build(BuildContext context) => _embed.build(context);
 
   @override
-  Future<void> setMuted(bool muted) async {
-    if (muted) {
-      await _controller.mute();
-    } else {
-      await _controller.unMute();
-      await _controller.setVolume(100);
-    }
-  }
+  Future<void> setMuted(bool muted) => _embed.setMuted(muted);
 
   @override
-  void dispose() {
-    _sub?.cancel();
-    _controller.close();
-  }
+  void dispose() => _embed.dispose();
 }
 
 /// YouTube video that plays INSIDE the popup: muted, on a loop, inline.
@@ -327,11 +271,7 @@ class WelcomePopupYouTube extends StatefulWidget {
 
   static WelcomeYouTubePlayerFactory playerFactory =
       ({required videoId, required onPlaying, required onError}) =>
-          _IframeYouTubePlayer(
-            videoId: videoId,
-            onPlaying: onPlaying,
-            onError: onError,
-          );
+          _EmbedYouTubePlayer(videoId: videoId, onPlaying: onPlaying);
 
   @override
   State<WelcomePopupYouTube> createState() => _WelcomePopupYouTubeState();
@@ -404,14 +344,17 @@ class _WelcomePopupYouTubeState extends State<WelcomePopupYouTube> {
             : const SizedBox.shrink();
     final player = _player;
 
+    // The state key sits on an empty marker, never on the box that holds
+    // the player: changing a parent's key rebuilds the player from scratch,
+    // which loses the loaded video.
+    final stateKey = ValueKey(
+      _failed
+          ? 'welcome-media-youtube-failed'
+          : (_playing
+              ? 'welcome-media-youtube'
+              : 'welcome-media-youtube-loading'),
+    );
     return ClipRRect(
-      key: ValueKey(
-        _failed
-            ? 'welcome-media-youtube-failed'
-            : (_playing
-                ? 'welcome-media-youtube'
-                : 'welcome-media-youtube-loading'),
-      ),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         width: double.infinity,
@@ -420,21 +363,29 @@ class _WelcomePopupYouTubeState extends State<WelcomePopupYouTube> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Picture underneath: visible while loading and if it fails.
-            thumb,
+            SizedBox.shrink(key: stateKey),
+            // The player is always drawn (a hidden / transparent player is
+            // never painted, so it would never start). The picture sits on
+            // top of it until it plays, and stays if it fails.
             if (player != null && !_failed)
-              Opacity(
-                opacity: _playing ? 1 : 0,
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: 320,
-                    height: 180,
-                    child: player.build(context),
-                  ),
+              FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: 320,
+                  height: 180,
+                  child: player.build(context),
                 ),
               ),
+            // Faded out (not removed) once playing: removing a layer above
+            // the web player makes the browser reload it and lose the video.
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _playing ? 0 : 1,
+                duration: const Duration(milliseconds: 250),
+                child: thumb,
+              ),
+            ),
             // Catches every tap so nothing reaches YouTube (no redirect).
             // PointerInterceptor keeps the web iframe from stealing clicks.
             Positioned.fill(
