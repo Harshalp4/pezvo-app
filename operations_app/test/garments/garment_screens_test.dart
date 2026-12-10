@@ -12,6 +12,7 @@ import 'package:pezvo_operations/features/garments/presentation/screens/garment_
 import 'package:pezvo_operations/features/garments/presentation/screens/piece_detail_screen.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Sample data: order PZV-GT-4926, 3 shirts, Wash + Iron.
@@ -129,7 +130,10 @@ void main() {
 
   testWidgets('step 1: count not confirmed yet', (t) async {
     await pumpIntake(t, _order(counted: false, enrolled: false));
-    expect(find.text('Confirm counts'), findsOneWidget);
+    expect(find.text('Confirm counts & make tags'), findsOneWidget);
+    expect(find.text('Count & tag'), findsOneWidget);
+    expect(find.text('Print tags'), findsOneWidget);
+    expect(find.text('Scan to check'), findsOneWidget);
     expect(find.text('Confirm counts first'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
@@ -161,12 +165,12 @@ void main() {
     expect(find.text('Resolve…'), findsOneWidget);
   });
 
-  testWidgets('step 2: counts ok → create 3 tags', (t) async {
+  testWidgets('counts ok but tags missing → retry "Make 3 tags"', (t) async {
     await pumpIntake(t, _order(enrolled: false));
-    expect(find.text('Create 3 garment tags'), findsOneWidget);
+    expect(find.text('Make 3 tags'), findsOneWidget);
   });
 
-  testWidgets('step 3: tags created → print', (t) async {
+  testWidgets('step 2: tags created → print in one tap', (t) async {
     await pumpIntake(
       t,
       _order(
@@ -178,16 +182,16 @@ void main() {
       ),
     );
     expect(find.text('Print 3 tags'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
     expect(find.text('Not printed'), findsNWidgets(3));
+    expect(find.text('Tags 3/3 · Checked 0/3'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/intake_2_tags.png'),
     );
   });
 
-  testWidgets('step 4: 2 of 3 scanned → keep scanning, release blocked', (
-    t,
-  ) async {
+  testWidgets('step 3: 2 of 3 checked → keep scanning', (t) async {
     await pumpIntake(
       t,
       _order(
@@ -199,7 +203,8 @@ void main() {
         blockers: ['1 tag not scanned yet.'],
       ),
     );
-    expect(find.text('Attach & scan tags · 2/3'), findsOneWidget);
+    expect(find.text('Scan to check · 2/3'), findsOneWidget);
+    expect(find.text('Tags 3/3 · Checked 2/3'), findsOneWidget);
     expect(find.text('1 tag not scanned yet.'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
@@ -207,7 +212,9 @@ void main() {
     );
   });
 
-  testWidgets('step 5: all scanned → release', (t) async {
+  testWidgets('all checked but not released → manual send to cleaning', (
+    t,
+  ) async {
     await pumpIntake(
       t,
       _order(
@@ -215,7 +222,7 @@ void main() {
         canRelease: true,
       ),
     );
-    expect(find.text('Release 3 garments to processing'), findsOneWidget);
+    expect(find.text('Send to cleaning'), findsOneWidget);
   });
 
   testWidgets('piece detail after a scan', (t) async {
@@ -283,7 +290,10 @@ void main() {
             _piece(i, colour: ['Blue', 'White', 'Black'][i - 1]),
           ),
       ];
-      final bytes = await buildTagPdf(pieces, LabelSpec.fallback);
+      final bytes = await buildTagPdf(
+        pieces.map(TagLabelData.fromPiece).toList(),
+        LabelSpec.fallback,
+      );
       final text = String.fromCharCodes(bytes);
       expect(RegExp(r'/Type\s*/Page[^s]').allMatches(text).length, 3);
       // Sample output for review (development preview, not a physical print).

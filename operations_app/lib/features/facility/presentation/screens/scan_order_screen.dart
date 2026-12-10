@@ -10,6 +10,8 @@ import 'package:pezvo_operations/features/facility/presentation/widgets/shop_act
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/code_scanner_view.dart';
 
 class ScanOrderScreen extends ConsumerStatefulWidget {
@@ -24,6 +26,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
   final _codeFocus = FocusNode();
   bool _isSearching = false;
   FacilityOrderDetailModel? _scannedOrder;
+  PieceModel? _scannedPiece;
   String? _errorMessage;
 
   @override
@@ -77,14 +80,14 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
       _isSearching = true;
       _errorMessage = null;
       _scannedOrder = null;
+      _scannedPiece = null;
     });
     try {
       final r = await ref.read(garmentRepositoryProvider).scan(code);
       if (!mounted) return;
       switch (r.kind) {
         case 'piece':
-          setState(() => _isSearching = false);
-          context.push('/facility/garment/${r.piece!.id}');
+          await _openPiece(r.piece!);
         case 'order':
           final orderNumber = (r.orderNumber ?? code).toUpperCase();
           _codeController.text = orderNumber;
@@ -108,12 +111,33 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
     }
   }
 
-  Future<void> _searchOrder(String orderNumber) async {
+  /// A garment tag: still at intake → its order's tag screen (print / scan
+  /// to check). Otherwise → its order with the next step ready, plus a card
+  /// for the garment itself.
+  Future<void> _openPiece(PieceModel piece) async {
+    if (piece.stage == 'Registered' && !piece.isVoided) {
+      setState(() => _isSearching = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${piece.pieceCode} · #${piece.orderNumber}: finish tagging this order.',
+          ),
+        ),
+      );
+      await context.push('/facility/order/${piece.orderId}/garments');
+      return;
+    }
+    _codeController.text = piece.orderNumber;
+    await _searchOrder(piece.orderNumber, piece: piece);
+  }
+
+  Future<void> _searchOrder(String orderNumber, {PieceModel? piece}) async {
     if (orderNumber.isEmpty) return;
     setState(() {
       _isSearching = true;
       _errorMessage = null;
       _scannedOrder = null;
+      _scannedPiece = piece;
     });
 
     try {
@@ -144,6 +168,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
     setState(() {
       _errorMessage = null;
       _scannedOrder = null;
+      _scannedPiece = null;
     });
   }
 
@@ -239,7 +264,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Scan an order to see its next step. Nothing changes until you tap the button and confirm.',
+                    'Scan an order or a garment tag to see its next step. A handheld scanner works too. Nothing changes until you tap the button and confirm.',
                     style: TextStyle(
                       color: PezvoTokens.textSecondary,
                       fontSize: 14,
@@ -249,6 +274,10 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
                 ),
               ],
             ),
+            if (_scannedPiece != null) ...[
+              const SizedBox(height: 20),
+              _buildPieceCard(_scannedPiece!),
+            ],
             if (_scannedOrder != null) ...[
               const SizedBox(height: 20),
               _buildScannedOrderCard(_scannedOrder!),
@@ -491,6 +520,64 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPieceCard(PieceModel p) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: PezvoTokens.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PezvoTokens.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.checkroom_outlined, color: PezvoTokens.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${p.pieceCode} · ${[p.title, if (p.colour != null) p.colour!].join(', ')}',
+                  style: const TextStyle(
+                    color: PezvoTokens.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            p.isVoided
+                ? 'This tag was voided.'
+                : 'Now: ${stageLabel(p.stage)}${p.location == null ? '' : ' · ${p.location}'}',
+            style: const TextStyle(
+              color: PezvoTokens.textSecondary,
+              fontSize: 14,
+            ),
+          ),
+          if (p.isOnHold) ...[
+            const SizedBox(height: 4),
+            Text(
+              'On hold: ${p.holdReason ?? 'see details'}',
+              style: const TextStyle(color: PezvoTokens.red, fontSize: 14),
+            ),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: () => context.push('/facility/garment/${p.id}'),
+              icon: const Icon(Icons.history, size: 20),
+              label: const Text('Garment details & history'),
+            ),
+          ),
         ],
       ),
     );

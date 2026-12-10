@@ -5,14 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
+import 'package:pezvo_operations/features/garments/domain/tag_check.dart';
 
 /// Camera scanner + typed entry + hardware (keyboard-mode) scanner input.
 ///
-/// - The same code read again within [repeatWindow] is ignored, and nothing
-///   new is accepted while [onCode] is still running, so a tag held under
-///   the camera is handled once.
-/// - USB / Bluetooth scanners in keyboard mode "type" the code and press
-///   Enter; those keystrokes are captured without opening the soft keyboard.
+/// - Continuous: the camera stays open. The same code read again within
+///   [repeatWindow] is ignored (a tag held under the camera is handled
+///   once); a different code is accepted immediately.
+/// - USB / Bluetooth handheld scanners in keyboard mode "type" the code and
+///   press Enter; those keystrokes are captured without opening the soft
+///   keyboard. Codes from a handheld or typed in while the previous one is
+///   still being checked are queued, never dropped.
+/// - Only the screen on top listens: a scanner on a covered route or on a
+///   hidden tab ignores keys and releases the camera.
 /// - A scan only identifies something. What happens next is decided by the
 ///   screen using this widget and checked by the server.
 class CodeScannerView extends StatefulWidget {
@@ -29,7 +34,7 @@ class CodeScannerView extends StatefulWidget {
     super.key,
     required this.onCode,
     this.height = 260,
-    this.hint = 'Point at the QR on the tag',
+    this.hint = 'Point at the barcode on the tag',
     this.repeatWindow = const Duration(seconds: 3),
     this.showTypedEntry = true,
   });
@@ -38,23 +43,42 @@ class CodeScannerView extends StatefulWidget {
   State<CodeScannerView> createState() => _CodeScannerViewState();
 }
 
+enum _Source { camera, handheld, typed }
+
 class _CodeScannerViewState extends State<CodeScannerView> {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode, BarcodeFormat.code128],
     detectionSpeed: DetectionSpeed.normal,
   );
   final _typed = TextEditingController();
-  final _keyBuffer = StringBuffer();
-  DateTime _lastKey = DateTime.fromMillisecondsSinceEpoch(0);
-  String? _lastCode;
-  DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
+  late final _cameraDebounce = ScanDebouncer(window: widget.repeatWindow);
+  final _handheldDebounce = ScanDebouncer(
+    window: const Duration(milliseconds: 1200),
+  );
+  final _wedge = KeyboardWedgeBuffer();
+  final _queue = <String>[];
   bool _busy = false;
   bool _torch = false;
+  bool _active = true;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Covered by another page / sheet, or on a hidden tab: stop listening
+    // and free the camera for the screen that is in front.
+    final active =
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    if (active == _active) return;
+    _active = active;
+    if (!active) _wedge.enter(DateTime.now());
+    (active ? _controller.start() : _controller.stop()).catchError((_) {});
   }
 
   @override
@@ -65,46 +89,54 @@ class _CodeScannerViewState extends State<CodeScannerView> {
     super.dispose();
   }
 
-  Future<void> _handle(String raw) async {
+  Future<void> _handle(String raw, _Source source) async {
     final code = raw.trim();
-    if (code.isEmpty || _busy) return;
+    if (code.isEmpty || !mounted) return;
     final now = DateTime.now();
-    if (code == _lastCode && now.difference(_lastAt) < widget.repeatWindow) {
-      return; // same tag still in view
+    switch (source) {
+      case _Source.camera:
+        if (_busy || !_cameraDebounce.accept(code, now)) return;
+      case _Source.handheld:
+        if (!_handheldDebounce.accept(code, now)) return;
+      case _Source.typed:
+        _cameraDebounce.reset(); // typed entry is always deliberate
     }
-    _lastCode = code;
-    _lastAt = now;
+    if (_busy) {
+      if (_queue.length < 50) _queue.add(code);
+      return;
+    }
     setState(() => _busy = true);
-    try {
-      await widget.onCode(code);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-      _lastAt = DateTime.now();
+    var next = code;
+    while (true) {
+      try {
+        await widget.onCode(next);
+      } catch (_) {
+        // The screen reports its own errors; keep the scanner alive.
+      }
+      if (!mounted || _queue.isEmpty) break;
+      next = _queue.removeAt(0);
     }
+    _cameraDebounce.touch(DateTime.now());
+    if (mounted) setState(() => _busy = false);
   }
 
   // Keyboard-mode scanners send characters quickly then Enter. Only act when
-  // no text field has focus, so typing in the code box still works normally.
+  // this screen is in front and no text field has focus, so typing in a code
+  // box still works normally (the box then gets the Enter itself).
   bool _onHardwareKey(KeyEvent e) {
-    if (e is! KeyDownEvent) return false;
+    if (e is! KeyDownEvent || !_active || !mounted) return false;
     final focused = FocusManager.instance.primaryFocus?.context?.widget;
     if (focused is EditableText) return false;
     final now = DateTime.now();
-    if (now.difference(_lastKey) > const Duration(milliseconds: 300)) {
-      _keyBuffer.clear();
-    }
-    _lastKey = now;
     if (e.logicalKey == LogicalKeyboardKey.enter ||
         e.logicalKey == LogicalKeyboardKey.numpadEnter) {
-      final code = _keyBuffer.toString();
-      _keyBuffer.clear();
-      if (code.length >= 4) _handle(code);
-      return code.isNotEmpty;
+      final had = !_wedge.isEmpty;
+      final code = _wedge.enter(now);
+      if (code != null) _handle(code, _Source.handheld);
+      return had;
     }
     final ch = e.character;
-    if (ch != null && ch.length == 1 && ch.codeUnitAt(0) >= 32) {
-      _keyBuffer.write(ch);
-    }
+    if (ch != null && ch.length == 1) _wedge.addChar(ch, now);
     return false;
   }
 
@@ -112,8 +144,7 @@ class _CodeScannerViewState extends State<CodeScannerView> {
     final v = _typed.text;
     _typed.clear();
     FocusScope.of(context).unfocus();
-    _lastCode = null; // typed entry is always deliberate
-    _handle(v);
+    _handle(v, _Source.typed);
   }
 
   @override
@@ -134,7 +165,7 @@ class _CodeScannerViewState extends State<CodeScannerView> {
                     for (final b in capture.barcodes) {
                       final v = b.rawValue;
                       if (v != null && v.isNotEmpty) {
-                        _handle(v);
+                        _handle(v, _Source.camera);
                         break;
                       }
                     }
@@ -222,7 +253,7 @@ class _CodeScannerViewState extends State<CodeScannerView> {
                   onSubmitted: (_) => _submitTyped(),
                   style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
                   decoration: InputDecoration(
-                    labelText: 'Tag code',
+                    labelText: 'Type code',
                     hintText: 'e.g. G-7KQ2M',
                     filled: true,
                     fillColor: AppColors.surface,

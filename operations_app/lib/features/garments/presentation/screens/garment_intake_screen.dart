@@ -7,13 +7,19 @@ import 'package:pezvo_operations/features/auth/presentation/providers/auth_provi
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
+import 'package:pezvo_operations/features/garments/domain/tag_check.dart';
 import 'package:pezvo_operations/features/garments/presentation/screens/tag_print_screen.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/piece_sheet.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
 
-/// Intake with garment tags: 1 confirm counts → 2 create tags → 3 print →
-/// 4 attach + scan each → 5 release into processing. Every step is checked
-/// again on the server; the buttons here only reflect what it allows.
+/// Intake with garment tags in three steps:
+///   1 Count & tag  — confirm counts; tags are created automatically.
+///   2 Print tags   — one tap prints every tag on this phone's printer.
+///   3 Scan to check — continuous scanning; when the last tag is checked the
+///                     order is sent to cleaning automatically.
+/// Every step is checked again on the server; the buttons here only reflect
+/// what it allows.
 class GarmentIntakeScreen extends ConsumerStatefulWidget {
   final String orderId;
   const GarmentIntakeScreen({super.key, required this.orderId});
@@ -81,8 +87,30 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
     _received.clear();
     if (r.openDiscrepancies.isNotEmpty) {
       _snack('Difference logged. The bill is unchanged.', error: true);
+      return;
     }
+    await _makeTags(r);
   });
+
+  /// Tags follow the count automatically (the server call is idempotent:
+  /// it only adds tags that are missing).
+  Future<void> _makeTags(GarmentOrder o) async {
+    final missing = o.lines.fold<int>(
+      0,
+      (s, l) => s + (l.quantity - l.activePieces).clamp(0, 999),
+    );
+    if (o.enrolled && missing == 0) {
+      _snack('Counts saved.');
+      return;
+    }
+    final g = await _repo.generate(widget.orderId);
+    final n = g.activePieces.where((p) => !p.isPrinted).length;
+    _snack(
+      n == 0
+          ? 'Counts saved.'
+          : 'Counts saved. $n tag${n == 1 ? '' : 's'} ready to print.',
+    );
+  }
 
   Future<void> _resolve(Discrepancy d) async {
     String resolution = 'other';
@@ -163,9 +191,16 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
       ),
     );
     if (ok == true) {
-      await _run(
-        () => _repo.resolveDiscrepancy(d.id, resolution, note.text.trim()),
-      );
+      await _run(() async {
+        final o = await _repo.resolveDiscrepancy(
+          d.id,
+          resolution,
+          note.text.trim(),
+        );
+        if (o.countCheckedAt != null && o.openDiscrepancies.isEmpty) {
+          await _makeTags(o);
+        }
+      });
     }
   }
 
@@ -179,34 +214,57 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
     }
   }
 
+  /// One tap: every tag goes to this phone's printer (no preview screen).
   Future<void> _print(List<PieceModel> pieces) async {
+    if (pieces.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await printTagsNow(context, ref, pieces);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _refresh();
+    }
+  }
+
+  /// Preview the labels, pick another printer or label size.
+  Future<void> _preview(List<PieceModel> pieces) async {
     if (pieces.isEmpty) return;
-    final ok = await context.push<bool>(
+    await context.push<bool>(
       '/facility/garments/print',
       extra: TagPrintArgs(pieces),
     );
-    if (ok == true) _snack('Sent to printer. Attach each tag, then scan it.');
     _refresh();
   }
 
   Future<void> _scan() async {
-    await context.push('/facility/order/${widget.orderId}/garments/scan');
-    _refresh();
+    final released = await context.push<bool>(
+      '/facility/order/${widget.orderId}/garments/scan',
+    );
+    if (released == true) {
+      _afterRelease();
+    } else {
+      _refresh();
+    }
   }
 
+  /// Manual fallback; normally the scan screen releases automatically.
   Future<void> _release() => _run(() async {
     await _repo.release(widget.orderId);
     ref.read(facilityOrdersProvider.notifier).loadOrders();
     ref.invalidate(facilityStatsProvider);
     ref.invalidate(facilityOrderDetailProvider(widget.orderId));
-    _snack('Released. Garments are in processing.');
+    _snack('Done. The order is in cleaning.');
+    _afterRelease();
+  });
+
+  void _afterRelease() {
     if (!mounted) return;
     context.go(
       ref.read(authProvider).isOperator
           ? '/operator/dashboard'
           : '/facility/order/${widget.orderId}',
     );
-  });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +279,11 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
               : 'Garment tags · #${async.value!.orderNumber}',
         ),
         actions: [
+          IconButton(
+            onPressed: () => context.push('/facility/printer'),
+            icon: const Icon(Icons.print_outlined),
+            tooltip: 'Printer settings',
+          ),
           IconButton(
             onPressed: _refresh,
             icon: const Icon(Icons.refresh),
@@ -265,8 +328,21 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           _Steps(o),
+          if (o.activePieces.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                TagCheckProgress.of(o).summaryLine,
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
-          _section('1 · RECEIVED COUNT'),
+          _section('COUNT'),
           if (o.isAwaitingCount || o.lines.isEmpty)
             _card(
               child: Column(
@@ -369,11 +445,11 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          _section('2 · GARMENTS (${o.summary.active})'),
+          _section('GARMENTS (${o.summary.active})'),
           if (o.activePieces.isEmpty)
             _card(
               child: Text(
-                'One tag is made for each piece on the bill (${o.summary.expected} in total). Tap Create tags below.',
+                'One tag is made for each piece on the bill (${o.summary.expected} in total) as soon as the count is confirmed.',
                 style: TextStyle(color: AppColors.textSecondary),
               ),
             )
@@ -389,7 +465,7 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
             ),
           if (o.releaseBlockers.isNotEmpty && o.enrolled && !released) ...[
             const SizedBox(height: 12),
-            _section('BEFORE RELEASE'),
+            _section('STILL NEEDED'),
             ...o.releaseBlockers.map(
               (b) => Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -492,7 +568,7 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
-          height: 46,
+          height: 52,
           child: ElevatedButton(
             onPressed: _busy ? null : () => _confirmCounts(o),
             style: ElevatedButton.styleFrom(
@@ -500,7 +576,7 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
               foregroundColor: Colors.white,
             ),
             child: const Text(
-              'Confirm counts',
+              'Confirm counts & make tags',
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
@@ -596,28 +672,31 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
     String? secondary;
     VoidCallback? onSecondary;
     if (o.isReleased) {
-      label = 'Released · garments in processing';
+      label = 'Done · order is in cleaning';
       onTap = () => context.pop();
     } else if (!countOk || o.isAwaitingCount) {
       label = 'Confirm counts first';
     } else if (!o.enrolled || missing > 0) {
-      label =
-          'Create ${missing > 0 ? missing : o.summary.expected} garment tag${(missing > 0 ? missing : o.summary.expected) == 1 ? '' : 's'}';
-      onTap = () =>
-          _run(() => _repo.generate(widget.orderId), success: 'Tags created.');
+      // Normally automatic after the count; this is the retry path.
+      final n = missing > 0 ? missing : o.summary.expected;
+      label = 'Make $n tag${n == 1 ? '' : 's'}';
+      onTap = () => _run(
+        () => _repo.generate(widget.orderId),
+        success: 'Tags ready to print.',
+      );
     } else if (unprinted.isNotEmpty) {
       label =
           'Print ${unprinted.length} tag${unprinted.length == 1 ? '' : 's'}';
       onTap = () => _print(unprinted);
+      secondary = 'Preview';
+      onSecondary = () => _preview(unprinted);
     } else if (unverified > 0) {
-      label =
-          'Attach & scan tags · ${active.length - unverified}/${active.length}';
+      label = 'Scan to check · ${active.length - unverified}/${active.length}';
       onTap = _scan;
       secondary = 'Reprint…';
-      onSecondary = () => _print(active.where((p) => !p.isVerified).toList());
+      onSecondary = () => _preview(active.where((p) => !p.isVerified).toList());
     } else if (o.canRelease) {
-      label =
-          'Release ${active.length} garment${active.length == 1 ? '' : 's'} to processing';
+      label = 'Send to cleaning';
       onTap = _release;
     } else {
       label = o.releaseBlockers.isEmpty ? 'Not ready' : o.releaseBlockers.first;
@@ -707,11 +786,18 @@ class _Steps extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = o.activePieces;
     final steps = [
-      ('Count', o.countCheckedAt != null && o.openDiscrepancies.isEmpty),
-      ('Tags', o.enrolled && a.isNotEmpty),
-      ('Print', a.isNotEmpty && a.every((p) => p.isPrinted)),
-      ('Scan', a.isNotEmpty && a.every((p) => p.isVerified)),
-      ('Release', o.isReleased),
+      (
+        'Count & tag',
+        o.countCheckedAt != null &&
+            o.openDiscrepancies.isEmpty &&
+            o.enrolled &&
+            a.isNotEmpty,
+      ),
+      ('Print tags', a.isNotEmpty && a.every((p) => p.isPrinted)),
+      (
+        'Scan to check',
+        o.isReleased || (a.isNotEmpty && a.every((p) => p.isVerified)),
+      ),
     ];
     return Row(
       children: [
