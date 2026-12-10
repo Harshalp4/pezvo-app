@@ -1,7 +1,21 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { Subject, Subscription, debounceTime, switchMap, map, catchError, of } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { SettingsService, ConfigMap } from '../settings/settings.service';
+
+/** What the server will really send the app (same builder as the app endpoint). */
+interface WelcomePopupPreview {
+  title: string;
+  message: string;
+  rewardText: string;
+  couponCode: string;
+  couponProblem: string | null;
+  welcomeAmount: number;
+  welcomeExpiryDays: number;
+}
 
 interface WelcomePopupModel {
   enabled: string; // 'true' | 'false'
@@ -12,7 +26,6 @@ interface WelcomePopupModel {
   emoji: string;
   imageUrl: string;
   celebration: string; // 'confetti' | 'balloons' | 'none'
-  rewardText: string;
   couponCode: string;
   buttonLabel: string;
   buttonAction: string; // 'dismiss' | 'offers' | 'book'
@@ -29,8 +42,9 @@ interface WelcomePopupModel {
       <h1>Welcome Popup</h1>
       <p class="sub">
         Configure the post-login celebration popup customers see in the app.
-        Use <code>{{ '{' }}name{{ '}' }}</code> in the title to insert the
-        customer's first name.
+        The gift line is never typed here: it is built from the coupon below
+        (Coupons page) or, if there is none, from the welcome money in
+        Settings, so the popup always matches what the customer really gets.
       </p>
 
       <p *ngIf="loading">Loading…</p>
@@ -111,14 +125,15 @@ interface WelcomePopupModel {
           <!-- Title -->
           <label class="block">
             Title
-            <input [(ngModel)]="model.title" placeholder="Welcome to Pezvo, {name}!" />
-            <span class="hint">Use {{ '{' }}name{{ '}' }} for the customer's first name.</span>
+            <input [(ngModel)]="model.title" (ngModelChange)="refreshPreview()" placeholder="Welcome to Pezvo, {name}!" />
+            <span class="hint">{{ placeholderHint }}</span>
           </label>
 
           <!-- Message -->
           <label class="block">
             Message
-            <textarea rows="3" [(ngModel)]="model.message"></textarea>
+            <textarea rows="3" [(ngModel)]="model.message" (ngModelChange)="refreshPreview()"></textarea>
+            <span class="hint">Keep it short and plain. Don't type amounts — use the placeholders above.</span>
           </label>
 
           <div class="grid">
@@ -163,13 +178,17 @@ interface WelcomePopupModel {
 
           <div class="grid">
             <label>
-              Reward text
-              <input [(ngModel)]="model.rewardText" placeholder="₹50 OFF your first pickup" />
-              <span class="hint">Optional — shows as a chip.</span>
+              Coupon code (optional)
+              <input [(ngModel)]="model.couponCode" (ngModelChange)="refreshPreview()" placeholder="e.g. HELLO20" />
+              <span class="hint">Must exist on the Coupons page. Leave empty to show the welcome money.</span>
+              <span class="err" *ngIf="preview?.couponProblem">
+                {{ preview?.couponProblem }} The popup will show the welcome money instead.
+              </span>
             </label>
             <label>
-              Coupon code
-              <input [(ngModel)]="model.couponCode" placeholder="Optional" />
+              Gift line (automatic)
+              <input [value]="preview?.rewardText || '— nothing to show —'" readonly class="ro" />
+              <span class="hint">From the coupon, or Settings → welcome money.</span>
             </label>
           </div>
 
@@ -217,14 +236,16 @@ interface WelcomePopupModel {
                 <img [src]="model.imageUrl" alt="banner" />
               </div>
               <div class="p-emoji" *ngIf="!model.imageUrl">{{ model.emoji || '🎉' }}</div>
-              <div class="p-title">{{ previewTitle }}</div>
-              <div class="p-message">{{ model.message }}</div>
-              <div class="p-reward" *ngIf="model.rewardText">
-                🎁 {{ model.rewardText }}
-                <span class="p-coupon" *ngIf="model.couponCode">{{ model.couponCode }}</span>
+              <div class="p-title">{{ preview?.title }}</div>
+              <div class="p-message">{{ preview?.message }}</div>
+              <div class="p-reward" *ngIf="preview?.rewardText">
+                🎁 {{ preview?.rewardText }}
+                <span class="p-coupon" *ngIf="preview?.couponCode">Use code {{ preview?.couponCode }}</span>
               </div>
               <button type="button" class="p-btn">{{ model.buttonLabel || 'Continue' }}</button>
             </div>
+            <p class="hint">Shown as a new customer named Riya would see it.</p>
+            <p class="hint" *ngIf="previewError">{{ previewError }}</p>
             <p class="hint" *ngIf="model.enabled !== 'true'">
               Popup is disabled — customers won't see this.
             </p>
@@ -254,6 +275,7 @@ interface WelcomePopupModel {
         font-family: inherit;
       }
       textarea { resize: vertical; }
+      input.ro { background: #f8fafc; color: #374151; }
       .hint { font-size: 11px; color: #999; }
       .actions { margin-top: 8px; display: flex; align-items: center; gap: 12px; }
       button.primary {
@@ -302,8 +324,14 @@ interface WelcomePopupModel {
     `,
   ],
 })
-export class WelcomePopupPageComponent implements OnInit {
+export class WelcomePopupPageComponent implements OnInit, OnDestroy {
   loading = true;
+  preview: WelcomePopupPreview | null = null;
+  previewError = '';
+  private readonly preview$ = new Subject<void>();
+  private previewSub?: Subscription;
+  readonly placeholderHint =
+    'You can use {name} (first name), {welcome_amount} (welcome money, e.g. ₹300) and {expiry_days}.';
   saving = false;
   successMsg = '';
   errorMsg = '';
@@ -313,11 +341,10 @@ export class WelcomePopupPageComponent implements OnInit {
     audience: 'new',
     frequency: 'once',
     title: 'Welcome to Pezvo, {name}!',
-    message: "Your laundry, handled. Here's a little something to get you started.",
+    message: "We pick up, clean and bring back your clothes. Here's a welcome gift for your first order.",
     emoji: '🎉',
     imageUrl: '',
     celebration: 'confetti',
-    rewardText: '₹50 OFF your first pickup',
     couponCode: '',
     buttonLabel: 'Book my first pickup',
     buttonAction: 'book',
@@ -327,9 +354,29 @@ export class WelcomePopupPageComponent implements OnInit {
 
   model: WelcomePopupModel = { ...this.defaults };
 
-  constructor(private settings: SettingsService) {}
+  constructor(private settings: SettingsService, private http: HttpClient) {}
 
   ngOnInit(): void {
+    this.previewSub = this.preview$
+      .pipe(
+        debounceTime(300),
+        switchMap(() =>
+          this.http
+            .post<{ data: WelcomePopupPreview }>(
+              `${environment.apiBaseUrl}/api/admin/welcome-popup/preview`,
+              { title: this.model.title, message: this.model.message, couponCode: this.model.couponCode },
+            )
+            .pipe(
+              map((r) => ({ ok: true as const, data: r.data })),
+              catchError(() => of({ ok: false as const, data: null })),
+            ),
+        ),
+      )
+      .subscribe((r) => {
+        this.previewError = r.ok ? '' : 'Could not load the preview from the server.';
+        if (r.ok) this.preview = r.data;
+      });
+
     this.settings.get().subscribe({
       next: (cfg) => {
         this.model = {
@@ -341,7 +388,6 @@ export class WelcomePopupPageComponent implements OnInit {
           emoji: this.pick(cfg, 'welcome_popup_emoji', this.defaults.emoji),
           imageUrl: this.pick(cfg, 'welcome_popup_image_url', this.defaults.imageUrl),
           celebration: this.pick(cfg, 'welcome_popup_celebration', this.defaults.celebration),
-          rewardText: this.pick(cfg, 'welcome_popup_reward_text', this.defaults.rewardText),
           couponCode: this.pick(cfg, 'welcome_popup_coupon_code', this.defaults.couponCode),
           buttonLabel: this.pick(cfg, 'welcome_popup_button_label', this.defaults.buttonLabel),
           buttonAction: this.pick(cfg, 'welcome_popup_button_action', this.defaults.buttonAction),
@@ -349,12 +395,23 @@ export class WelcomePopupPageComponent implements OnInit {
           endDate: this.pick(cfg, 'welcome_popup_end_date', this.defaults.endDate),
         };
         this.loading = false;
+        this.refreshPreview();
       },
       error: () => {
         // Fall back to defaults if config can't be loaded.
         this.loading = false;
+        this.refreshPreview();
       },
     });
+  }
+
+  ngOnDestroy(): void {
+    this.previewSub?.unsubscribe();
+  }
+
+  /** Ask the server to build the popup from the current (unsaved) form. */
+  refreshPreview(): void {
+    this.preview$.next();
   }
 
   /** Return the config value for `key`, falling back to `fallback` when missing/empty. */
@@ -363,10 +420,6 @@ export class WelcomePopupPageComponent implements OnInit {
     // Empty-string overrides are meaningful only for optional fields; for those
     // the fallback is already '' so this simply keeps the stored value.
     return v === undefined || v === null || v === '' ? fallback : v;
-  }
-
-  get previewTitle(): string {
-    return (this.model.title || '').replace(/\{name\}/g, 'Riya');
   }
 
   save(): void {
@@ -382,7 +435,8 @@ export class WelcomePopupPageComponent implements OnInit {
       welcome_popup_emoji: this.model.emoji,
       welcome_popup_image_url: this.model.imageUrl,
       welcome_popup_celebration: this.model.celebration,
-      welcome_popup_reward_text: this.model.rewardText,
+      // Retired free-text field: the gift line is built by the server.
+      welcome_popup_reward_text: '',
       welcome_popup_coupon_code: this.model.couponCode,
       welcome_popup_button_label: this.model.buttonLabel,
       welcome_popup_button_action: this.model.buttonAction,

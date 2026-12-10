@@ -47,4 +47,7 @@ public interface IWalletService
     /// wallet_max_rupees_per_order). Null = no limit.
     /// </summary>
     Task<decimal?> MaxWalletForOrderAsync(decimal itemsTotal);
+
+    /// <summary>Welcome money and per-order limits as currently configured.</summary>
+    Task<WalletRules> GetRulesAsync();
 }

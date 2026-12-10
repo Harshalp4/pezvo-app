@@ -3,14 +3,18 @@ namespace Pezvo.API.API.Endpoints;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.API.Extensions;
 using Pezvo.API.Application.DTOs.Common;
+using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Infrastructure.Data;
 
 /// <summary>
 /// Configurable post-login welcome / celebration popup. All content and rules
 /// live in the AppConfig table (admin-editable, no redeploy). The server decides
-/// whether THIS user should see it now (audience + frequency), substitutes the
-/// name, and returns the content. The app calls /ack when it's shown so the
-/// once-ever / once-a-day frequency is respected.
+/// whether THIS user should see it now (audience + frequency), fills the
+/// placeholders, and builds the reward line from real data (Coupons table or
+/// welcome wallet — see WelcomePopupContent), never from admin free text.
+/// The app calls /ack when it's shown so the once-ever / once-a-day
+/// frequency is respected.
 /// </summary>
 public static class WelcomePopupEndpoints
 {
@@ -21,7 +25,7 @@ public static class WelcomePopupEndpoints
             .RequireAuthorization();
 
         // Should this user see the popup now? Returns { show, ...content }.
-        group.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, AppDbContext db) =>
+        group.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, AppDbContext db, IWalletService wallet) =>
         {
             var userId = principal.GetUserId();
             var cfg = await LoadConfigAsync(db);
@@ -69,22 +73,27 @@ public static class WelcomePopupEndpoints
                 return Results.Ok(ApiResponse<object>.Ok(new { show = false }));
 
             var name = string.IsNullOrWhiteSpace(user.Name) ? "there" : user.Name!.Split(' ')[0];
-            var title = Str(cfg, "welcome_popup_title", "Welcome to Pezvo, {name}!")
-                .Replace("{name}", name);
-            var message = Str(cfg, "welcome_popup_message",
-                "Your laundry, handled. Here's a little something to get you started.")
-                .Replace("{name}", name);
+
+            // Reward line is built from real data (coupon / welcome money this
+            // user actually received) — never from admin free text.
+            var rules = await wallet.GetRulesAsync();
+            var credited = await db.WalletTransactions
+                .Where(w => w.UserId == userId && w.Type == Domain.Enums.WalletTxnType.WelcomeBonus)
+                .SumAsync(w => (decimal?)w.Amount) ?? 0m;
+            var content = await WelcomePopupContent.BuildAsync(db, rules, name,
+                Str(cfg, "welcome_popup_title", ""), Str(cfg, "welcome_popup_message", ""),
+                Str(cfg, "welcome_popup_coupon_code", ""), credited);
 
             return Results.Ok(ApiResponse<object>.Ok(new
             {
                 show = true,
-                title,
-                message,
+                title = content.Title,
+                message = content.Message,
                 emoji = Str(cfg, "welcome_popup_emoji", "🎉"),
                 imageUrl = Str(cfg, "welcome_popup_image_url", ""),
                 celebration = Str(cfg, "welcome_popup_celebration", "confetti"),
-                rewardText = Str(cfg, "welcome_popup_reward_text", ""),
-                couponCode = Str(cfg, "welcome_popup_coupon_code", ""),
+                rewardText = content.RewardText,
+                couponCode = content.CouponCode,
                 buttonLabel = Str(cfg, "welcome_popup_button_label", "Get started"),
                 buttonAction = Str(cfg, "welcome_popup_button_action", "dismiss"),
             }));
@@ -103,6 +112,39 @@ public static class WelcomePopupEndpoints
 
         return group;
     }
+
+    /// <summary>
+    /// Admin live preview: runs the exact same builder the app endpoint uses,
+    /// on the unsaved form values, so what the admin sees is what customers get
+    /// (as a brand-new sign-up named "Riya").
+    /// </summary>
+    public static RouteGroupBuilder MapAdminWelcomePopupEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup("/api/admin/welcome-popup")
+            .WithTags("Admin Welcome Popup")
+            .RequireAuthorization("AdminOnly");
+
+        group.MapPost("/preview", async (WelcomePopupPreviewRequest req, AppDbContext db, IWalletService wallet) =>
+        {
+            var rules = await wallet.GetRulesAsync();
+            var c = await WelcomePopupContent.BuildAsync(db, rules, "Riya",
+                req.Title ?? "", req.Message ?? "", req.CouponCode ?? "", null);
+            return Results.Ok(ApiResponse<object>.Ok(new
+            {
+                title = c.Title,
+                message = c.Message,
+                rewardText = c.RewardText,
+                couponCode = c.CouponCode,
+                couponProblem = c.CouponProblem,
+                welcomeAmount = rules.WelcomeAmount,
+                welcomeExpiryDays = rules.WelcomeExpiryDays,
+            }));
+        });
+
+        return group;
+    }
+
+    public record WelcomePopupPreviewRequest(string? Title, string? Message, string? CouponCode);
 
     private static async Task<Dictionary<string, string>> LoadConfigAsync(AppDbContext db)
     {
