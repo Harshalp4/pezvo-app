@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -98,6 +99,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           context.go('/auth/setup');
         } else {
           final next = PendingCheckout.take();
+          // Debug-only: store screenshots open a chosen screen after sign-in.
+          const shot = String.fromEnvironment('AFTER_LOGIN_ROUTE');
+          const shotExtra = String.fromEnvironment('AFTER_LOGIN_EXTRA');
+          if (!kReleaseMode && shot.isNotEmpty) {
+            context.go(shot, extra: shotExtra.isEmpty ? null : shotExtra);
+            return;
+          }
           context.go('/home');
           if (next != null) context.push(next);
         }

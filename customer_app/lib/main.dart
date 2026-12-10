@@ -12,6 +12,7 @@ import 'core/router/app_router.dart';
 import 'core/services/error_reporter.dart';
 import 'core/services/fcm_service.dart';
 import 'core/services/install_attribution.dart';
+import 'core/network/token_storage.dart';
 import 'core/services/app_update_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -32,6 +33,13 @@ void main() {
   runZonedGuarded<Future<void>>(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      // Debug-only: seed a demo session for store screenshots.
+      const devAccess = String.fromEnvironment('DEV_ACCESS_TOKEN');
+      const devRefresh = String.fromEnvironment('DEV_REFRESH_TOKEN');
+      if (!kReleaseMode && devAccess.isNotEmpty) {
+        await TokenStorage().write('access_token', devAccess);
+        await TokenStorage().write('refresh_token', devRefresh);
+      }
 
       // Local API in `flutter run`, live API in release builds (ApiEnv).
       await ApiEnv.load();
