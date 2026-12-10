@@ -62,6 +62,16 @@ const deliveryStepNames = [
   'Payment & code',
 ];
 
+/// The pickup "Photos & count" step (3 of 4), for the screen that does it.
+/// That screen can open while the assignment is still pre-arrival
+/// (Accepted), so it shows its own step rather than [riderNextStep].
+RiderNextStep pickupPhotosCountStep() => RiderNextStep(
+      step: 3,
+      total: pickupStepNames.length,
+      stepName: pickupStepNames[2],
+      icon: Icons.photo_camera_outlined,
+    );
+
 bool isDeliveryAssignment(AssignmentModel job) =>
     job.type.toLowerCase() == 'delivery';
 

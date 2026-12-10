@@ -273,7 +273,12 @@ class _GarmentCountConfirmScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    RiderStepProgress(step: riderNextStep(job), dense: true),
+                    RiderStepProgress(
+                      // This screen is the Photos & count step, even while
+                      // the assignment still reads pre-arrival.
+                      step: pickupPhotosCountStep(),
+                      dense: true,
+                    ),
                     const SizedBox(height: 14),
                     // Photos and count on one page: snap the bag, then count.
                     BagPhotosSection(assignmentId: widget.assignmentId),

@@ -79,11 +79,15 @@ class _FakeRepo extends RiderRepository {
   Future<List<String>> uploadPhotos(assignmentId, files) async => const [];
 }
 
-AssignmentModel _job({String? level, List<AssignmentItemModel> items = const []}) =>
+AssignmentModel _job({
+  String? level,
+  List<AssignmentItemModel> items = const [],
+  String status = 'InProgress',
+}) =>
     AssignmentModel(
       id: 'a1',
       type: 'Pickup',
-      status: 'InProgress',
+      status: status,
       order: AssignmentOrderModel(
         id: 'o1',
         orderNumber: 'PZV-1',
@@ -162,6 +166,18 @@ void main() {
     expect(repo.sentLevel, 'regular');
     expect(repo.sentItems!.single['careLevel'], 'regular');
     expect(find.text('OTP step'), findsOneWidget);
+  });
+
+  testWidgets('shows Step 3 of 4 · Photos & count even before arrival', (
+    t,
+  ) async {
+    await _pump(t, _job(status: 'Accepted'));
+    expect(
+      find.textContaining('Step 3 of 4  ·  Photos & count', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Go to customer', findRichText: true),
+        findsNothing);
   });
 
   testWidgets('legacy order: plain prices, no careLevel sent', (t) async {
