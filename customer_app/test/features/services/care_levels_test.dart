@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/providers/app_config_provider.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
 import 'package:pezvo_app/core/theme/app_theme.dart';
 import 'package:pezvo_app/features/home/presentation/providers/care_preferences_provider.dart';
 import 'package:pezvo_app/features/home/presentation/providers/home_provider.dart';
@@ -152,7 +153,12 @@ SlotModel _slot() {
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // These tests are about ironing; the terms are ticked already (the
+    // required-tick test below turns this off).
+    PendingCheckout.termsAccepted = true;
+  });
   setUpAll(() async {
     await (FontLoader('Rubik')
           ..addFont(rootBundle.load('assets/fonts/Rubik-Regular.ttf'))
@@ -379,9 +385,21 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
-        child: MaterialApp(
+        child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          home: const OrderSummaryScreen(),
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const OrderSummaryScreen(),
+              ),
+              // A guest who has ticked everything is sent to sign in.
+              GoRoute(
+                path: '/auth/email',
+                builder: (_, _) => const Scaffold(body: Text('Sign in')),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -560,10 +578,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
     expect(c.read(createOrderFlowProvider).careLevelConfirmed, isTrue);
-    // Seen once: the next tap goes straight on.
+    // Confirmed: the booking goes on (a guest is sent to sign in).
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('terms tick is required on every order, before the level', (
+    tester,
+  ) async {
+    PendingCheckout.termsAccepted = false;
+    final c = await pumpSummary(tester);
+    expect(find.textContaining("I've read and agree to the "), findsOneWidget);
     await tester.tap(find.text('Confirm pickup · Premium'));
     await tester.pumpAndSettle();
+    expect(
+      find.text('Please accept the terms to place your order'),
+      findsOneWidget,
+    );
     expect(find.text('How should we iron your clothes?'), findsNothing);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    expect(c.read(createOrderFlowProvider).careLevelConfirmed, isFalse);
   });
 
   testWidgets('closing the level modal books nothing', (tester) async {
@@ -716,9 +753,8 @@ void main() {
     await tester.tap(find.text('Confirm Premium Express'));
     await tester.pumpAndSettle();
     expect(c.read(createOrderFlowProvider).careLevelAsked, isTrue);
-    await tester.tap(find.text('Confirm pickup · Premium Express'));
-    await tester.pumpAndSettle();
-    expect(find.text('How should we iron your clothes?'), findsNothing);
+    // Asked once, then the booking goes on.
+    expect(find.text('Sign in'), findsOneWidget);
   });
 
   testWidgets('prompt if_not_chosen: a Home pick skips the modal', (
@@ -755,9 +791,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining("You'll confirm the level"), findsNothing);
+    // The customer can still change it from the row.
+    await tester.tap(find.text('Ironing: Premium · ₹22/shirt'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back to order'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm pickup · Premium'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(find.text('Sign in'), findsOneWidget);
     // The pre-selected level is booked.
     expect(
       c
@@ -766,10 +809,6 @@ void main() {
           .toJson()['careLevel'],
       'premium',
     );
-    // The customer can still change it from the row.
-    await tester.tap(find.text('Ironing: Premium · ₹22/shirt'));
-    await tester.pumpAndSettle();
-    expect(find.text('How should we iron your clothes?'), findsOneWidget);
   });
 
   testWidgets('no-ironing reminder off: no "not included" card', (

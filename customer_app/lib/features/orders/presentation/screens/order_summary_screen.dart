@@ -359,24 +359,23 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     // version, block until they tick the consent checkbox. We nudge with a
     // SnackBar (matching the app's other soft blocks) instead of disabling.
     final config = ref.read(appConfigProvider);
-    final acceptedVersion = ref.read(authProvider).user?.acceptedTermsVersion;
-    final needsConsent = acceptedVersion != config.careTermsVersion;
+    // The customer ticks the Care & Service Terms on every order.
+    const needsConsent = true;
     {
       final f = ref.read(createOrderFlowProvider);
       if (config.walletCouponExclusive && f.couponCode != null && f.useWallet) {
         ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
       }
     }
-    // Ironing level: the customer must see and confirm it once per booking
-    // before anything is placed (it normally opened when this screen did).
-    if (!await _confirmIroningChoice()) return;
-
     if (needsConsent && !_termsAccepted) {
       // Flag the consent card in red inline — clearer than a toast, and it
       // never covers the Place-order button.
       setState(() => _termsError = true);
       return;
     }
+
+    // Then the ironing level: confirmed once per booking before placing.
+    if (!await _confirmIroningChoice()) return;
 
     // Guest: everything is chosen; log in now and come back here to confirm.
     if (!ref.read(authProvider).isAuthenticated) {
@@ -713,8 +712,8 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     // Missing config/user defaults to requiring consent (the safer choice).
     final careTermsTitle = config.careTermsTitle;
     final careTermsText = config.careTermsText;
-    final acceptedTermsVersion = authState.user?.acceptedTermsVersion;
-    final needsConsent = acceptedTermsVersion != config.careTermsVersion;
+    // Required tick on every order (not only the first time).
+    const needsConsent = true;
 
     // Items at their prices, then the bill's subtotal: an order with items is
     // raised to the minimum order value, same as the server. Every discount,
