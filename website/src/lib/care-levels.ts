@@ -163,3 +163,41 @@ export function exampleItems(service: Service): string[] {
   return pricier ? [first, pricier.name] : [first];
 }
 
+
+/** The service the home page leads with: the first one (in API order) that offers care levels. */
+export function featuredCareService(services: Service[]): Service | null {
+  return services.find(s => careLevelsOf(s).length > 0) ?? null;
+}
+
+/** A service chip in the callback form: key name, customer title and its care levels. */
+export type LeadServiceOption = { name: string; title: string; levels: { code: string; name: string }[]; defaultLevel: string | null };
+
+const LEAD_SERVICE_MAX = 80;
+
+/** Callback-form choices from GET /api/services, titled with displayName ("Ironing (Steam Press)"). */
+export function leadServiceOptions(services: Service[]): LeadServiceOption[] {
+  return services
+    .map(s => ({
+      name: s.name,
+      title: serviceTitle(s),
+      levels: careLevelsOf(s).map(l => ({ code: l.code, name: l.name })),
+      defaultLevel: initialCareLevel(s),
+    }))
+    .filter(o => o.title.length <= LEAD_SERVICE_MAX);
+}
+
+/** The option a seed points at, by key name or customer title. */
+export function findLeadService(options: LeadServiceOption[], seed?: string | null): LeadServiceOption | undefined {
+  const s = (seed || "").trim().toLowerCase();
+  return s ? options.find(o => o.name.toLowerCase() === s || o.title.toLowerCase() === s) : undefined;
+}
+
+/**
+ * The lead's service text: "Ironing (Steam Press) · Premium" when a level is
+ * chosen, else the title. Never longer than the API's 80-character limit.
+ */
+export function leadServiceLabel(option: LeadServiceOption, levelCode?: string | null): string {
+  const level = levelCode ? option.levels.find(l => l.code === levelCode) : undefined;
+  const label = level ? `${option.title} · ${level.name}` : option.title;
+  return label.length <= LEAD_SERVICE_MAX ? label : option.title.slice(0, LEAD_SERVICE_MAX);
+}

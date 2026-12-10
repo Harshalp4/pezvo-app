@@ -68,6 +68,16 @@ export function bannerLink(banner: Pick<Banner, "actionType" | "actionValue">, s
   }
 }
 
+/**
+ * Website hero slides: live web banners that carry a picture or a video, in
+ * API order, at most five. Text-only banners stay in the offer strip.
+ */
+export function heroBanners(banners: Banner[]): Banner[] {
+  return banners
+    .filter((b) => !!(b.imageUrl || b.wideImageUrl || (b.mediaType === "video" && b.videoUrl)))
+    .slice(0, 5);
+}
+
 /** Dismissal is per banner *version*, so an edited banner shows again. */
 export function bannerStorageKey(banner: Pick<Banner, "id" | "version">): string {
   return `${STORAGE_PREFIX}_${banner.id}_v${banner.version}`;

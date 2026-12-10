@@ -3,7 +3,7 @@ const load = (file) => {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const ctx = { exports: {}, require: () => ({}) }; vm.runInNewContext(code, ctx); return ctx.exports;
 };
-const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel, levelFeatures, resolvedFeatures, compareFeatureRows, exampleItems, badgeStyleOf, levelBadge } = load('src/lib/care-levels.ts');
+const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel, levelFeatures, resolvedFeatures, compareFeatureRows, exampleItems, badgeStyleOf, levelBadge, featuredCareService, leadServiceOptions, findLeadService, leadServiceLabel } = load('src/lib/care-levels.ts');
 const plain = (o) => o && JSON.parse(JSON.stringify(o));
 
 const level = (code, name, extra) => ({ id: code, code, name, benefits: null, priceMultiplier: 1, turnaroundHours: 48, coinMultiplier: 1, isDefault: false, badgeText: null, sortOrder: 0, pricePerPiece: 0, fromPrice: 0, ...extra });
@@ -118,4 +118,28 @@ console.log('PASS fallback Steam Press care levels match the seeded defaults');
   assert.equal(levelBadge({ badgeText: '  ' }, 'ribbon'), null);
   assert.equal(levelBadge({ badgeText: null }, 'label'), null);
   console.log('PASS care level badge style');
+}
+
+// Home page and callback form helpers.
+{
+  const dry = { ...legacy, id: 'd', name: 'Dry Clean', displayName: null };
+  assert.equal(featuredCareService([dry, press]).name, 'Steam Press', 'first service with levels leads the home page');
+  assert.equal(featuredCareService([dry, legacy]), null, 'no levels → none');
+  const options = plain(leadServiceOptions([dry, press]));
+  assert.deepEqual(options[0], { name: 'Dry Clean', title: 'Dry Clean', levels: [], defaultLevel: null });
+  assert.equal(options[1].title, 'Ironing (Steam Press)', 'chips use displayName');
+  assert.deepEqual(options[1].levels.map(l => l.name), ['Regular', 'Premium', 'Premium Express']);
+  assert.equal(options[1].defaultLevel, 'premium', 'the API pre-selected level');
+  assert.equal(findLeadService(options, 'Steam Press').title, 'Ironing (Steam Press)', 'seed by key name');
+  assert.equal(findLeadService(options, 'ironing (steam press)').name, 'Steam Press', 'seed by title');
+  assert.equal(findLeadService(options, 'Nope'), undefined);
+  assert.equal(findLeadService(options, undefined), undefined);
+  assert.equal(leadServiceLabel(options[1], 'express'), 'Ironing (Steam Press) · Premium Express');
+  assert.equal(leadServiceLabel(options[1], null), 'Ironing (Steam Press)');
+  assert.equal(leadServiceLabel(options[1], 'gold'), 'Ironing (Steam Press)', 'unknown level → title only');
+  assert.equal(leadServiceLabel(options[0], 'premium'), 'Dry Clean');
+  const long = { ...options[1], title: 'x'.repeat(75) };
+  assert.equal(leadServiceLabel(long, 'premium'), 'x'.repeat(75), 'never over the 80-character API limit');
+  assert.equal(leadServiceOptions([{ ...press, displayName: 'y'.repeat(81) }]).length, 0, 'over-long titles are not offered');
+  console.log('PASS home care service and callback form options');
 }

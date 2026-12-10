@@ -3,7 +3,7 @@ const code = ts.transpileModule(fs.readFileSync('src/lib/banners.ts','utf8'), {c
 const stored = new Map();
 const window = {sessionStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)}};
 const ctx={exports:{},window,URL,process:{env:{}}};vm.runInNewContext(code,ctx);
-const {pickBannerImage,bannerLink,bannerStorageKey,isBannerHidden,hideBanner}=ctx.exports;
+const {pickBannerImage,bannerLink,bannerStorageKey,isBannerHidden,hideBanner,heroBanners}=ctx.exports;
 const site='https://www.presso24.com';
 // Objects built inside the VM have a foreign prototype, so compare by value.
 const link=(b)=>{const l=bannerLink(b,site);return l&&{href:l.href,external:l.external};};
@@ -40,3 +40,12 @@ window.sessionStorage.getItem=()=>{throw Error('blocked')};window.sessionStorage
 assert.equal(isBannerHidden({id:'b1',version:3}),false);
 assert.doesNotThrow(()=>hideBanner({id:'b2',version:1}));
 console.log('PASS session-storage key per banner version and blocked storage');
+
+{
+  const b=(id,extra)=>({id,title:id,imageUrl:null,wideImageUrl:null,mediaType:'image',videoUrl:null,...extra});
+  const ids=list=>Array.from(heroBanners(list),x=>x.id);
+  assert.deepEqual(ids([b('text'),b('img',{imageUrl:'i'}),b('wide',{wideImageUrl:'w'}),b('vid',{mediaType:'video',videoUrl:'v'}),b('novid',{mediaType:'video'})]),['img','wide','vid']);
+  assert.deepEqual(ids([]),[]);
+  assert.equal(heroBanners(Array.from({length:8},(_,i)=>b('x'+i,{imageUrl:'i'}))).length,5,'at most five slides');
+  console.log('PASS hero slides are web banners with media, text-only stays in the strip');
+}
