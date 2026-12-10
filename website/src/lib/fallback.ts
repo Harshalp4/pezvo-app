@@ -1,12 +1,34 @@
 import type { Service, ServiceZone, Store } from "./types";
+import type { SiteConfig } from "./site-config";
 
 /**
- * Local mirror of the live catalogue, snapshotted from the real API on 2026-08-08.
+ * THE ONLY static fallback for API-owned data on the website.
  *
- * Used ONLY when the API call fails — the backend runs on Render's free tier and
- * sleeps, so a cold build would otherwise ship a broken pricing page. Refresh this
- * file whenever the rate card changes materially; the site prefers live data always.
+ * Every value here mirrors the live PEZVO API (services, zones, stores, public
+ * config). It is used ONLY when the API call fails or a key is missing/invalid —
+ * the backend runs on Render's free tier and sleeps, so a cold build would
+ * otherwise ship a broken page. Live data always wins; never read these
+ * constants directly from a page, go through src/lib/api.ts.
  */
+
+/**
+ * Public config mirror (GET /api/config, snapshot 2026-12-10). Contact numbers
+ * are the verified PEZVO lines: the live contact_phone was still a seed
+ * placeholder at snapshot time, which site-config.ts rejects.
+ */
+export const FALLBACK_SITE_CONFIG: SiteConfig = {
+  live: false,
+  phones: ["+918828676480", "+919326954087"],
+  whatsapp: "918828676480",
+  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "",
+  hoursOpen: "08:00",
+  hoursClose: "21:00",
+  deliveryHours: { standard: 48, express: 24, specialty: 72 },
+  expressCharge: 30,
+  announcement: "",
+};
+
+/** Catalogue mirror, snapshotted from the real API on 2026-08-08. */
 
 export const FALLBACK_SERVICES: Service[] = [
   {

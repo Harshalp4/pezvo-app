@@ -85,7 +85,7 @@ export const CARE_SHOTS: CareShot[] = [
   {
     src: "/gallery/shoes-white.webp",
     alt: "A cleaned white trainer",
-    caption: "Back to white, back in 48 hours",
+    caption: "Back to white, ready to wear again",
     category: "shoes",
     tall: true,
   },

@@ -7,12 +7,18 @@ import type {
   TestimonialSummary,
   ZoneCheck,
 } from "./types";
-import { FALLBACK_SERVICES, FALLBACK_ZONES, FALLBACK_STORES } from "./pricing.fallback";
+import { FALLBACK_SERVICES, FALLBACK_ZONES, FALLBACK_STORES, FALLBACK_SITE_CONFIG } from "./fallback";
+import { parseSiteConfig, type SiteConfig } from "./site-config";
+import type { Festival } from "./festival";
+import type { Banner } from "./banners";
 
 const BASE = (process.env.NEXT_PUBLIC_PEZVO_API_BASE_URL || "").replace(/\/$/, "");
 
-/** ISR window for catalogue data. Prices change rarely; an hour is plenty. */
-const REVALIDATE = 3600;
+/**
+ * ISR window for API-owned data (prices, zones, config, offers). Admin edits
+ * reach the site within five minutes; pages export the same value.
+ */
+export const REVALIDATE = 300;
 
 /**
  * The API runs on Render's free tier, which sleeps. A cold start can take
@@ -70,6 +76,35 @@ export async function getConfig(): Promise<Record<string, string>> {
 }
 
 /**
+ * Contact details, opening hours, turnaround hours and express charge from the
+ * public config. Live values win field by field; see src/lib/site-config.ts.
+ */
+export async function getSiteConfig(): Promise<SiteConfig> {
+  return parseSiteConfig(await get<Record<string, string>>("/api/config"), FALLBACK_SITE_CONFIG);
+}
+
+/**
+ * Festive snapshot (copy, ready-by times, live promo code). No fallback: when
+ * the API is unreachable the site simply shows no festival or offer.
+ */
+export async function getFestival(): Promise<Festival | null> {
+  const f = await get<Festival>("/api/festival");
+  if (!f || typeof f.active !== "boolean" || typeof f.name !== "string") return null;
+  return {
+    ...f,
+    tips: Array.isArray(f.tips) ? f.tips.filter((t) => typeof t === "string" && t.trim()) : [],
+    readyBy: Array.isArray(f.readyBy) ? f.readyBy.filter((r) => r && typeof r.key === "string") : [],
+    promo: f.promo && typeof f.promo.code === "string" ? f.promo : null,
+  };
+}
+
+/** Website banners that are live now. Text only is rendered server-side (image URLs are short-lived signed URLs). */
+export async function getWebBanners(): Promise<Banner[]> {
+  const data = await get<Banner[]>("/api/banners?surface=web");
+  return Array.isArray(data) ? data.filter((b) => b && typeof b.id === "string" && typeof b.title === "string") : [];
+}
+
+/**
  * Published customer testimonials.
  *
  * There is deliberately NO fallback list. If the API returns nothing, the site
@@ -102,7 +137,7 @@ export async function checkPincode(pincode: string): Promise<ZoneCheck> {
     return { serviceable: false, name: null, message: "Enter a valid 6-digit pincode." };
   }
   try {
-    const res = await fetch(`/api/coverage?pincode=${trimmed}`, { cache: "no-store" });
+    const res = await fetch(`/api/service-area?pincode=${trimmed}`, { cache: "no-store" });
     const body = await res.json();
     if (body && typeof body.serviceable === "boolean") return body;
   } catch { /* Show the honest unavailable state below. */ }

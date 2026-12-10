@@ -2,7 +2,7 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 const code = ts.transpileModule(fs.readFileSync('src/lib/business-enquiry.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const box = { exports: {} };
 vm.runInNewContext(code, box);
-const { validateBusinessEnquiry: validate, businessEnquiryMessage: message, normalizeEnquiryPhone: phone } = box.exports;
+const { validateBusinessEnquiry: validate, businessEnquiryMessage: message, normalizeEnquiryPhone: phone, businessEnquiryLead: toLead } = box.exports;
 const valid = { type: 'Commercial care', name: 'Test Contact', phone: '+91 90000 00000', company: 'Test Hotel & Spa', email: 'enquiry@example.test', service: 'Linen & towels', area: 'Nerul, Navi Mumbai', requirements: '100 towels / week\nPickup: Monday & Thursday. Budget: ₹5,000.' };
 assert.equal(Object.keys(validate(valid)).length, 0);
 assert.equal(phone(valid.phone), '9000000000');
@@ -14,8 +14,9 @@ assert.equal(Object.keys(validate({ ...valid, type: 'Bulk order', company: '', e
 assert.ok(validate({ ...valid, email: 'not an email' }).email);
 assert.ok(validate({ ...valid, service: 'Invalid service' }).service);
 assert.ok(validate({ ...valid, requirements: ' '.repeat(10) }).requirements);
-assert.ok(validate({ ...valid, requirements: 'a'.repeat(1501) }).requirements);
-assert.ok(validate({ ...valid, area: 'a'.repeat(161) }).area);
+assert.ok(validate({ ...valid, requirements: 'a'.repeat(501) }).requirements);
+assert.ok(validate({ ...valid, area: 'a'.repeat(121) }).area);
+assert.ok(validate({ ...valid, name: 'a'.repeat(101) }).name);
 for (const field of ['name', 'phone', 'area', 'service', 'requirements']) assert.ok(validate({ ...valid, [field]: '' })[field]);
 const draft = message(valid);
 for (const value of [valid.company, valid.email, valid.area, valid.service, valid.requirements, '+91 9000000000']) assert.ok(draft.includes(value), value);
@@ -23,4 +24,10 @@ assert.equal(new URL('https://wa.me/918828676480?text=' + encodeURIComponent(dra
 const minimal = message({ ...valid, type: 'Bulk order', company: '', email: '' });
 assert.match(minimal, /bulk order enquiry/);
 assert.doesNotMatch(minimal, /Business \/ organisation:|Email:/);
-console.log('PASS commercial enquiry: required fields, optional bulk organisation, phone normalization, invalid email/service, size limits and complete WhatsApp draft encoding. No messages sent.');
+// Maps onto PEZVO CreateLeadRequest within the API's limits.
+const lead = toLead({ ...valid, company: 'c'.repeat(120), email: 'e'.repeat(240) + '@example.test', requirements: 'r'.repeat(500) }, 'utm_source=google');
+assert.equal(lead.phone, '9000000000'); assert.equal(lead.source, 'website-business'); assert.equal(lead.service, 'Commercial care: Linen & towels');
+assert.ok(lead.notes.length <= 1000 && lead.service.length <= 80 && lead.area.length <= 120 && lead.name.length <= 100);
+assert.match(lead.notes, /Organisation: c+/); assert.match(lead.notes, /Email: e+@example.test/); assert.equal(lead.utm, 'utm_source=google');
+assert.equal(toLead({ ...valid, type: 'Bulk order' }, '').source, 'website-bulk');
+console.log('PASS commercial enquiry: required fields, optional bulk organisation, phone normalization, invalid email/service, API size limits, PEZVO lead mapping and WhatsApp follow-up encoding. No messages sent.');

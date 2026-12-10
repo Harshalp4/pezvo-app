@@ -5,16 +5,20 @@ import { readCampaign } from "@/lib/attribution";
 import { trackWebsiteEvent } from "./WebsiteAnalytics";
 import Modal, { CloseButton } from "./ui/Modal";
 import { VerifiedSeal } from "./motion/Motifs";
-import { site, whatsappLink } from "@/lib/site";
+import { displayPhone, hoursDisplay, whatsappHref } from "@/lib/site-config";
+import { useSiteData } from "./SiteConfigProvider";
 import type { CallbackSeed } from "./CallbackProvider";
 
-const SERVICES = ["Dry Clean", "Steam Press", "Shoe Cleaning", "Leather Care", "Home Linen", "Soft Toy Cleaning", "Carpet & Sofa", "Not sure"] as const;
 const SLOTS = ["Morning", "Afternoon", "Evening"] as const;
 
 export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; onClose: () => void }) {
+  const { config, serviceNames } = useSiteData();
+  // Live service names from GET /api/services, plus an honest "not sure".
+  const SERVICES = [...serviceNames, "Not sure"];
+  const teamPhone = config.phones[0];
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [service, setService] = useState<string>(seed.service ?? "Dry Clean");
+  const [service, setService] = useState<string>(seed.service ?? SERVICES[0]);
   const [pincode, setPincode] = useState(seed.pincode ?? "");
   const [slot, setSlot] = useState<string>(SLOTS[0]);
   const [notes, setNotes] = useState("");
@@ -55,12 +59,12 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
           service,
           preferredSlot: slot,
           notes: notes || undefined,
-          source: seed.source || "site",
+          source: seed.source || "website",
           utm: utm || undefined,
           hp,
         }),
       });
-      const result = await res.json();
+      const result = await res.json().catch(() => ({}));
       if (!res.ok || !result.ok) throw new Error(result.message || "Couldn’t send your request. Please call our team.");
       setDone(true);
       if (!hp) trackWebsiteEvent("generate_lead", { service });
@@ -86,11 +90,11 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
             Done, {name.trim().split(" ")[0]}!
           </h3>
           <p className="mt-2 text-ink-muted">
-            Our team will contact you during opening hours ({site.hours.display}) to confirm your pickup.
+            Our team will contact you during opening hours ({hoursDisplay(config)}) to confirm your pickup.
           </p>
           <div className="mt-7 grid gap-3">
             <a
-              href={whatsappLink(`Hi PEZVO, I just requested a callback. My name is ${name.trim()}.`)}
+              href={whatsappHref(config, `Hi PEZVO, I just requested a callback. My name is ${name.trim()}.`)}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-shine inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-6 py-3.5 font-semibold text-white transition hover:shadow-glowGreen"
@@ -131,6 +135,7 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
               onChange={(e) => setName(e.target.value)}
               placeholder="Your name"
               autoComplete="name"
+              maxLength={100}
               className="min-h-12 w-full rounded-sm border border-line px-3.5 py-3 text-[0.9375rem] outline-none focus:border-blue-400 focus:ring-[3px] focus:ring-blue-50"
             />
           </label>
@@ -216,6 +221,7 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
           <span className="mb-1.5 block text-[0.8125rem] font-semibold text-ink-muted">Note (optional)</span>
           <input
             value={notes}
+            maxLength={1000}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Anything we should know?"
             className="min-h-12 w-full rounded-sm border border-line px-3.5 py-3 text-[0.9375rem] outline-none focus:border-blue-400 focus:ring-[3px] focus:ring-blue-50"
@@ -237,8 +243,8 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
         {error && (
           <p role="alert" className="rounded-sm bg-[#FFF5F5] px-4 py-3 text-[0.875rem] text-[#8A2B2B]">
             {error}{" "}
-            <a href={`tel:${site.phone}`} className="font-semibold underline">
-              {site.phoneDisplay}
+            <a href={`tel:${teamPhone}`} className="font-semibold underline">
+              {displayPhone(teamPhone)}
             </a>
           </p>
         )}

@@ -1,22 +1,55 @@
 import { NextResponse } from "next/server";
-import type { LeadPayload } from "@/lib/types";
-const API=(process.env.NEXT_PUBLIC_PEZVO_API_BASE_URL||"").replace(/\/$/,"");
-const WEBHOOK=process.env.PEZVO_LEAD_WEBHOOK_URL;
-/** Preserves the existing /api/leads payload. Configure a brand-approved backend explicitly. */
-export async function POST(req:Request){
- let raw:unknown;try{raw=await req.json();}catch{return NextResponse.json({ok:false,message:"Malformed request."},{status:400});}
- if(!raw||typeof raw!=="object"||Array.isArray(raw))return NextResponse.json({ok:false,message:"Malformed request."},{status:400});
- const body=raw as Record<string,unknown>;
- if(body.hp)return NextResponse.json({ok:true});
- for(const key of ["name","phone","pincode","area","service","preferredSlot","notes","source","utm"]){if(body[key]!==undefined&&typeof body[key]!=="string")return NextResponse.json({ok:false,message:"Invalid form values."},{status:400});}
- const input=body as unknown as LeadPayload;const name=(input.name||"").trim(),phone=(input.phone||"").replace(/\D/g,"");
- if(!name||name.length>120)return NextResponse.json({ok:false,message:"Please enter your name (up to 120 characters)."},{status:400});
- if(!/^\d{10}$/.test(phone))return NextResponse.json({ok:false,message:"Enter a valid 10-digit phone number."},{status:400});
- if(input.pincode&&!/^\d{6}$/.test(input.pincode))return NextResponse.json({ok:false,message:"Enter a valid 6-digit pincode."},{status:400});
- if((input.notes?.length||0)>2000)return NextResponse.json({ok:false,message:"Please keep your note under 2,000 characters."},{status:400});
- if(!API&&!WEBHOOK)return NextResponse.json({ok:false,message:"Online pickup requests are not available yet. Please call our team to arrange your pickup."},{status:503});
- const payload={name,phone,pincode:input.pincode||null,area:input.area||null,service:input.service||null,preferredSlot:input.preferredSlot||null,notes:input.notes||null,source:input.source||"pezvo-site",utm:input.utm||null,hp:""};
- if(API){try{const response=await fetch(`${API}/api/leads`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),cache:"no-store"});if(response.ok)return NextResponse.json({ok:true,via:"api"});}catch{/* Fall back only to an explicitly configured sink. */}}
- if(WEBHOOK){try{const response=await fetch(WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:`New PEZVO callback request\nName: ${name}\nPhone: +91 ${phone}\nService: ${payload.service||"-"}`,lead:payload}),signal:AbortSignal.timeout(10000),cache:"no-store"});if(response.ok)return NextResponse.json({ok:true,via:"webhook"});}catch{/* Display failure instead of fabricating a booking. */}}
- return NextResponse.json({ok:false,message:"We couldn’t send your request. Please call our team to arrange your pickup."},{status:502});
+import { buildLeadRequest } from "@/lib/lead";
+
+/**
+ * Server-side relay for every website enquiry form into PEZVO's own lead API
+ * (POST {NEXT_PUBLIC_PEZVO_API_BASE_URL}/api/leads → admin "Website enquiries").
+ * Running server-side keeps the browser off the API origin (no CORS needed).
+ * Success is reported only when the API confirms it saved the lead.
+ */
+const API = (process.env.NEXT_PUBLIC_PEZVO_API_BASE_URL || "").replace(/\/$/, "");
+const UNAVAILABLE = "We couldn’t send your request. Please call or WhatsApp our team.";
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ ok: false, message }, { status });
+}
+
+export async function POST(req: Request) {
+  const origin = req.headers?.get?.("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).host !== new URL(req.url).host) return fail("Please submit from this website.", 403);
+    } catch {
+      return fail("Please submit from this website.", 403);
+    }
+  }
+  let raw: unknown;
+  try { raw = await req.json(); } catch { return fail("Malformed request.", 400); }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail("Malformed request.", 400);
+  const body = raw as Record<string, unknown>;
+  // Honeypot: answer like a success so a bot learns nothing; nothing is forwarded.
+  if (typeof body.hp === "string" && body.hp.trim()) return NextResponse.json({ ok: true });
+
+  const built = buildLeadRequest(body);
+  if (!built.ok) return fail(built.message, 400);
+  if (!API) return fail("Online enquiries are not available yet. Please call or WhatsApp our team.", 503);
+
+  try {
+    const response = await fetch(`${API}/api/leads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(built.request),
+      signal: AbortSignal.timeout(20000),
+      cache: "no-store",
+    });
+    let result: { success?: boolean; message?: string | null; errors?: string[] | null } | null = null;
+    try { result = await response.json(); } catch { /* non-JSON upstream error */ }
+    if (response.ok && result?.success === true) return NextResponse.json({ ok: true });
+    if (response.status === 429) return fail("Too many requests from this connection. Please try again in a minute, or call our team.", 429);
+    if (response.status === 400) {
+      const detail = Array.isArray(result?.errors) && result!.errors!.length ? result!.errors!.join(" ") : result?.message;
+      return fail(detail || "Please check your details and try again.", 400);
+    }
+  } catch { /* Timed out or unreachable: report it, never fabricate success. */ }
+  return fail(UNAVAILABLE, 502);
 }
