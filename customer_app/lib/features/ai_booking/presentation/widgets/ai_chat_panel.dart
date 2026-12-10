@@ -1189,7 +1189,7 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
       } catch (_) {}
       if (!mounted) return;
       final draft = ref.read(createOrderFlowProvider);
-      if (draft.needsCareLevelSheet(careService)) {
+      if (draft.shouldAskCareLevel(careService, config.careLevelPrompt)) {
         final ironing = draft.ironingService(careService)!;
         final choice = await showIroningLevelSheet(
           context,
@@ -1213,7 +1213,7 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
         if (choice.declined) {
           flow.declineIroning();
         } else {
-          flow.setCareLevel(ironing.id, choice.level!.code);
+          flow.answerCareLevelSheet(ironing.id, choice.level!.code);
         }
       }
       final flowState = ref.read(createOrderFlowProvider);

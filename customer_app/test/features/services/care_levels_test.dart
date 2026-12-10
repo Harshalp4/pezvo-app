@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/theme/app_theme.dart';
 import 'package:pezvo_app/features/home/presentation/providers/care_preferences_provider.dart';
 import 'package:pezvo_app/features/home/presentation/providers/home_provider.dart';
@@ -399,6 +400,11 @@ void main() {
       level: 'regular',
     );
     expect(tester.takeException(), isNull);
+    // Default prompt (always): the modal asks once even though Regular was
+    // picked on the service page, with Regular pre-selected.
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Regular'));
+    await tester.pumpAndSettle();
     expect(find.text('Ironing (Steam Press) · Regular'), findsOneWidget);
     expect(find.text('Make it Premium for ₹28 more'), findsOneWidget);
     expect(find.textContaining('Earn 2× coins'), findsOneWidget);
@@ -641,6 +647,142 @@ void main() {
     expect(find.text('How should we iron your clothes?'), findsOneWidget);
     expect(find.text('Same as last time: Regular'), findsNWidgets(2));
     expect(find.text('Confirm Regular'), findsOneWidget);
+  });
+
+  // ─── Admin: Booking questions (care_level_prompt / no-ironing reminder) ──
+
+  group('booking question settings', () {
+    test('prompt parses with always as the default', () {
+      expect(CareLevelPrompt.parse(null), CareLevelPrompt.always);
+      expect(CareLevelPrompt.parse('always'), CareLevelPrompt.always);
+      expect(
+        CareLevelPrompt.parse(' If_Not_Chosen '),
+        CareLevelPrompt.ifNotChosen,
+      );
+      expect(CareLevelPrompt.parse('off'), CareLevelPrompt.off);
+      expect(CareLevelPrompt.parse('nonsense'), CareLevelPrompt.always);
+      const empty = AppConfigState();
+      expect(empty.careLevelPrompt, CareLevelPrompt.always);
+      expect(empty.careNoIroningReminder, isTrue);
+      const set = AppConfigState(
+        values: {'care_level_prompt': 'off', 'care_no_ironing_reminder': 'off'},
+      );
+      expect(set.careLevelPrompt, CareLevelPrompt.off);
+      expect(set.careNoIroningReminder, isFalse);
+    });
+
+    test('when the level modal is due, per mode', () {
+      const fresh = CreateOrderFlowState();
+      final picked = fresh.copyWith(careLevelConfirmed: true);
+      final answered = picked.copyWith(careLevelAsked: true);
+      // Always: until the modal itself was answered, even after a Home pick.
+      expect(fresh.shouldAskCareLevel(_iron, CareLevelPrompt.always), isTrue);
+      expect(picked.shouldAskCareLevel(_iron, CareLevelPrompt.always), isTrue);
+      expect(
+        answered.shouldAskCareLevel(_iron, CareLevelPrompt.always),
+        isFalse,
+      );
+      // If not chosen: a pick anywhere skips it.
+      expect(
+        fresh.shouldAskCareLevel(_iron, CareLevelPrompt.ifNotChosen),
+        isTrue,
+      );
+      expect(
+        picked.shouldAskCareLevel(_iron, CareLevelPrompt.ifNotChosen),
+        isFalse,
+      );
+      // Off: never.
+      expect(fresh.shouldAskCareLevel(_iron, CareLevelPrompt.off), isFalse);
+      // No ironing in the order: no level modal in any mode.
+      final declined = fresh.copyWith(ironingDeclined: true);
+      for (final m in CareLevelPrompt.values) {
+        expect(declined.shouldAskCareLevel(_iron, m), isFalse);
+      }
+    });
+
+    test('no-ironing reminder follows the setting', () {
+      final washOnly = const CreateOrderFlowState().copyWith(
+        selectedServices: [_wash],
+      );
+      expect(washOnly.shouldRemindNoIroning(_iron, reminderOn: true), isTrue);
+      expect(washOnly.shouldRemindNoIroning(_iron, reminderOn: false), isFalse);
+      // Ironing is in the order: never the reminder.
+      final withIron = washOnly.copyWith(selectedServices: [_wash, _iron]);
+      expect(withIron.shouldRemindNoIroning(_iron, reminderOn: true), isFalse);
+    });
+  });
+
+  testWidgets('prompt always: asks once even after a Home pick', (
+    tester,
+  ) async {
+    final c = await pumpSummary(tester, level: 'express');
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    expect(find.text('Confirm Premium Express'), findsOneWidget);
+    await tester.tap(find.text('Confirm Premium Express'));
+    await tester.pumpAndSettle();
+    expect(c.read(createOrderFlowProvider).careLevelAsked, isTrue);
+    await tester.tap(find.text('Confirm pickup · Premium Express'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+  });
+
+  testWidgets('prompt if_not_chosen: a Home pick skips the modal', (
+    tester,
+  ) async {
+    await pumpSummary(
+      tester,
+      config: {'care_level_prompt': 'if_not_chosen'},
+      level: 'express',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(find.text('Ironing: Premium Express · ₹32/shirt'), findsOneWidget);
+    await tester.tap(find.text('Confirm pickup · Premium Express'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+  });
+
+  testWidgets('prompt if_not_chosen: no pick yet still asks', (tester) async {
+    await pumpSummary(tester, config: {'care_level_prompt': 'if_not_chosen'});
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+  });
+
+  testWidgets('prompt off: never asks, the level row stays', (tester) async {
+    final c = await pumpSummary(tester, config: {'care_level_prompt': 'off'});
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    // The pre-selected level is booked.
+    expect(
+      c
+          .read(createOrderFlowProvider.notifier)
+          .buildRequest(careService: _iron)
+          .toJson()['careLevel'],
+      'premium',
+    );
+    // The customer can still change it from the row.
+    await tester.tap(find.text('Ironing: Premium · ₹22/shirt'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+  });
+
+  testWidgets('no-ironing reminder off: books without the dialog', (
+    tester,
+  ) async {
+    await pumpSummary(
+      tester,
+      config: {'care_no_ironing_reminder': 'off'},
+      sending: [_wash],
+    );
+    await tester.tap(find.text('Confirm pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ironing is not included'), findsNothing);
+    expect(find.text('How should we iron your clothes?'), findsNothing);
   });
 
   testWidgets('summary fallback: below the minimum shows the top-up', (

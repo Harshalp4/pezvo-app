@@ -5,6 +5,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
 import 'package:pezvo_app/core/network/dio_client.dart';
 
+/// When the customer app asks "How should we iron your clothes?" (admin →
+/// Care levels → Booking questions, AppConfig care_level_prompt).
+enum CareLevelPrompt {
+  /// Every booking, once (default).
+  always,
+
+  /// Only when no level was picked yet in this booking (Home, service page).
+  ifNotChosen,
+
+  /// Never; the pre-selected level is booked and can be changed on the
+  /// summary's ironing row.
+  off;
+
+  static CareLevelPrompt parse(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'if_not_chosen':
+        return CareLevelPrompt.ifNotChosen;
+      case 'off':
+        return CareLevelPrompt.off;
+      default:
+        return CareLevelPrompt.always;
+    }
+  }
+}
+
 class AppConfigState {
   final Map<String, String> _values;
   final bool isLoaded;
@@ -48,6 +73,14 @@ class AppConfigState {
   }
 
   // Convenience getters
+  // ── Care levels → Booking questions (admin) ──
+  CareLevelPrompt get careLevelPrompt =>
+      CareLevelPrompt.parse(getString('care_level_prompt'));
+
+  /// "Ironing is not included" reminder before booking without ironing.
+  bool get careNoIroningReminder =>
+      getString('care_no_ironing_reminder')?.trim().toLowerCase() != 'off';
+
   // ── Customer extras, switched on/off in web admin → Settings ──
   bool get savingsJarEnabled => getBool('savings_jar_enabled', fallback: true);
 
@@ -63,7 +96,8 @@ class AppConfigState {
   // ribbon can't promise a different order number than the real rule.
   String get homeRibbonText {
     var t =
-        getString('home_ribbon_text') ?? 'Games, coins and your free {free_order} order';
+        getString('home_ribbon_text') ??
+        'Games, coins and your free {free_order} order';
     // Older saved default had the number typed in.
     if (t.trim() == 'Games, coins and your free 6th order') {
       t = 'Games, coins and your free {free_order} order';
@@ -92,6 +126,7 @@ class AppConfigState {
         return '${n}th';
     }
   }
+
   bool get carePromiseEnabled =>
       getBool('care_promise_enabled', fallback: true);
   String get carePromiseTitle =>
@@ -166,12 +201,14 @@ class AppConfigState {
       getInt('max_coin_redemption_percent', fallback: 10);
   int get studentDiscountPercent =>
       getInt('student_discount_percent', fallback: 20);
+
   /// Express charge as % of the items total (admin Settings → Charges & GST).
   /// Same key and rule OrderService uses; 0 = express is free.
   double get expressChargePercent =>
       getDouble('express_charge_percent', fallback: 0);
   double expressChargeFor(double itemsTotal) =>
       itemsTotal * expressChargePercent / 100;
+
   /// Short price tag for the express option, e.g. "FREE" or "+10%".
   String get expressPriceLabel =>
       expressChargePercent > 0

@@ -422,18 +422,19 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     try {
       final careService = _pickupCareService();
       final flow = ref.read(createOrderFlowProvider);
-      if (flow.needsCareLevelSheet(careService)) {
+      // Admin → Care levels → Booking questions decide when each modal shows.
+      final config = ref.read(appConfigProvider);
+      if (flow.shouldAskCareLevel(careService, config.careLevelPrompt)) {
         final ok = await _askIroningLevel(flow.ironingService(careService)!);
         if (!ok || !mounted) return false;
-      } else if (careService != null &&
-          careService.hasCareLevels &&
-          !flow.careLevelConfirmed &&
-          !flow.ironingDeclined &&
-          flow.ironingService(careService) == null) {
+      } else if (flow.shouldRemindNoIroning(
+        careService,
+        reminderOn: config.careNoIroningReminder,
+      )) {
         // No ironing in this order: say so plainly before booking.
         final bookWithout = await showNoIroningDialog(
           context,
-          service: careService,
+          service: careService!,
         );
         if (!mounted) return false;
         if (!bookWithout) {
@@ -469,7 +470,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         'level': choice.level!.code,
         'surface': 'level_sheet',
       });
-      notifier.setCareLevel(service.id, choice.level!.code);
+      notifier.answerCareLevelSheet(service.id, choice.level!.code);
     }
     return true;
   }

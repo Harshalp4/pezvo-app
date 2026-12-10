@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart'
+    show CareLevelPrompt;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
@@ -65,6 +67,11 @@ class CreateOrderFlowState {
   // "Not sending ironing": no level for this booking, and no sheet.
   final bool ironingDeclined;
 
+  // The customer answered the ironing modal itself in this booking (confirmed
+  // a level there). With care_level_prompt = always the modal shows until
+  // this is true, even when a level was tapped on Home or the service page.
+  final bool careLevelAsked;
+
   // Level of the order being repeated ("Same as last time: Premium").
   final String? lastTimeCareLevel;
 
@@ -85,6 +92,7 @@ class CreateOrderFlowState {
     this.careLevels = const {},
     this.careLevelConfirmed = false,
     this.ironingDeclined = false,
+    this.careLevelAsked = false,
     this.lastTimeCareLevel,
   });
 
@@ -106,6 +114,7 @@ class CreateOrderFlowState {
     Map<String, String>? careLevels,
     bool? careLevelConfirmed,
     bool? ironingDeclined,
+    bool? careLevelAsked,
     String? lastTimeCareLevel,
     bool clearSlot = false,
     bool clearAddress = false,
@@ -128,6 +137,7 @@ class CreateOrderFlowState {
       careLevels: careLevels ?? this.careLevels,
       careLevelConfirmed: careLevelConfirmed ?? this.careLevelConfirmed,
       ironingDeclined: ironingDeclined ?? this.ironingDeclined,
+      careLevelAsked: careLevelAsked ?? this.careLevelAsked,
       lastTimeCareLevel: lastTimeCareLevel ?? this.lastTimeCareLevel,
     );
   }
@@ -244,9 +254,43 @@ class CreateOrderFlowState {
     return null;
   }
 
-  /// Confirm pickup must first show the care level sheet.
+  /// Confirm pickup must first show the care level sheet (when the
+  /// customer hasn't picked a level in this booking).
   bool needsCareLevelSheet(ServiceModel? careService) =>
       !careLevelConfirmed && ironingService(careService) != null;
+
+  /// Whether to open the ironing modal now, per the admin setting
+  /// care_level_prompt: [CareLevelPrompt.always] until the modal itself was
+  /// answered in this booking; [CareLevelPrompt.ifNotChosen] only when no
+  /// level was picked yet (Home, service page or the modal);
+  /// [CareLevelPrompt.off] never (the pre-selected level is booked and the
+  /// ironing row still lets the customer change it).
+  bool shouldAskCareLevel(ServiceModel? careService, CareLevelPrompt prompt) {
+    if (ironingService(careService) == null) return false;
+    switch (prompt) {
+      case CareLevelPrompt.always:
+        return !careLevelAsked;
+      case CareLevelPrompt.ifNotChosen:
+        return !careLevelConfirmed;
+      case CareLevelPrompt.off:
+        return false;
+    }
+  }
+
+  /// Whether to say "Ironing is not included" before booking: the service
+  /// has care levels, ironing isn't in this order and the customer hasn't
+  /// already said so. [reminderOn] is the admin setting
+  /// care_no_ironing_reminder.
+  bool shouldRemindNoIroning(
+    ServiceModel? careService, {
+    required bool reminderOn,
+  }) =>
+      reminderOn &&
+      careService != null &&
+      careService.hasCareLevels &&
+      !careLevelConfirmed &&
+      !ironingDeclined &&
+      ironingService(careService) == null;
 
   /// Turnaround of the basket's care levels (the slowest one), or null when
   /// no counted line has a level with its own hours.
@@ -688,6 +732,12 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     if (!same) _saveToDisk();
   }
 
+  /// The customer confirmed [code] in the ironing modal itself.
+  void answerCareLevelSheet(String serviceId, String code) {
+    setCareLevel(serviceId, code);
+    state = state.copyWith(careLevelAsked: true);
+  }
+
   /// Pre-selects [code] without counting it as confirmed (e.g. the level of
   /// the order being repeated); the sheet still asks once.
   void suggestCareLevel(
@@ -720,6 +770,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       garmentCounts: counts,
       ironingDeclined: true,
       careLevelConfirmed: false,
+      careLevelAsked: false,
     );
     _saveToDisk();
   }
