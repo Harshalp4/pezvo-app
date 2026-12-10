@@ -12,6 +12,8 @@ class FacilityOrderDetailModel {
   // True when the rider never submitted items at pickup. Facility staff can
   // add items via the fallback "Add items" CTA.
   final bool isAwaitingCount;
+  // Garment barcode tagging is on for this order.
+  final bool garmentTrackingEnabled;
   final List<OrderItemModel> items;
   final List<ShoeItemModel> shoeItems;
   final List<String> pickupPhotoUrls;
@@ -37,6 +39,7 @@ class FacilityOrderDetailModel {
     this.isExpressDelivery = false,
     required this.garmentCount,
     this.isAwaitingCount = false,
+    this.garmentTrackingEnabled = false,
     required this.items,
     required this.shoeItems,
     required this.pickupPhotoUrls,
@@ -48,6 +51,16 @@ class FacilityOrderDetailModel {
     this.isGoldenHour = false,
     this.goldenHourCoins = 0,
   });
+
+  /// When the bag was collected from the customer (timeline), device-local.
+  DateTime? get pickedUpAt {
+    for (final status in const ['PickedUp', 'AtFacility']) {
+      for (final t in timeline) {
+        if (t.status == status) return t.timestamp.toLocal();
+      }
+    }
+    return null;
+  }
 
   factory FacilityOrderDetailModel.fromJson(Map<String, dynamic> json) {
     return FacilityOrderDetailModel(
@@ -62,6 +75,8 @@ class FacilityOrderDetailModel {
       isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
       garmentCount: json['garmentCount'] as int? ?? 0,
       isAwaitingCount: json['isAwaitingCount'] as bool? ?? false,
+      garmentTrackingEnabled:
+          json['garmentTrackingEnabled'] as bool? ?? false,
       items: (json['items'] as List<dynamic>?)
               ?.map((e) => OrderItemModel.fromJson(e as Map<String, dynamic>))
               .toList() ??

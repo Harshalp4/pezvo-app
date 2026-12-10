@@ -5,7 +5,8 @@ import 'package:pezvo_operations/core/utils/order_notes.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
-import 'package:pezvo_operations/core/router/nav_extensions.dart';
+import 'package:pezvo_operations/features/facility/domain/shop_flow.dart';
+import 'package:pezvo_operations/features/facility/presentation/widgets/shop_action_sheet.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
@@ -123,6 +124,8 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
         _scannedOrder = order;
         _isSearching = false;
       });
+      // Scan → next step: open the order with its next action ready.
+      await _openNextStep(order);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -144,27 +147,33 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
     });
   }
 
-  Future<void> _confirmReceipt() async {
-    if (_scannedOrder == null) return;
-    context.push('/facility/order/${_scannedOrder!.id}/intake');
+  DateTime? _promisedBy(FacilityOrderDetailModel order) {
+    final picked = order.pickedUpAt;
+    if (picked == null) return null;
+    final h = ref.read(turnaroundHoursProvider).valueOrNull ??
+        const TurnaroundHours();
+    return picked.add(
+        Duration(hours: order.isExpressDelivery ? h.express : h.standard));
   }
 
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'AtFacility':
-        return 'At Facility';
-      case 'Washing':
-        return 'Washing';
-      case 'Ironing':
-        return 'Ironing';
-      case 'Ready':
-        return 'Ready';
-      case 'PickedUp':
-        return 'Picked Up';
-      default:
-        return status;
-    }
+  Future<void> _openNextStep(FacilityOrderDetailModel order) {
+    return showShopActionSheet(
+      context,
+      ShopSheetOrder(
+        id: order.id,
+        orderNumber: order.orderNumber,
+        customerName: order.customerName,
+        wireStatus: order.status,
+        // Staff are holding the scanned bag, so treat it as at the shop.
+        handedOver: true,
+        garmentTrackingEnabled: order.garmentTrackingEnabled,
+        garmentCount: order.garmentCount,
+        promisedBy: _promisedBy(order),
+      ),
+    );
   }
+
+  String _statusLabel(String status) => shopStatusLabel(status);
 
   OutlineInputBorder _border(Color color, [double width = 1]) =>
       OutlineInputBorder(
@@ -174,6 +183,8 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Warm the turnaround hours so the next-step sheet can show "due by".
+    ref.watch(turnaroundHoursProvider);
     return Scaffold(
       backgroundColor: PezvoTokens.bg,
       appBar: AppBar(
@@ -228,7 +239,7 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Scanning only shows the order or garment. Nothing changes until you choose an action.',
+                    'Scan an order to see its next step. Nothing changes until you tap the button and confirm.',
                     style: TextStyle(
                       color: PezvoTokens.textSecondary,
                       fontSize: 14,
@@ -450,28 +461,36 @@ class _ScanOrderScreenState extends ConsumerState<ScanOrderScreen> {
             ),
           ],
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: _confirmReceipt,
-              icon: const Icon(Icons.fact_check_outlined, size: 20),
-              label: const Text(
-                'Verify Intake',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+          Builder(builder: (context) {
+            final action = shopNextAction(order.status);
+            return SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: () => _openNextStep(order),
+                icon: Icon(
+                    action.hasAction ? action.icon : Icons.open_in_new,
+                    size: 20),
+                label: Text(
+                  action.hasAction
+                      ? 'Next step: ${action.label}'
+                      : 'Open order',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      action.hasAction ? action.color : PezvoTokens.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: PezvoTokens.green,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );

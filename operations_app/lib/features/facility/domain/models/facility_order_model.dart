@@ -21,6 +21,18 @@ class FacilityOrderModel {
   final String? pickupSlot;
   final String? pincode;
 
+  /// Garment barcode tagging is on for this order (AppConfig mode).
+  final bool garmentTrackingEnabled;
+  final bool isAwaitingCount;
+
+  // Lifecycle timestamps (device-local). Null on older API builds.
+  final DateTime? createdAt;
+  final DateTime? pickupCompletedAt;
+  final DateTime? facilityReceivedAt;
+  final DateTime? readyAt;
+  final DateTime? outForDeliveryAt;
+  final DateTime? deliveredAt;
+
   FacilityOrderModel({
     required this.id,
     required this.orderNumber,
@@ -39,6 +51,14 @@ class FacilityOrderModel {
     this.pickupDate,
     this.pickupSlot,
     this.pincode,
+    this.garmentTrackingEnabled = false,
+    this.isAwaitingCount = false,
+    this.createdAt,
+    this.pickupCompletedAt,
+    this.facilityReceivedAt,
+    this.readyAt,
+    this.outForDeliveryAt,
+    this.deliveredAt,
   });
 
   /// Parsed [pickupDate], or null if missing / malformed.
@@ -47,6 +67,9 @@ class FacilityOrderModel {
     if (raw == null || raw.isEmpty) return null;
     return DateTime.tryParse(raw);
   }
+
+  static DateTime? _ts(dynamic v) =>
+      v is String ? DateTime.tryParse(v)?.toLocal() : null;
 
   static String? _optString(dynamic v) {
     if (v == null) return null;
@@ -78,6 +101,14 @@ class FacilityOrderModel {
       pickupDate: _optString(json['pickupDate']),
       pickupSlot: _optString(json['pickupSlot']),
       pincode: _optString(json['pincode']),
+      garmentTrackingEnabled: json['garmentTrackingEnabled'] as bool? ?? false,
+      isAwaitingCount: json['isAwaitingCount'] as bool? ?? false,
+      createdAt: _ts(json['createdAt']),
+      pickupCompletedAt: _ts(json['pickupCompletedAt']),
+      facilityReceivedAt: _ts(json['facilityReceivedAt']),
+      readyAt: _ts(json['readyAt']),
+      outForDeliveryAt: _ts(json['outForDeliveryAt']),
+      deliveredAt: _ts(json['deliveredAt']),
     );
   }
 }
