@@ -15,7 +15,8 @@ class WinCelebrationScreen extends StatefulWidget {
   final String rewardText; // e.g. "₹50 OFF"
   final String subtitle; // e.g. "on your next order"
   final String? couponCode; // e.g. "SPIN50"
-  final String? validityText; // from the issued coupon, e.g. "Valid till 24 Dec • Min order ₹199"
+  final String?
+  validityText; // from the issued coupon, e.g. "Valid till 24 Dec • Min order ₹199"
   final String source; // "spin" or "scratch"
   final bool isBetterLuck;
 

@@ -611,12 +611,7 @@ void main() {
     await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
-    // It says plainly that ironing isn't included before booking.
-    expect(find.text('Ironing is not included'), findsOneWidget);
-    expect(find.text('Book without ironing'), findsOneWidget);
-    expect(find.text('Add ironing'), findsOneWidget);
-    await tester.tap(find.text('Book without ironing'));
-    await tester.pumpAndSettle();
+    // No extra popup: the message on the summary is enough.
     expect(find.text('Ironing is not included'), findsNothing);
     expect(
       c
@@ -701,17 +696,6 @@ void main() {
         expect(declined.shouldAskCareLevel(_iron, m), isFalse);
       }
     });
-
-    test('no-ironing reminder follows the setting', () {
-      final washOnly = const CreateOrderFlowState().copyWith(
-        selectedServices: [_wash],
-      );
-      expect(washOnly.shouldRemindNoIroning(_iron, reminderOn: true), isTrue);
-      expect(washOnly.shouldRemindNoIroning(_iron, reminderOn: false), isFalse);
-      // Ironing is in the order: never the reminder.
-      final withIron = washOnly.copyWith(selectedServices: [_wash, _iron]);
-      expect(withIron.shouldRemindNoIroning(_iron, reminderOn: true), isFalse);
-    });
   });
 
   testWidgets('prompt always: asks once even after a Home pick', (
@@ -788,7 +772,7 @@ void main() {
     expect(find.text('How should we iron your clothes?'), findsOneWidget);
   });
 
-  testWidgets('no-ironing reminder off: books without the dialog', (
+  testWidgets('no-ironing reminder off: no "not included" card', (
     tester,
   ) async {
     await pumpSummary(
@@ -796,7 +780,7 @@ void main() {
       config: {'care_no_ironing_reminder': 'off'},
       sending: [_wash],
     );
-    // No "not included" card either.
+    // The summary card is off; there is no popup either.
     expect(
       find.textContaining('Ironing is not included in this order.'),
       findsNothing,

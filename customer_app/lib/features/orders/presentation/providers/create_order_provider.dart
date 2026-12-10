@@ -277,21 +277,6 @@ class CreateOrderFlowState {
     }
   }
 
-  /// Whether to say "Ironing is not included" before booking: the service
-  /// has care levels, ironing isn't in this order and the customer hasn't
-  /// already said so. [reminderOn] is the admin setting
-  /// care_no_ironing_reminder.
-  bool shouldRemindNoIroning(
-    ServiceModel? careService, {
-    required bool reminderOn,
-  }) =>
-      reminderOn &&
-      careService != null &&
-      careService.hasCareLevels &&
-      !careLevelConfirmed &&
-      !ironingDeclined &&
-      ironingService(careService) == null;
-
   /// Turnaround of the basket's care levels (the slowest one), or null when
   /// no counted line has a level with its own hours.
   int? get careTurnaroundHours {

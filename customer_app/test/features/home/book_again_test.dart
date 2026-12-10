@@ -185,7 +185,10 @@ void main() {
   ) async {
     final c = await pump(tester, _Repo());
     final service = kFallbackServices.first.name;
-    expect(find.textContaining('Same as last time', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Same as last time', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.textContaining(service, findRichText: true), findsOneWidget);
     // Last pickup was 4–6 PM, so it offers 4–6 PM, not the earlier 8–10 AM.
     expect(find.text('Book again · Tomorrow 4–6 PM'), findsOneWidget);
@@ -217,7 +220,10 @@ void main() {
     tester,
   ) async {
     await pump(tester, _Repo(delivered: false));
-    expect(find.textContaining('Same as last time', findRichText: true), findsNothing);
+    expect(
+      find.textContaining('Same as last time', findRichText: true),
+      findsNothing,
+    );
     expect(find.textContaining('Book pickup ·'), findsOneWidget);
   });
 }

@@ -405,9 +405,8 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     }
   }
 
-  /// Centred modal for the ironing choice, shown once per booking: the level
-  /// when ironing is in the order, or "Ironing is not included" when it isn't.
-  /// Returns false when the customer closed it or went to add ironing.
+  /// Centred modal for the ironing level on Confirm pickup, when the admin's
+  /// care_level_prompt says so. Returns false when the customer closed it.
   bool _askingIroning = false;
   Future<bool> _confirmIroningChoice() async {
     if (_askingIroning) return false;
@@ -415,28 +414,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     try {
       final careService = _pickupCareService();
       final flow = ref.read(createOrderFlowProvider);
-      // Admin → Care levels → Booking questions decide when each modal shows.
+      // Admin → Care levels → Booking questions decide when the modal shows.
       final config = ref.read(appConfigProvider);
       if (flow.shouldAskCareLevel(careService, config.careLevelPrompt)) {
         final ok = await _askIroningLevel(flow.ironingService(careService)!);
         if (!ok || !mounted) return false;
-      } else if (flow.shouldRemindNoIroning(
-        careService,
-        reminderOn: config.careNoIroningReminder,
-      )) {
-        // No ironing in this order: say so plainly before booking.
-        final bookWithout = await showNoIroningDialog(
-          context,
-          service: careService!,
-        );
-        if (!mounted) return false;
-        if (!bookWithout) {
-          // The summary's own add-items screen (a top-level route), never
-          // the Home tab's service page, which is already under this screen.
-          context.push('/browse/${careService.id}');
-          return false;
-        }
-        ref.read(createOrderFlowProvider.notifier).declineIroning();
       }
       return true;
     } finally {

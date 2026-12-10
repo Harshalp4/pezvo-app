@@ -116,8 +116,7 @@ class SpinResultModel {
               ? DateTime.tryParse(json['couponExpiresAt'] as String)
               : null,
       message: json['message'] as String? ?? '',
-      couponMinOrderAmount:
-          (json['couponMinOrderAmount'] as num?)?.toDouble(),
+      couponMinOrderAmount: (json['couponMinOrderAmount'] as num?)?.toDouble(),
     );
   }
 
@@ -199,8 +198,7 @@ class ScratchRevealModel {
               ? DateTime.tryParse(json['couponExpiresAt'] as String)
               : null,
       message: json['message'] as String? ?? '',
-      couponMinOrderAmount:
-          (json['couponMinOrderAmount'] as num?)?.toDouble(),
+      couponMinOrderAmount: (json['couponMinOrderAmount'] as num?)?.toDouble(),
     );
   }
 
@@ -358,8 +356,18 @@ String? couponValidityText(
 ) {
   if (code == null) return null;
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   final parts = <String>[
     if (expiresAt != null)

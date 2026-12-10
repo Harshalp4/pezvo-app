@@ -5,31 +5,34 @@ import 'package:pezvo_app/core/theme/app_theme.dart';
 import 'package:pezvo_app/features/rewards/data/engagement.dart';
 import 'package:pezvo_app/features/rewards/presentation/widgets/free_order_card.dart';
 
-LoyaltyCardModel _card({int count = 0, String? code, List<LoyaltyStamp>? stamps}) =>
-    LoyaltyCardModel(
-      enabled: true,
-      ordersNeeded: 5,
-      minOrderAmount: 300,
-      windowDays: 60,
-      rewardCap: 300,
-      rewardValidDays: 30,
-      count: count,
-      stamps: stamps ?? const [],
-      rewardCode: code,
-      rewardValue: code == null ? null : 300,
-      rewardExpiresAt: code == null ? null : DateTime(2027, 1, 6),
-    );
+LoyaltyCardModel _card({
+  int count = 0,
+  String? code,
+  List<LoyaltyStamp>? stamps,
+}) => LoyaltyCardModel(
+  enabled: true,
+  ordersNeeded: 5,
+  minOrderAmount: 300,
+  windowDays: 60,
+  rewardCap: 300,
+  rewardValidDays: 30,
+  count: count,
+  stamps: stamps ?? const [],
+  rewardCode: code,
+  rewardValue: code == null ? null : 300,
+  rewardExpiresAt: code == null ? null : DateTime(2027, 1, 6),
+);
 
 Future<void> _pump(WidgetTester t, LoyaltyCardModel card) => t.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: FreeOrderCardView(card: card, now: DateTime(2026, 12, 10)),
-          ),
-        ),
+  ProviderScope(
+    child: MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: FreeOrderCardView(card: card, now: DateTime(2026, 12, 10)),
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   testWidgets('empty card explains the rule', (t) async {
@@ -50,7 +53,10 @@ void main() {
     await _pump(t, _card(count: 3, stamps: [s, s, s]));
     expect(find.byIcon(Icons.check_rounded), findsNWidgets(3));
     expect(find.textContaining('2 more orders of ₹300+'), findsOneWidget);
-    expect(find.textContaining('first stamp lasts 40 more days'), findsOneWidget);
+    expect(
+      find.textContaining('first stamp lasts 40 more days'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('earned reward shows USE', (t) async {

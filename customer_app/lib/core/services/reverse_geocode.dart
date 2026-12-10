@@ -90,8 +90,11 @@ class MapTiles {
 /// Server value if it is a usable https tile template, else the default.
 MapTiles mapTilesFrom(String? url, String? attribution) {
   final u = (url ?? '').trim();
-  final ok = u.startsWith('https://') &&
-      u.contains('{z}') && u.contains('{x}') && u.contains('{y}');
+  final ok =
+      u.startsWith('https://') &&
+      u.contains('{z}') &&
+      u.contains('{x}') &&
+      u.contains('{y}');
   if (!ok) return const MapTiles(defaultMapTileUrl, defaultMapAttribution, []);
   final a = (attribution ?? '').trim();
   return MapTiles(

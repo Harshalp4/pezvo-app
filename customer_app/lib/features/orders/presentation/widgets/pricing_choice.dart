@@ -641,7 +641,9 @@ class _JourneyTrack extends StatelessWidget {
                             left: (movingScooter ? 0.86 : 0.16) * w - 10,
                             top: -3,
                             child: Text(
-                              movingScooter ? '\u{1F4B0}' : '\u{1F4B0} \u{2713}',
+                              movingScooter
+                                  ? '\u{1F4B0}'
+                                  : '\u{1F4B0} \u{2713}',
                               style: const TextStyle(fontSize: 11),
                             ),
                           ),
