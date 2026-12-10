@@ -1,8 +1,8 @@
-import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { NavigationEnd, RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
+import { NavigationEnd, RouterLink, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { PermissionsService } from '../../core/permissions.service';
 import { NewLeadNotifierService } from '../../core/new-lead-notifier.service';
@@ -19,7 +19,7 @@ interface NavItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [CommonModule, RouterOutlet, RouterLink],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
@@ -102,7 +102,37 @@ export class ShellComponent implements OnInit {
 
   /** The page area scrolls on its own (not the window). */
   @ViewChild('content', { static: true }) private content?: ElementRef<HTMLElement>;
+  @ViewChild('sidebar', { static: true }) private sidebar?: ElementRef<HTMLElement>;
   private destroyRef = inject(DestroyRef);
+
+  /** Current path (no query or hash), used to highlight the menu item. */
+  private path = signal('');
+
+  /**
+   * The menu item for the current page: the item whose route is the longest
+   * match for the path, so inner pages (an order, a rider, a service's care
+   * levels) keep their parent item highlighted.
+   */
+  activeRoute(): string | null {
+    const path = this.path();
+    let best: string | null = null;
+    for (const n of this.nav) {
+      if (path === n.route || path.startsWith(n.route + '/')) {
+        if (!best || n.route.length > best.length) best = n.route;
+      }
+    }
+    return best;
+  }
+
+  private syncPath(): void {
+    this.path.set(this.router.url.split(/[?#]/)[0]);
+    // Keep the highlighted item in view inside the menu (no jump if visible).
+    setTimeout(() =>
+      this.sidebar?.nativeElement
+        .querySelector('.nav-item.active')
+        ?.scrollIntoView({ block: 'nearest' })
+    );
+  }
 
   ngOnInit(): void {
     // Every new page opens at the top; the menu keeps its own scroll position.
@@ -110,7 +140,9 @@ export class ShellComponent implements OnInit {
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.content?.nativeElement.scrollTo({ top: 0, left: 0 });
+        this.syncPath();
       });
+    this.syncPath();
 
     // Refresh permissions when the shell loads (drives nav + guards), then
     // start the global new-enquiry watcher so alerts fire on ANY page.

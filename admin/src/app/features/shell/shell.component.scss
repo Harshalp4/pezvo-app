@@ -108,10 +108,23 @@
     background: rgba(41, 182, 196, 0.08);
     color: #f1f5f9;
   }
+  position: relative;
   &.active {
-    background: rgba(41, 182, 196, 0.14);
-    color: #29b6c4;
+    /* The page you're on: filled pill, white text, teal bar on the left. */
+    background: rgba(41, 182, 196, 0.24);
+    color: #ffffff;
     font-weight: 600;
+    .icon { color: #5fd3df; }
+    &::before {
+      content: '';
+      position: absolute;
+      left: -14px;
+      top: 6px;
+      bottom: 6px;
+      width: 4px;
+      border-radius: 0 4px 4px 0;
+      background: #29b6c4;
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 <div class="shell">
-  <aside class="sidebar">
+  <aside class="sidebar" #sidebar>
     <div class="brand">
       <img src="assets/logo/pezvo-reverse-full.svg" alt="Pezvo" class="brand-image" />
       <p class="brand-tagline">Freshness, Delivered.</p>
@@ -13,8 +13,8 @@
           <a
             class="nav-item"
             [routerLink]="item.route"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
+            [class.active]="activeRoute() === item.route"
+            [attr.aria-current]="activeRoute() === item.route ? 'page' : null"
             [title]="item.hint || item.label"
           >
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="icons[item.icon]"></path></svg>
