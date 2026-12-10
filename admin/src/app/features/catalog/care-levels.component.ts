@@ -93,17 +93,17 @@ export class CareLevelsComponent implements OnInit {
     {
       value: 'always',
       title: 'Every booking (default)',
-      help: 'Customers see the "Which ironing?" choice each time they book, before they confirm.',
+      help: 'When the customer taps Confirm pickup, a pop-up asks them to confirm the ironing level. Every booking, even if they picked a level earlier.',
     },
     {
       value: 'if_not_chosen',
       title: 'Only if they haven\'t picked yet',
-      help: 'Skip the question when the customer already chose a level on Home or the service page in this booking.',
+      help: 'The pop-up only appears if the customer hasn\'t already picked a level on Home or the service page in this booking.',
     },
     {
       value: 'off',
       title: 'Never ask',
-      help: 'No pop-up. The pre-selected level is used and customers can still change it on the order summary.',
+      help: 'No pop-up. The pre-selected level is booked; customers can still change it on the order summary.',
     },
   ];
 
@@ -111,12 +111,12 @@ export class CareLevelsComponent implements OnInit {
     {
       value: 'on',
       title: 'Remind them (default)',
-      help: 'If a booking has no ironing, show "Ironing is not included" so nobody is surprised at delivery.',
+      help: 'If a booking has no ironing, the order summary says so and a pop-up on Confirm pickup asks "Book without ironing?", so nobody is surprised at delivery.',
     },
     {
       value: 'off',
       title: 'Don\'t remind',
-      help: 'Book straight away without the reminder.',
+      help: 'No note and no pop-up: bookings without ironing go straight through.',
     },
   ];
   private savedSnapshot = '';

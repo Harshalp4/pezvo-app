@@ -663,8 +663,8 @@ $amber: #ffbd2e;
   padding: 14px 16px;
   color: #0b2a33;
   &.sel {
-    border-color: #0f8a99;
-    box-shadow: 0 0 0 1px #0f8a99;
+    border-color: #044f60;
+    box-shadow: 0 0 0 1px #044f60;
   }
 }
 .pv-ribbon {
@@ -673,7 +673,7 @@ $amber: #ffbd2e;
   right: -36px;
   width: 140px;
   transform: rotate(45deg);
-  background: #0f8a99;
+  background: #044f60;
   color: #fff;
   text-align: center;
   font-size: 9px;
@@ -690,7 +690,7 @@ $amber: #ffbd2e;
     text-overflow: ellipsis;
   }
   &.gold {
-    background: #c9962b;
+    background: #896026;
   }
 }
 .pv-name {
@@ -705,8 +705,8 @@ $amber: #ffbd2e;
 .pv-label {
   font-size: 10px;
   font-weight: 700;
-  color: #0f8a99;
-  background: rgba(15, 138, 153, 0.12);
+  color: #044f60;
+  background: rgba(4, 79, 96, 0.1);
   border-radius: 999px;
   padding: 2px 8px;
 }
