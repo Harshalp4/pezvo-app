@@ -5,11 +5,28 @@
       <p class="brand-tagline">Freshness, Delivered.</p>
     </div>
 
-    @for (section of sections; track section) {
-      @if (hasItems(section)) {
-      <div class="nav-section">
-        <div class="nav-heading">{{ section }}</div>
-        @for (item of itemsFor(section); track item.route) {
+    <nav class="nav" aria-label="Main menu">
+    @for (section of sections; track section.name) {
+      @if (hasItems(section.name)) {
+      <div class="nav-section" [class.closed]="!isOpen(section.name)">
+        <button
+          type="button"
+          class="nav-heading"
+          (click)="toggleSection(section.name)"
+          [attr.aria-expanded]="isOpen(section.name)"
+          [title]="isOpen(section.name) ? 'Hide ' + section.name : 'Show ' + section.name"
+        >
+          <span class="nav-heading-text">
+            <span class="nav-heading-name">{{ section.name }}</span>
+            <span class="nav-heading-about">{{ section.about }}</span>
+          </span>
+          @if (!isOpen(section.name) && section.name === 'Customers' && leadNotify.newCount() > 0) {
+            <span class="nav-badge">{{ leadNotify.newCount() }}</span>
+          }
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        @if (isOpen(section.name)) {
+        @for (item of itemsFor(section.name); track item.route) {
           <a
             class="nav-item"
             [routerLink]="item.route"
@@ -18,15 +35,22 @@
             [title]="item.hint || item.label"
           >
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="icons[item.icon]"></path></svg>
-            <span>{{ item.label }}</span>
+            <span class="nav-text">
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.hint) {
+                <span class="nav-hint">{{ item.hint }}</span>
+              }
+            </span>
             @if (item.route === '/leads' && leadNotify.newCount() > 0) {
               <span class="nav-badge">{{ leadNotify.newCount() }}</span>
             }
           </a>
         }
+        }
       </div>
       }
     }
+    </nav>
 
     <div class="sidebar-footer">
       <div class="user">

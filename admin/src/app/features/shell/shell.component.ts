@@ -24,41 +24,53 @@ interface NavItem {
   styleUrl: './shell.component.scss',
 })
 export class ShellComponent implements OnInit {
-  // Grouped by purpose, most-used first. Each item has a one-line "what is
-  // this for" hint (tooltip), and each section a short purpose line.
+  // Grouped by the job you're doing, most-used first. Each item has a
+  // one-line "what is this for" hint, and each group a short purpose line.
   readonly nav: NavItem[] = [
-    { section: 'Orders & shop', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today’s numbers at a glance' },
-    { section: 'Orders & shop', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Every order: find, check status, update' },
-    { section: 'Orders & shop', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book an order for a customer (phone or walk-in)' },
-    { section: 'Orders & shop', label: 'Facility desk', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Shop work: receive, clean, pack, dispatch' },
-    { section: 'Orders & shop', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
-    { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Visitors, drop-offs, who to call back' },
-    { section: 'Customers', label: 'App visitors', icon: 'eye', route: '/visitors', perm: 'customers.view', hint: 'Who opened the app, with full history' },
+    { section: 'Daily work', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today’s numbers at a glance' },
+    { section: 'Daily work', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Find any order, check and change status' },
+    { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book for a phone or walk-in customer' },
+    { section: 'Daily work', label: 'Shop work', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Receive, clean, pack and send out' },
+    { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
     { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, wallet, coins, history' },
     { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callback requests from the website' },
+    { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Drop-offs and who to call back' },
+    { section: 'Customers', label: 'App visitors', icon: 'eye', route: '/visitors', perm: 'customers.view', hint: 'Who opened the app and what they did' },
     { section: 'Team', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view', hint: 'Rider list, live status, earnings' },
     { section: 'Team', label: 'Staff & logins', icon: 'user', route: '/staff', perm: 'staff.view', hint: 'Ops app logins for riders and shop staff' },
-    { section: 'Offers & marketing', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
-    { section: 'Offers & marketing', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add money to a wallet' },
-    { section: 'Offers & marketing', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'Big images in the app and website' },
-    { section: 'Offers & marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar at the top of the app' },
-    { section: 'Offers & marketing', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'Popup shown to new visitors' },
-    { section: 'Offers & marketing', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message every customer at once' },
-    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'What we clean: services, garment types and care levels' },
+    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'What we clean, garment types, care levels' },
     { section: 'Services & prices', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage', hint: 'Price per item for each service' },
     { section: 'Services & prices', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times customers can choose' },
     { section: 'Services & prices', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes and areas we serve' },
     { section: 'Services & prices', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage', hint: 'Garment care terms customers accept' },
+    { section: 'Marketing & offers', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
+    { section: 'Marketing & offers', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add money to a wallet' },
+    { section: 'Marketing & offers', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'Big images in the app and website' },
+    { section: 'Marketing & offers', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar at the top of the app' },
+    { section: 'Marketing & offers', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'Popup shown to new visitors' },
+    { section: 'Marketing & offers', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message every customer at once' },
     { section: 'Money', label: 'Profit & earnings', icon: 'trend', route: '/finance/pnl', perm: 'finance.view', hint: 'Revenue, costs and profit' },
     { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view', hint: 'Record business expenses' },
     { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view', hint: 'Rider and staff payments' },
-    { section: 'Admin', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage', hint: 'Charges, rewards, garment tags, app updates' },
-    { section: 'Admin', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage', hint: 'Who can sign in to this admin' },
-    { section: 'Admin', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage', hint: 'What each admin role can see' },
-    { section: 'Admin', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'Crashes and errors from the apps' },
+    { section: 'Settings & access', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage', hint: 'Barcode tags, charges, app and website options' },
+    { section: 'Settings & access', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage', hint: 'Who can sign in to this admin' },
+    { section: 'Settings & access', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage', hint: 'What each admin role can see' },
+    { section: 'Settings & access', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'Crashes and errors from the apps' },
   ];
 
-  readonly sections = ['Orders & shop', 'Customers', 'Team', 'Offers & marketing', 'Services & prices', 'Money', 'Admin'];
+  /** Menu groups in order, each with a short "what's inside" line. */
+  readonly sections: { name: string; about: string }[] = [
+    { name: 'Daily work', about: 'Orders and shop work for today' },
+    { name: 'Customers', about: 'People who order and enquire' },
+    { name: 'Team', about: 'Riders and shop staff' },
+    { name: 'Services & prices', about: 'What we clean, prices, when and where' },
+    { name: 'Marketing & offers', about: 'Discounts, banners and messages' },
+    { name: 'Money', about: 'Profit, expenses and payments' },
+    { name: 'Settings & access', about: 'App options and who can sign in' },
+  ];
+
+  /** Groups the person folded away (remembered on this device). */
+  private readonly collapsed = signal<Set<string>>(this.loadCollapsed());
 
   /** 24×24 stroke icons (Lucide-style outlines), one path each. */
   readonly icons: Record<string, string> = {
@@ -166,6 +178,34 @@ export class ShellComponent implements OnInit {
   /** Hide a whole section header when it has no visible items. */
   hasItems(section: string): boolean {
     return this.itemsFor(section).length > 0;
+  }
+
+  /** The group holding the current page is always open. */
+  isOpen(section: string): boolean {
+    const active = this.activeRoute();
+    if (active && this.nav.some((n) => n.section === section && n.route === active)) return true;
+    return !this.collapsed().has(section);
+  }
+
+  toggleSection(section: string): void {
+    const next = new Set(this.collapsed());
+    if (this.isOpen(section)) next.add(section);
+    else next.delete(section);
+    this.collapsed.set(next);
+    try {
+      localStorage.setItem(ShellComponent.COLLAPSED_KEY, JSON.stringify([...next]));
+    } catch {}
+  }
+
+  private static readonly COLLAPSED_KEY = 'pezvo.admin.menuCollapsed';
+
+  private loadCollapsed(): Set<string> {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ShellComponent.COLLAPSED_KEY) || '[]');
+      return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : []);
+    } catch {
+      return new Set();
+    }
   }
 
   logout(): void {
