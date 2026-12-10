@@ -1,4 +1,4 @@
-import type { CareLevel, RateRow, Service } from "./types";
+import type { CareLevel, CareLevelFeature, RateRow, Service } from "./types";
 
 /**
  * Care levels (Regular / Premium / Premium Express) for services such as Steam
@@ -93,3 +93,61 @@ export function turnaroundLabel(hours: number | null | undefined): string | null
   if (!isNum(hours) || hours <= 0) return null;
   return `Ready in ${hours} ${hours === 1 ? "hr" : "hrs"}`;
 }
+
+/** The level's ticks and crosses from the API (blank labels dropped). */
+export function levelFeatures(level: CareLevel): CareLevelFeature[] {
+  if (!Array.isArray(level.features)) return [];
+  return level.features
+    .filter(f => !!f && typeof f.label === "string" && f.label.trim().length > 0)
+    .map(f => ({ label: f.label.trim(), included: f.included !== false }));
+}
+
+const everythingIn = /^everything in (.+)$/i;
+
+/**
+ * Features with "Everything in <Level>" expanded into that level's included
+ * features (own lines first), for the comparison table.
+ */
+export function resolvedFeatures(level: CareLevel, levels: CareLevel[], seen: Set<string> = new Set([level.code])): CareLevelFeature[] {
+  const out: CareLevelFeature[] = [];
+  const labels = new Set<string>();
+  const add = (f: CareLevelFeature) => { const k = f.label.toLowerCase(); if (!labels.has(k)) { labels.add(k); out.push(f); } };
+  const inherited: CareLevelFeature[] = [];
+  for (const f of levelFeatures(level)) {
+    const m = everythingIn.exec(f.label);
+    const base = m && f.included ? levels.find(l => l.name.toLowerCase() === m[1].trim().toLowerCase()) : undefined;
+    if (base && !seen.has(base.code)) {
+      seen.add(base.code);
+      inherited.push(...resolvedFeatures(base, levels, seen).filter(x => x.included));
+    } else add(f);
+  }
+  inherited.forEach(add);
+  return out;
+}
+
+/** Comparison rows: every feature of any level; true / false / null (not listed) per level. */
+export function compareFeatureRows(levels: CareLevel[]): { label: string; values: (boolean | null)[] }[] {
+  const resolved = levels.map(l => resolvedFeatures(l, levels));
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (const list of resolved) for (const f of list) {
+    const k = f.label.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); order.push(f.label); }
+  }
+  return order.map(label => ({
+    label,
+    values: resolved.map(list => list.find(f => f.label.toLowerCase() === label.toLowerCase())?.included ?? null),
+  }));
+}
+
+/** Two example items for the comparison: the first item and a pricier one (a saree when listed). */
+export function exampleItems(service: Service): string[] {
+  const rows = legacyRateRows(service);
+  if (!service.garmentTypes?.length || !rows.length) return [];
+  const first = rows[0].name;
+  const others = rows.slice(1);
+  const saree = others.find(r => /saree/i.test(r.name));
+  const pricier = saree ?? others.slice().sort((a, b) => b.price - a.price)[0];
+  return pricier ? [first, pricier.name] : [first];
+}
+

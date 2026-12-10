@@ -1,8 +1,8 @@
 "use client";
 
 import { useId } from "react";
-import { Check } from "lucide-react";
-import { levelFromPrice, turnaroundLabel } from "@/lib/care-levels";
+import { Check, CircleCheck, CircleX } from "lucide-react";
+import { careRateRows, compareFeatureRows, exampleItems, levelFeatures, levelFromPrice, turnaroundLabel } from "@/lib/care-levels";
 import type { CareLevel, Service } from "@/lib/types";
 
 const rupees = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -34,11 +34,52 @@ export default function CareLevelPicker({ service, levels, value, onChange, labe
             {level.badgeText && <span className="pz-care-level-badge">{level.badgeText}</span>}
           </span>
           <span className="pz-care-level-price">From <b>₹{rupees.format(levelFromPrice(service, level.code))}</b></span>
-          {level.benefits && <span className="pz-care-level-benefits">{level.benefits}</span>}
+          {levelFeatures(level).length
+            ? <ul className="pz-care-level-features">{levelFeatures(level).map(f => <li key={f.label} className={f.included ? "is-in" : "is-out"}>
+                {f.included ? <CircleCheck size={14} aria-hidden="true" /> : <CircleX size={14} aria-hidden="true" />}
+                <span>{f.label}<span className="sr-only">{f.included ? " (included)" : " (not included)"}</span></span>
+              </li>)}</ul>
+            : level.benefits && <span className="pz-care-level-benefits">{level.benefits}</span>}
           {ready && <span className="pz-care-level-ready">{ready}</span>}
           <span className="pz-care-level-check" aria-hidden="true"><Check size={14} /></span>
         </label>;
       })}
     </div>
+    <CareCompare service={service} levels={levels} />
   </fieldset>;
+}
+
+/** "Compare care levels": every feature, turnaround, two example prices and coins, side by side. */
+function CareCompare({ service, levels }: { service: Service; levels: CareLevel[] }) {
+  const rows = compareFeatureRows(levels);
+  if (!rows.length) return null;
+  const items = exampleItems(service);
+  const priceOf = (item: string, code: string) => careRateRows(service, code).find(r => r.name === item)?.price;
+  const hasImages = levels.some(l => !!l.imageUrl);
+  return <details className="pz-care-compare">
+    <summary>Compare care levels</summary>
+    <div className="pz-care-compare-scroll">
+      <table>
+        <thead><tr><th scope="col"><span className="sr-only">Feature</span></th>{levels.map(l => <th key={l.code} scope="col">{l.name}</th>)}</tr></thead>
+        <tbody>
+          {hasImages && <tr><th scope="row">Before / after</th>{levels.map(l => <td key={l.code}>{l.imageUrl
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={l.imageUrl} alt={`${l.name} before and after`} loading="lazy" />
+            : "—"}</td>)}</tr>}
+          {rows.map(r => <tr key={r.label}><th scope="row">{r.label}</th>{r.values.map((v, i) => <td key={levels[i].code}>
+            {v === null ? <span aria-label="Not listed">—</span>
+              : v ? <CircleCheck size={17} className="is-in" aria-label="Included" />
+              : <CircleX size={17} className="is-out" aria-label="Not included" />}
+          </td>)}</tr>)}
+          <tr><th scope="row">Ready in</th>{levels.map(l => <td key={l.code}>{turnaroundLabel(l.turnaroundHours)?.replace("Ready in ", "") ?? "—"}</td>)}</tr>
+          {items.map(item => <tr key={item}><th scope="row">{item}</th>{levels.map(l => {
+            const p = priceOf(item, l.code);
+            return <td key={l.code}><b>{p === undefined ? "—" : `₹${rupees.format(p)}`}</b></td>;
+          })}</tr>)}
+          <tr><th scope="row">Coins</th>{levels.map(l => <td key={l.code}>{l.coinMultiplier > 1 ? `${l.coinMultiplier}×` : "1×"}</td>)}</tr>
+        </tbody>
+      </table>
+    </div>
+    <p className="pz-care-compare-note">Final bill after the rider counts; you approve it.</p>
+  </details>;
 }

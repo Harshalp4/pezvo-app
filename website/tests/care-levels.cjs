@@ -3,7 +3,7 @@ const load = (file) => {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const ctx = { exports: {}, require: () => ({}) }; vm.runInNewContext(code, ctx); return ctx.exports;
 };
-const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel } = load('src/lib/care-levels.ts');
+const { careLevelsOf, initialCareLevel, careRateRows, legacyRateRows, levelFromPrice, serviceFromPrice, serviceTitle, turnaroundLabel, levelFeatures, resolvedFeatures, compareFeatureRows, exampleItems } = load('src/lib/care-levels.ts');
 const plain = (o) => o && JSON.parse(JSON.stringify(o));
 
 const level = (code, name, extra) => ({ id: code, code, name, benefits: null, priceMultiplier: 1, turnaroundHours: 48, coinMultiplier: 1, isDefault: false, badgeText: null, sortOrder: 0, pricePerPiece: 0, fromPrice: 0, ...extra });
@@ -73,7 +73,7 @@ const services = JSON.parse(fb.slice(at, fb.indexOf('\n];', at) + 2));
 const fpress = services.find(s => s.name === 'Steam Press');
 assert.equal(fpress.displayName, 'Ironing (Steam Press)');
 assert.equal(initialCareLevel(fpress), 'premium');
-assert.deepEqual(careLevelsOf(fpress).map(l => [l.name, l.turnaroundHours, l.badgeText]), [['Regular', 48, null], ['Premium', 48, 'Most chosen'], ['Premium Express', 24, null]]);
+assert.deepEqual(careLevelsOf(fpress).map(l => [l.name, l.turnaroundHours, l.badgeText]), [['Regular', 48, null], ['Premium', 48, 'Recommended'], ['Premium Express', 24, null]]);
 const halfUp = (v) => Math.floor(v + 0.5 + 1e-9);
 for (const l of fpress.careLevels) {
   for (const g of fpress.garmentTypes) assert.equal(g.carePrices[l.code], halfUp(g.priceOverride * l.priceMultiplier), `${g.name} ${l.code}`);
@@ -82,3 +82,24 @@ for (const l of fpress.careLevels) {
 assert.deepEqual(plain(careRateRows(fpress, 'premium')).find(r => r.name === 'Shirt'), { name: 'Shirt', price: 22 });
 assert.ok(services.filter(s => s.name !== 'Steam Press').every(s => careLevelsOf(s).length === 0), 'other services unchanged');
 console.log('PASS fallback Steam Press care levels match the seeded defaults');
+
+// Ticks and crosses + the comparison table come from the API features.
+{
+  const f = (o) => Object.entries(o).map(([label, included]) => ({ label, included }));
+  const levels = [
+    level('regular', 'Regular', { sortOrder: 1, features: f({ 'Dry iron': true, Folded: true, 'Steam press': false, Hangers: false }) }),
+    level('premium', 'Premium', { sortOrder: 2, features: f({ 'Steam press': true, 'Crisp collar & cuffs': true }) }),
+    level('express', 'Premium Express', { sortOrder: 3, features: f({ 'Everything in Premium': true, 'Ready in 24 hrs': true }) }),
+  ];
+  assert.deepEqual(plain(levelFeatures(level('x', 'X', { features: [{ label: ' ', included: true }, { label: 'Hangers', included: false }] }))), [{ label: 'Hangers', included: false }]);
+  assert.deepEqual(plain(levelFeatures(level('x', 'X'))), [], 'older API: no features');
+  assert.deepEqual(plain(resolvedFeatures(levels[2], levels)).map(x => x.label), ['Ready in 24 hrs', 'Steam press', 'Crisp collar & cuffs'], 'Everything in Premium expands');
+  const rows = plain(compareFeatureRows(levels));
+  assert.deepEqual(rows.map(r => r.label), ['Dry iron', 'Folded', 'Steam press', 'Hangers', 'Crisp collar & cuffs', 'Ready in 24 hrs']);
+  assert.deepEqual(rows.find(r => r.label === 'Steam press').values, [false, true, true]);
+  assert.deepEqual(rows.find(r => r.label === 'Dry iron').values, [true, null, null]);
+  const withSaree = { ...press, garmentTypes: [...press.garmentTypes, { id: 'sa', name: 'Saree', emoji: null, priceOverride: 59, sortOrder: 3 }] };
+  assert.deepEqual(plain(exampleItems(withSaree)), ['Shirt', 'Saree']);
+  assert.deepEqual(plain(exampleItems(press)), ['Shirt', 'Jeans']);
+  console.log('PASS care level features and comparison rows');
+}

@@ -37,7 +37,13 @@ export type CareLevel = {
   pricePerPiece: number;
   /** Cheapest item at this level. */
   fromPrice: number;
+  /** What the level includes (✓) and doesn't (✗). Older APIs omit it. */
+  features?: CareLevelFeature[] | null;
+  /** Optional before/after picture. */
+  imageUrl?: string | null;
 };
+
+export type CareLevelFeature = { label: string; included: boolean };
 
 export type ServiceTreatment = {
   id: string;
