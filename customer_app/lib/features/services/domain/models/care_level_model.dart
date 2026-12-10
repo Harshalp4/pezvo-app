@@ -117,8 +117,7 @@ class CareLevelModel {
     'sortOrder': sortOrder,
     'pricePerPiece': pricePerPiece,
     'fromPrice': fromPrice,
-    if (features.isNotEmpty)
-      'features': [for (final f in features) f.toJson()],
+    if (features.isNotEmpty) 'features': [for (final f in features) f.toJson()],
     if (imageUrl != null) 'imageUrl': imageUrl,
   };
 

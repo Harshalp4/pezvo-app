@@ -610,12 +610,7 @@ void main() {
     await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
-    // It says plainly that ironing isn't included before booking.
-    expect(find.text('Ironing is not included'), findsOneWidget);
-    expect(find.text('Book without ironing'), findsOneWidget);
-    expect(find.text('Add ironing'), findsOneWidget);
-    await tester.tap(find.text('Book without ironing'));
-    await tester.pumpAndSettle();
+    // No extra popup: the message on the summary is enough.
     expect(find.text('Ironing is not included'), findsNothing);
     expect(
       c

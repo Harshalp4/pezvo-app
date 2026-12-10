@@ -513,9 +513,18 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                           ),
                           children: [
                             TileLayer(
-                              urlTemplate: ref.watch(appConfigProvider).mapTiles.url,
-                              subdomains: ref.watch(appConfigProvider).mapTiles.subdomains,
-                              retinaMode: ref.watch(appConfigProvider).mapTiles.supportsRetina &&
+                              urlTemplate:
+                                  ref.watch(appConfigProvider).mapTiles.url,
+                              subdomains:
+                                  ref
+                                      .watch(appConfigProvider)
+                                      .mapTiles
+                                      .subdomains,
+                              retinaMode:
+                                  ref
+                                      .watch(appConfigProvider)
+                                      .mapTiles
+                                      .supportsRetina &&
                                   RetinaMode.isHighDensity(context),
                               userAgentPackageName: 'com.pezvo.customer',
                             ),
@@ -563,7 +572,10 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                         right: 8,
                         child: Text(
                           ref.watch(appConfigProvider).mapTiles.attribution,
-                          style: const TextStyle(fontSize: 9, color: Colors.black54),
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: Colors.black54,
+                          ),
                         ),
                       ),
 
@@ -754,8 +766,11 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                       hint: 'e.g. B',
                       controller: _wingController,
                       textInputAction: TextInputAction.next,
-                      validator: (v) =>
-                          (v != null && v.trim().length > 20) ? 'Too long' : null,
+                      validator:
+                          (v) =>
+                              (v != null && v.trim().length > 20)
+                                  ? 'Too long'
+                                  : null,
                     ),
                   ),
                 ],
@@ -768,8 +783,11 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                 hint: 'e.g. Sai Heights CHS',
                 controller: _buildingController,
                 textInputAction: TextInputAction.next,
-                validator: (v) =>
-                    (v != null && v.trim().length > 120) ? 'Too long' : null,
+                validator:
+                    (v) =>
+                        (v != null && v.trim().length > 120)
+                            ? 'Too long'
+                            : null,
               ),
 
               const SizedBox(height: 14),

@@ -42,11 +42,19 @@ class ApiSwitchOverlay extends ConsumerWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(live ? Icons.cloud : Icons.computer, size: 14, color: color),
+                      Icon(
+                        live ? Icons.cloud : Icons.computer,
+                        size: 14,
+                        color: color,
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         'API: ${env.label}',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
                       ),
                     ],
                   ),

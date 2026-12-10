@@ -5,7 +5,10 @@ import 'package:pezvo_app/core/constants/api_constants.dart';
 void main() {
   test('debug builds use the local API, not production', () {
     expect(ApiEnv.isLive, isFalse);
-    expect(ApiConstants.baseUrl, anyOf('http://localhost:5181', 'http://10.0.2.2:5181'));
+    expect(
+      ApiConstants.baseUrl,
+      anyOf('http://localhost:5181', 'http://10.0.2.2:5181'),
+    );
     expect(ApiConstants.googleServerClientId, isEmpty);
   });
 

@@ -282,110 +282,113 @@ void main() {
     );
     expect(find.textContaining('used on this bill'), findsOneWidget);
   });
-  testWidgets('coupon OR wallet: nudge applies coupon, parks wallet, switch brings it back', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
-    final date =
-        '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
-    final c = ProviderContainer(
-      overrides: [
-        bookableServicesProvider.overrideWith((ref) async => kFallbackServices),
-        couponsProvider.overrideWith((ref) async => const []),
-        carePreferencesProvider.overrideWith((ref) async => const []),
-        activePromosProvider.overrideWith(
-          (ref) async => const [
-            ActivePromo(
-              code: 'PEZVO20',
-              title: '20% off',
-              type: 'PercentDiscount',
-              value: 20,
-              minOrderAmount: 0,
-              maxDiscountAmount: 100,
+  testWidgets(
+    'coupon OR wallet: nudge applies coupon, parks wallet, switch brings it back',
+    (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      final date =
+          '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
+      final c = ProviderContainer(
+        overrides: [
+          bookableServicesProvider.overrideWith(
+            (ref) async => kFallbackServices,
+          ),
+          couponsProvider.overrideWith((ref) async => const []),
+          carePreferencesProvider.overrideWith((ref) async => const []),
+          activePromosProvider.overrideWith(
+            (ref) async => const [
+              ActivePromo(
+                code: 'PEZVO20',
+                title: '20% off',
+                type: 'PercentDiscount',
+                value: 20,
+                minOrderAmount: 0,
+                maxDiscountAmount: 100,
+              ),
+            ],
+          ),
+          rewardsSummaryProvider.overrideWith(
+            (ref) async => const RewardsSummaryModel(
+              walletBalance: 5000,
+              coinBalance: 0,
+              savedTotal: 0,
+              deliveredOrders: 0,
+              passportEarned: 0,
+              passportRequired: 5,
+              unrevealedScratchCards: 0,
             ),
-          ],
-        ),
-        rewardsSummaryProvider.overrideWith(
-          (ref) async => const RewardsSummaryModel(
-            walletBalance: 5000,
-            coinBalance: 0,
-            savedTotal: 0,
-            deliveredOrders: 0,
-            passportEarned: 0,
-            passportRequired: 5,
-            unrevealedScratchCards: 0,
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      final svc = kFallbackServices.firstWhere((s) => s.isActive);
+      final g = svc.garmentTypes.first;
+      c.read(createOrderFlowProvider.notifier)
+        ..setSlot(
+          SlotModel(
+            id: 's1',
+            date: date,
+            startTime: '08:00:00',
+            endTime: '10:00:00',
+            available: true,
+          ),
+        )
+        ..setAddress(
+          const AddressModel(
+            id: 'a1',
+            label: 'Home',
+            addressLine1: 'Flat 302, Sector 15',
+            city: 'Vashi',
+            pincode: '400703',
+            isDefault: true,
+            type: 'home',
+          ),
+        )
+        ..addService(svc)
+        ..setGarmentCount(serviceId: svc.id, garmentTypeId: g.id, count: 5)
+        ..setUseWallet(true);
+      final subtotal = c.read(createOrderFlowProvider).subtotal;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const OrderSummaryScreen(),
           ),
         ),
-      ],
-    );
-    addTearDown(c.dispose);
-    final svc = kFallbackServices.firstWhere((s) => s.isActive);
-    final g = svc.garmentTypes.first;
-    c.read(createOrderFlowProvider.notifier)
-      ..setSlot(
-        SlotModel(
-          id: 's1',
-          date: date,
-          startTime: '08:00:00',
-          endTime: '10:00:00',
-          available: true,
-        ),
-      )
-      ..setAddress(
-        const AddressModel(
-          id: 'a1',
-          label: 'Home',
-          addressLine1: 'Flat 302, Sector 15',
-          city: 'Vashi',
-          pincode: '400703',
-          isDefault: true,
-          type: 'home',
-        ),
-      )
-      ..addService(svc)
-      ..setGarmentCount(serviceId: svc.id, garmentTypeId: g.id, count: 5)
-      ..setUseWallet(true);
-    final subtotal = c.read(createOrderFlowProvider).subtotal;
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: c,
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const OrderSummaryScreen(),
-        ),
-      ),
-    );
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(tester.takeException(), isNull);
-    final disc = (subtotal * 20 / 100).clamp(0, 100);
-    expect(
-      find.text('Save \u{20B9}${disc.toStringAsFixed(0)} with PEZVO20'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('instead of the wallet'), findsOneWidget);
-    await tester.tap(find.text('APPLY').first);
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.text('Coupon (PEZVO20)'), findsOneWidget);
-    expect(find.textContaining('wallet kept for later'), findsOneWidget);
-    expect(find.textContaining('not used with a coupon'), findsOneWidget);
-    expect(find.text('Pezvo Wallet'), findsNothing); // no wallet line
-    expect(c.read(createOrderFlowProvider).useWallet, isFalse);
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.takeException(), isNull);
+      final disc = (subtotal * 20 / 100).clamp(0, 100);
+      expect(
+        find.text('Save \u{20B9}${disc.toStringAsFixed(0)} with PEZVO20'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('instead of the wallet'), findsOneWidget);
+      await tester.tap(find.text('APPLY').first);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Coupon (PEZVO20)'), findsOneWidget);
+      expect(find.textContaining('wallet kept for later'), findsOneWidget);
+      expect(find.textContaining('not used with a coupon'), findsOneWidget);
+      expect(find.text('Pezvo Wallet'), findsNothing); // no wallet line
+      expect(c.read(createOrderFlowProvider).useWallet, isFalse);
 
-    // Turning the wallet back on takes the coupon off.
-    await tester.tap(find.byType(Switch).last);
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(c.read(createOrderFlowProvider).couponCode, isNull);
-    expect(c.read(createOrderFlowProvider).useWallet, isTrue);
-    expect(find.text('Pezvo Wallet'), findsOneWidget);
-    expect(find.textContaining('not both'), findsOneWidget);
-  });
+      // Turning the wallet back on takes the coupon off.
+      await tester.tap(find.byType(Switch).last);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(c.read(createOrderFlowProvider).couponCode, isNull);
+      expect(c.read(createOrderFlowProvider).useWallet, isTrue);
+      expect(find.text('Pezvo Wallet'), findsOneWidget);
+      expect(find.textContaining('not both'), findsOneWidget);
+    },
+  );
 }

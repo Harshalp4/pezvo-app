@@ -63,7 +63,8 @@ class AppConfigState {
   // ribbon can't promise a different order number than the real rule.
   String get homeRibbonText {
     var t =
-        getString('home_ribbon_text') ?? 'Games, coins and your free {free_order} order';
+        getString('home_ribbon_text') ??
+        'Games, coins and your free {free_order} order';
     // Older saved default had the number typed in.
     if (t.trim() == 'Games, coins and your free 6th order') {
       t = 'Games, coins and your free {free_order} order';
@@ -92,6 +93,7 @@ class AppConfigState {
         return '${n}th';
     }
   }
+
   bool get carePromiseEnabled =>
       getBool('care_promise_enabled', fallback: true);
   String get carePromiseTitle =>
@@ -166,12 +168,14 @@ class AppConfigState {
       getInt('max_coin_redemption_percent', fallback: 10);
   int get studentDiscountPercent =>
       getInt('student_discount_percent', fallback: 20);
+
   /// Express charge as % of the items total (admin Settings → Charges & GST).
   /// Same key and rule OrderService uses; 0 = express is free.
   double get expressChargePercent =>
       getDouble('express_charge_percent', fallback: 0);
   double expressChargeFor(double itemsTotal) =>
       itemsTotal * expressChargePercent / 100;
+
   /// Short price tag for the express option, e.g. "FREE" or "+10%".
   String get expressPriceLabel =>
       expressChargePercent > 0

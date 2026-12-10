@@ -53,7 +53,8 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
   bool _hintShown = false;
 
   Future<void> _suggestNumber() async {
-    if (_hintShown || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_hintShown || kIsWeb || defaultTargetPlatform != TargetPlatform.android)
+      return;
     if (_otpSent || _phoneController.text.isNotEmpty) return;
     _hintShown = true;
     try {
@@ -64,8 +65,9 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
       if (digits.length != 10) return;
       setState(() {
         _phoneController.text = digits;
-        _phoneController.selection =
-            TextSelection.collapsed(offset: digits.length);
+        _phoneController.selection = TextSelection.collapsed(
+          offset: digits.length,
+        );
       });
     } catch (_) {
       // No Play services or no SIM: the person just types it.
@@ -304,9 +306,7 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted:
                               (_) => _isPhoneValid ? _sendOtp() : null,
-                          inputFormatters: [
-                            IndianMobileFormatter(),
-                          ],
+                          inputFormatters: [IndianMobileFormatter()],
                           onChanged: (_) => setState(() {}),
                           style: TextStyle(
                             color: context.colors.textPrimary,
@@ -406,9 +406,10 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                             textAlign: TextAlign.center,
                             // The SMS code is offered above the keyboard on
                             // iPhone and Android; the first box takes it all.
-                            autofillHints: index == 0
-                                ? const [AutofillHints.oneTimeCode]
-                                : null,
+                            autofillHints:
+                                index == 0
+                                    ? const [AutofillHints.oneTimeCode]
+                                    : null,
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,
                               LengthLimitingTextInputFormatter(6),
@@ -647,7 +648,6 @@ class _GradientButton extends StatelessWidget {
     );
   }
 }
-
 
 /// Keeps the phone field to a 10-digit Indian mobile, whatever arrives:
 /// typed digits, a pasted "+91 98765 43210", "09876543210" or a keyboard /

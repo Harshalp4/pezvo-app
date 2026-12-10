@@ -144,7 +144,8 @@ class ReferEarnScreen extends ConsumerWidget {
                   SizedBox(height: 14),
                   _HowStep(
                     number: '2',
-                    text: 'They enter it when they sign up and get their first order delivered.',
+                    text:
+                        'They enter it when they sign up and get their first order delivered.',
                   ),
                   SizedBox(height: 14),
                   _HowStep(

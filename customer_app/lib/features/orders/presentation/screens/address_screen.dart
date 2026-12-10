@@ -209,8 +209,13 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
                     children: [
                       TileLayer(
                         urlTemplate: ref.watch(appConfigProvider).mapTiles.url,
-                        subdomains: ref.watch(appConfigProvider).mapTiles.subdomains,
-                        retinaMode: ref.watch(appConfigProvider).mapTiles.supportsRetina &&
+                        subdomains:
+                            ref.watch(appConfigProvider).mapTiles.subdomains,
+                        retinaMode:
+                            ref
+                                .watch(appConfigProvider)
+                                .mapTiles
+                                .supportsRetina &&
                             RetinaMode.isHighDensity(context),
                         userAgentPackageName: 'com.pezvo.customer',
                       ),
