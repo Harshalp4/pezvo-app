@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Order;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services.CareLevels;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 using Pezvo.API.Infrastructure.Data;
@@ -131,6 +132,7 @@ public class OrderService : IOrderService
             // Calculate items and subtotal
             var items = new List<OrderItem>();
             decimal subTotal = 0;
+            var careLevels = new CareLevelResolver(_context);
 
             foreach (var itemReq in request.Items)
             {
@@ -144,40 +146,11 @@ public class OrderService : IOrderService
                     if (garmentType == null) return Result<OrderDetailDto>.Failure($"Garment type {itemReq.GarmentTypeId} not found");
                 }
 
-                var basePrice = garmentType?.PriceOverride ?? service.PricePerPiece;
-                decimal treatmentMultiplier = 1.0m;
-                string? treatmentName = null;
-                Guid? treatmentId = null;
-
-                if (itemReq.ServiceTreatmentId.HasValue)
-                {
-                    var treatment = await _context.ServiceTreatments.FindAsync(itemReq.ServiceTreatmentId.Value);
-                    if (treatment != null && treatment.ServiceId == service.Id)
-                    {
-                        treatmentMultiplier = treatment.PriceMultiplier;
-                        treatmentName = treatment.Name;
-                        treatmentId = treatment.Id;
-                    }
-                }
-
-                var price = basePrice * treatmentMultiplier;
-                var itemSubtotal = price * itemReq.Quantity;
-                subTotal += itemSubtotal;
-
-                items.Add(new OrderItem
-                {
-                    Id = Guid.NewGuid(),
-                    ServiceId = service.Id,
-                    GarmentTypeId = garmentType?.Id,
-                    ServiceName = service.Name,
-                    GarmentTypeName = garmentType?.Name,
-                    ServiceTreatmentId = treatmentId,
-                    TreatmentName = treatmentName,
-                    TreatmentMultiplier = treatmentMultiplier,
-                    Quantity = itemReq.Quantity,
-                    PricePerPiece = price,
-                    Subtotal = itemSubtotal
-                });
+                var quote = await careLevels.QuoteAsync(service, garmentType,
+                    itemReq.CareLevel, itemReq.ServiceTreatmentId, request.CareLevel);
+                var line = BuildLine(service, garmentType, itemReq.Quantity, quote);
+                subTotal += line.Subtotal;
+                items.Add(line);
             }
 
             // Pricing comes from the DB AppConfig (editable in the admin portal),
@@ -348,7 +321,15 @@ public class OrderService : IOrderService
                 }
             }
 
-            decimal expressCharge = request.IsExpressDelivery ? subTotal * expressChargePct : 0;
+            // Care level for the whole order (rider-count orders price their
+            // lines with it later). Premium Express means express handling;
+            // its speed is already in the level price, so care level lines are
+            // never charged the express surcharge.
+            var orderLevel = await ResolveOrderCareLevelAsync(request.CareLevel, items, null, careLevels, request.CareServiceId);
+            var isExpressDelivery = request.IsExpressDelivery || IsExpressLevel(orderLevel, items);
+            decimal expressCharge = isExpressDelivery
+                ? CareLevelPricing.ExpressChargeBase(subTotal, CareLevelSubtotal(items)) * expressChargePct
+                : 0;
 
             // Urgent / ASAP pickup: honour the request only while the feature is
             // enabled, and add the (admin-configurable, ₹0-by-default) fee.
@@ -416,7 +397,11 @@ public class OrderService : IOrderService
                 PickupOtpHash = HashOtp(pickupOtp),
                 PickupOtp = pickupOtp,
                 DeliveryOtpHash = HashOtp(deliveryOtp),
-                IsExpressDelivery = request.IsExpressDelivery,
+                IsExpressDelivery = isExpressDelivery,
+                CareLevelCode = orderLevel?.Code,
+                CareLevelName = orderLevel?.Name,
+                CareTurnaroundHours = orderLevel?.TurnaroundHours,
+                CareCoinMultiplier = orderLevel?.CoinMultiplier,
                 IsUrgent = isUrgent,
                 UrgentFee = urgentFee,
                 SpecialInstructions = request.SpecialInstructions,
@@ -604,6 +589,7 @@ public class OrderService : IOrderService
             // 2. Build items + subtotal from the per-piece rate card.
             var items = new List<OrderItem>();
             decimal subTotal = 0;
+            var careLevels = new CareLevelResolver(_context);
             foreach (var itemReq in request.Items)
             {
                 if (itemReq.Quantity <= 0) continue;
@@ -615,39 +601,14 @@ public class OrderService : IOrderService
                     garmentType = await _garmentTypeRepo.GetByIdAsync(itemReq.GarmentTypeId.Value);
                     if (garmentType == null) return Result<OrderDetailDto>.Failure($"Garment type {itemReq.GarmentTypeId} not found");
                 }
-                var basePrice = garmentType?.PriceOverride ?? service.PricePerPiece;
-                decimal multiplier = 1.0m;
-                string? treatmentName = null;
-                Guid? treatmentId = null;
-                if (itemReq.ServiceTreatmentId.HasValue)
-                {
-                    var treatment = await _context.ServiceTreatments.FindAsync(itemReq.ServiceTreatmentId.Value);
-                    if (treatment != null && treatment.ServiceId == service.Id)
-                    {
-                        multiplier = treatment.PriceMultiplier;
-                        treatmentName = treatment.Name;
-                        treatmentId = treatment.Id;
-                    }
-                }
-                var price = basePrice * multiplier;
-                var itemSubtotal = price * itemReq.Quantity;
-                subTotal += itemSubtotal;
-                items.Add(new OrderItem
-                {
-                    Id = Guid.NewGuid(),
-                    ServiceId = service.Id,
-                    GarmentTypeId = garmentType?.Id,
-                    ServiceName = service.Name,
-                    GarmentTypeName = garmentType?.Name,
-                    ServiceTreatmentId = treatmentId,
-                    TreatmentName = treatmentName,
-                    TreatmentMultiplier = multiplier,
-                    Quantity = itemReq.Quantity,
-                    PricePerPiece = price,
-                    Subtotal = itemSubtotal,
-                });
+                var quote = await careLevels.QuoteAsync(service, garmentType,
+                    itemReq.CareLevel, itemReq.ServiceTreatmentId, request.CareLevel);
+                var line = BuildLine(service, garmentType, itemReq.Quantity, quote);
+                subTotal += line.Subtotal;
+                items.Add(line);
             }
             if (items.Count == 0) return Result<OrderDetailDto>.Failure("Add at least one item.");
+            var counterLevel = await ResolveOrderCareLevelAsync(request.CareLevel, items, null, careLevels);
 
             // Apply the global minimum order value if configured.
             var pricing = await LoadPricingAsync();
@@ -697,6 +658,11 @@ public class OrderService : IOrderService
                 DeliveryOtp = deliveryOtp,
                 DeliveryOtpHash = deliveryOtp != null ? HashOtp(deliveryOtp) : null,
                 IsAwaitingCount = false,
+                IsExpressDelivery = IsExpressLevel(counterLevel, items),
+                CareLevelCode = counterLevel?.Code,
+                CareLevelName = counterLevel?.Name,
+                CareTurnaroundHours = counterLevel?.TurnaroundHours,
+                CareCoinMultiplier = counterLevel?.CoinMultiplier,
                 Items = items,
             };
             await _orderRepo.AddAsync(order);
@@ -839,7 +805,9 @@ public class OrderService : IOrderService
                 CoinsToRedeem: 0,
                 CouponCode: null,
                 IsUrgent: request.IsUrgent,
-                AcceptedTermsVersion: "operator");
+                AcceptedTermsVersion: "operator",
+                CareLevel: request.CareLevel,
+                CareServiceId: request.ServiceId);
 
             return await CreateOrderCoreAsync(customer.Id, orderReq, attributionLead, attributionLead == null ? null : operatorUserId);
         }
@@ -914,7 +882,10 @@ public class OrderService : IOrderService
             var earnPricing = await LoadPricingAsync();
             var coinEarnPct = earnPricing.CoinEarnPercent / 100m;
             var earnCoinsPerRupee = earnPricing.CoinsPerRupee;
-            var coinsEarned = (int)(order.TotalAmount * coinEarnPct * earnCoinsPerRupee);
+            // Care levels: Premium / Premium Express earn more (admin-set
+            // multiplier per level). Orders without a level earn 1×, as before.
+            var coinsEarned = CareLevelPricing.CoinsEarned(order.TotalAmount, earnPricing.CoinEarnPercent,
+                earnCoinsPerRupee, OrderCoinMultiplier(order));
             if (coinsEarned > 0)
             {
                 order.CoinsEarned = coinsEarned;
@@ -964,7 +935,7 @@ public class OrderService : IOrderService
         return Result<OrderDetailDto>.Success(_mapper.Map<OrderDetailDto>(order));
     }
 
-    public async Task<Result<OrderDetailDto>> UpdateOrderItemsAsync(Guid orderId, List<OrderItemRequest> items)
+    public async Task<Result<OrderDetailDto>> UpdateOrderItemsAsync(Guid orderId, List<OrderItemRequest> items, string? careLevel = null)
     {
         if (items == null || items.Count == 0)
             return Result<OrderDetailDto>.Failure("At least one item is required.");
@@ -999,6 +970,11 @@ public class OrderService : IOrderService
         // same logic CreateOrderAsync uses so price math stays one place.
         var newItems = new List<OrderItem>();
         decimal subTotal = 0;
+        var careLevels = new CareLevelResolver(_context);
+        // Level for lines sent without one: the level switched to at the door,
+        // else the one the customer booked. Old rider builds send no level, so
+        // the customer's booked level still applies.
+        var fallbackLevel = CareLevelCodes.Normalize(careLevel) ?? order.CareLevelCode;
         foreach (var itemReq in items)
         {
             var service = await _serviceRepo.GetByIdAsync(itemReq.ServiceId);
@@ -1013,41 +989,23 @@ public class OrderService : IOrderService
                     return Result<OrderDetailDto>.Failure($"Garment type {itemReq.GarmentTypeId} not found");
             }
 
-            var basePrice = garmentType?.PriceOverride ?? service.PricePerPiece;
-            decimal treatmentMultiplier = 1.0m;
-            string? treatmentName = null;
-            Guid? treatmentId = null;
-            if (itemReq.ServiceTreatmentId.HasValue)
-            {
-                var treatment = await _context.ServiceTreatments.FindAsync(itemReq.ServiceTreatmentId.Value);
-                if (treatment != null && treatment.ServiceId == service.Id)
-                {
-                    treatmentMultiplier = treatment.PriceMultiplier;
-                    treatmentName = treatment.Name;
-                    treatmentId = treatment.Id;
-                }
-            }
-
-            var price = basePrice * treatmentMultiplier;
-            var itemSubtotal = price * itemReq.Quantity;
-            subTotal += itemSubtotal;
-
-            newItems.Add(new OrderItem
-            {
-                Id = Guid.NewGuid(),
-                OrderId = order.Id,
-                ServiceId = service.Id,
-                GarmentTypeId = garmentType?.Id,
-                ServiceName = service.Name,
-                GarmentTypeName = garmentType?.Name,
-                ServiceTreatmentId = treatmentId,
-                TreatmentName = treatmentName,
-                TreatmentMultiplier = treatmentMultiplier,
-                Quantity = itemReq.Quantity,
-                PricePerPiece = price,
-                Subtotal = itemSubtotal
-            });
+            var quote = await careLevels.QuoteAsync(service, garmentType,
+                itemReq.CareLevel, itemReq.ServiceTreatmentId, fallbackLevel);
+            var line = BuildLine(service, garmentType, itemReq.Quantity, quote);
+            line.OrderId = order.Id;
+            subTotal += line.Subtotal;
+            newItems.Add(line);
         }
+
+        // Order level after the count (may have been switched at the door).
+        var previousLevel = order.CareLevelCode;
+        var newLevel = await ResolveOrderCareLevelAsync(careLevel, newItems, order, careLevels);
+        order.CareLevelCode = newLevel?.Code;
+        order.CareLevelName = newLevel?.Name;
+        order.CareTurnaroundHours = newLevel?.TurnaroundHours;
+        order.CareCoinMultiplier = newLevel?.CoinMultiplier;
+        if (IsExpressLevel(newLevel, newItems)) order.IsExpressDelivery = true;
+        else if (previousLevel == CareLevelCodes.Express) order.IsExpressDelivery = false;
 
         // Recompute downstream totals from the finalized items.
         var pricing = await LoadPricingAsync();
@@ -1058,7 +1016,9 @@ public class OrderService : IOrderService
         if (subTotal < pricing.MinOrderValue)
             subTotal = pricing.MinOrderValue;
 
-        var newExpress = order.IsExpressDelivery ? subTotal * expressChargePct : 0m;
+        var newExpress = order.IsExpressDelivery
+            ? CareLevelPricing.ExpressChargeBase(subTotal, CareLevelSubtotal(newItems)) * expressChargePct
+            : 0m;
 
         decimal couponDiscount;
         decimal studentDiscount;
@@ -1317,6 +1277,76 @@ public class OrderService : IOrderService
         }
 
         return Result<OrderDetailDto>.Success(dto);
+    }
+
+    // ── Care level helpers ──────────────────────────────────────────────────
+    private static OrderItem BuildLine(Domain.Entities.Service service, GarmentType? garment, int quantity, LineQuote q) => new()
+    {
+        Id = Guid.NewGuid(),
+        ServiceId = service.Id,
+        GarmentTypeId = garment?.Id,
+        ServiceName = service.Name,
+        GarmentTypeName = garment?.Name,
+        ServiceTreatmentId = q.TreatmentId,
+        TreatmentName = q.TreatmentName,
+        TreatmentMultiplier = q.TreatmentMultiplier,
+        CareLevelCode = q.CareLevelCode,
+        CoinMultiplier = q.CoinMultiplier,
+        Quantity = quantity,
+        PricePerPiece = q.PricePerPiece,
+        Subtotal = q.PricePerPiece * quantity,
+    };
+
+    private static decimal CareLevelSubtotal(IEnumerable<OrderItem> items) =>
+        items.Where(i => i.CareLevelCode != null).Sum(i => i.Subtotal);
+
+    private static bool IsExpressLevel(ServiceTreatment? orderLevel, IEnumerable<OrderItem> items) =>
+        orderLevel?.Code == CareLevelCodes.Express || items.Any(i => i.CareLevelCode == CareLevelCodes.Express);
+
+    /// <summary>Coins multiplier for delivery: lines weighted by money, else the order level.</summary>
+    public static decimal OrderCoinMultiplier(Order order) =>
+        CareLevelPricing.OrderCoinMultiplier(
+            (order.Items ?? new List<OrderItem>()).Select(i => (i.Subtotal, i.CoinMultiplier)),
+            order.CareCoinMultiplier);
+
+    /// <summary>
+    /// The care level that describes the whole order.
+    ///  • No lines (rider counts): the level asked for, else the one already on the order.
+    ///  • Lines with levels: the asked-for level when a line has it, else the level
+    ///    covering most pieces.
+    ///  • Lines without levels: the asked-for level, else the one on the order
+    ///    (kept so a later recount still prices at the customer's level).
+    /// </summary>
+    private async Task<ServiceTreatment?> ResolveOrderCareLevelAsync(string? requested, List<OrderItem> items,
+        Order? existing, CareLevelResolver resolver, Guid? preferredServiceId = null)
+    {
+        var asked = CareLevelCodes.Normalize(requested);
+        var lineCodes = items.Where(i => i.CareLevelCode != null).Select(i => i.CareLevelCode!).Distinct().ToList();
+        string? code;
+        if (lineCodes.Count > 0)
+        {
+            code = asked != null && lineCodes.Contains(asked) ? asked : CareLevelResolver.DominantCode(null, items);
+            var line = items.First(i => i.CareLevelCode == code);
+            var level = line.ServiceTreatmentId is Guid lid
+                ? await _context.ServiceTreatments.AsNoTracking().FirstOrDefaultAsync(t => t.Id == lid)
+                : null;
+            if (level != null) return level;
+        }
+        else
+        {
+            code = asked ?? existing?.CareLevelCode;
+        }
+        if (code == null) return null;
+        if (asked == null && existing?.CareLevelCode == code && lineCodes.Count == 0)
+        {
+            // Keep the booked snapshot as it was.
+            return new ServiceTreatment
+            {
+                Code = existing.CareLevelCode, Name = existing.CareLevelName ?? code,
+                TurnaroundHours = existing.CareTurnaroundHours, CoinMultiplier = existing.CareCoinMultiplier ?? 1m,
+            };
+        }
+        return await resolver.FindOrderLevelAsync(code, preferredServiceId);
     }
 
     // Pricing/rewards rates, read from the DB AppConfig (admin-editable) so the
@@ -1910,8 +1940,12 @@ public class OrderService : IOrderService
         if (original == null || original.UserId != userId)
             return Result<OrderDetailDto>.NotFound("Original order not found");
 
-        var items = original.Items.Select(i => new OrderItemRequest(i.ServiceId, i.GarmentTypeId, i.Quantity)).ToList();
-        var createReq = new CreateOrderRequest(request.AddressId, request.PickupSlotId, request.PickupDate, items, original.IsExpressDelivery, original.SpecialInstructions, 0, InstallationId: request.InstallationId);
+        // Lines keep their care level (lines without one stay at the plain price).
+        var items = original.Items.Select(i => new OrderItemRequest(i.ServiceId, i.GarmentTypeId, i.Quantity,
+            CareLevel: i.CareLevelCode)).ToList();
+        var repeatExpress = original.IsExpressDelivery && original.CareLevelCode != CareLevelCodes.Express;
+        var createReq = new CreateOrderRequest(request.AddressId, request.PickupSlotId, request.PickupDate, items, repeatExpress, original.SpecialInstructions, 0, InstallationId: request.InstallationId,
+            CareLevel: original.Items.Count == 0 ? original.CareLevelCode : null);
         return await CreateOrderAsync(userId, createReq);
     }
 

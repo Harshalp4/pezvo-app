@@ -117,7 +117,7 @@ public static class OrderEndpoints
                     .ToResult();
             }
 
-            var result = await orderService.UpdateOrderItemsAsync(id, request.Items);
+            var result = await orderService.UpdateOrderItemsAsync(id, request.Items, request.CareLevel);
             return result.ToResult();
         });
 

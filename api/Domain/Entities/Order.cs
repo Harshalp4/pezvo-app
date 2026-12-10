@@ -110,6 +110,15 @@ public class Order
     // chose "skip count" and the rider/facility will add the items at pickup.
     // Flipped to false on the first successful items update.
     public bool IsAwaitingCount { get; set; }
+    // ── Care level (snapshot at booking / last count) ────────────────────────
+    // The level chosen for the whole order. Required for rider-count orders
+    // (no items yet): lines the rider adds for a service with care levels are
+    // priced at this level. Null = no level chosen (older app builds): plain
+    // item prices, standard turnaround, normal coins.
+    public string? CareLevelCode { get; set; }
+    public string? CareLevelName { get; set; }
+    public int? CareTurnaroundHours { get; set; }
+    public decimal? CareCoinMultiplier { get; set; }
     public int CoinsEarned { get; set; }
     public int CoinsRedeemed { get; set; }
     // Coins the customer asked to redeem AT BOOKING (intent). For add-items

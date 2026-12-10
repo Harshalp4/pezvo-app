@@ -1442,6 +1442,10 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CareLevelCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("CareNotes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -2077,6 +2081,38 @@ namespace Pezvo.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.GarmentTypeTreatmentPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GarmentTypeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid>("ServiceTreatmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceTreatmentId");
+
+                    b.HasIndex("GarmentTypeId", "ServiceTreatmentId")
+                        .IsUnique();
+
+                    b.ToTable("GarmentTypeTreatmentPrices");
+                });
+
             modelBuilder.Entity("Pezvo.API.Domain.Entities.GiftCard", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2415,6 +2451,21 @@ namespace Pezvo.API.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<decimal?>("CareCoinMultiplier")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("CareLevelCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("CareLevelName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("CareTurnaroundHours")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("CoinDiscount")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -2748,6 +2799,16 @@ namespace Pezvo.API.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("CareLevelCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("CoinMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(1.0m);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3311,6 +3372,9 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CareLevelsEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -3322,6 +3386,10 @@ namespace Pezvo.API.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("Emoji")
                         .HasMaxLength(10)
@@ -3357,6 +3425,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000001"),
+                            CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Machine wash + professional steam press",
@@ -3370,6 +3439,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000002"),
+                            CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Machine wash + neatly folded, no ironing",
@@ -3383,6 +3453,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000003"),
+                            CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Premium solvent-based, delicate fabrics",
@@ -3396,6 +3467,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000004"),
+                            CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Professional steam press, no washing",
@@ -3409,6 +3481,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000005"),
+                            CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Hand wash for silk, wool, designer wear",
@@ -3422,6 +3495,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000006"),
+                            CareLevelsEnabled = false,
                             Category = "home_linen",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Wash + iron, king/queen/single sizes",
@@ -3435,6 +3509,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000007"),
+                            CareLevelsEnabled = false,
                             Category = "home_linen",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Wash + iron, sized by panel count",
@@ -3448,6 +3523,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000008"),
+                            CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Hand wash / dry clean + careful pressing",
@@ -3461,6 +3537,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000009"),
+                            CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Sweaters, blankets, jackets — gentle care",
@@ -3474,6 +3551,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-00000000000a"),
+                            CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Handbags, backpacks, leather accessories",
@@ -3487,6 +3565,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-00000000000b"),
+                            CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Deep clean + deodorise, 48–72 hrs",
@@ -3505,6 +3584,24 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BadgeText")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Benefits")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("CoinMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(1.0m);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3513,6 +3610,9 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("character varying(500)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDefault")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Name")
@@ -3527,7 +3627,13 @@ namespace Pezvo.API.Migrations
                     b.Property<Guid>("ServiceId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ShowBadge")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TurnaroundHours")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -3535,7 +3641,9 @@ namespace Pezvo.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ServiceId");
+                    b.HasIndex("ServiceId", "Code")
+                        .IsUnique()
+                        .HasFilter("\"Code\" IS NOT NULL");
 
                     b.ToTable("ServiceTreatments");
 
@@ -3543,72 +3651,90 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000001"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Surface clean + conditioning",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Clean Only",
                             PriceMultiplier = 1.0m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000a"),
+                            ShowBadge = false,
                             SortOrder = 1,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000002"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Deep clean + color restoration",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Deep Clean",
                             PriceMultiplier = 1.5m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000a"),
+                            ShowBadge = false,
                             SortOrder = 2,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000003"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Full restoration + waterproofing",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Full Restore",
                             PriceMultiplier = 2.0m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000a"),
+                            ShowBadge = false,
                             SortOrder = 3,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000004"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Surface clean + deodorize",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Basic Clean",
                             PriceMultiplier = 1.0m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000b"),
+                            ShowBadge = false,
                             SortOrder = 1,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000005"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Deep clean + stain removal + deodorize",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Deep Clean",
                             PriceMultiplier = 1.5m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000b"),
+                            ShowBadge = false,
                             SortOrder = 2,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000006"),
+                            CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Full restore + sole whitening + protection",
                             IsActive = true,
+                            IsDefault = false,
                             Name = "Premium Restore",
                             PriceMultiplier = 2.0m,
                             ServiceId = new Guid("10000000-0000-0000-0000-00000000000b"),
+                            ShowBadge = false,
                             SortOrder = 3,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
@@ -4246,6 +4372,25 @@ namespace Pezvo.API.Migrations
                     b.Navigation("Service");
                 });
 
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.GarmentTypeTreatmentPrice", b =>
+                {
+                    b.HasOne("Pezvo.API.Domain.Entities.GarmentType", "GarmentType")
+                        .WithMany()
+                        .HasForeignKey("GarmentTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pezvo.API.Domain.Entities.ServiceTreatment", "ServiceTreatment")
+                        .WithMany("ItemPrices")
+                        .HasForeignKey("ServiceTreatmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GarmentType");
+
+                    b.Navigation("ServiceTreatment");
+                });
+
             modelBuilder.Entity("Pezvo.API.Domain.Entities.GiftCard", b =>
                 {
                     b.HasOne("Pezvo.API.Domain.Entities.User", "RedeemedByUser")
@@ -4623,6 +4768,11 @@ namespace Pezvo.API.Migrations
                     b.Navigation("GarmentTypes");
 
                     b.Navigation("Treatments");
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.ServiceTreatment", b =>
+                {
+                    b.Navigation("ItemPrices");
                 });
 
             modelBuilder.Entity("Pezvo.API.Domain.Entities.User", b =>

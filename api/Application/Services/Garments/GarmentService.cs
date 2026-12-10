@@ -110,7 +110,8 @@ public class GarmentService : IGarmentService
             ServiceRoutes.Label(ServiceRoutes.RouteFor(i.ServiceName, categories.GetValueOrDefault(i.ServiceId))),
             i.Quantity,
             pieces.Count(p => p.OrderItemId == i.Id && p.ParentPieceId == null && p.Stage != PieceStage.Voided),
-            i.ServiceId, i.GarmentTypeId, i.ServiceTreatmentId, i.GarmentTypeName, i.PricePerPiece))
+            i.ServiceId, i.GarmentTypeId, i.ServiceTreatmentId, i.GarmentTypeName, i.PricePerPiece,
+            i.CareLevelCode))
             .ToList();
 
         var active = pieces.Where(p => p.Stage != PieceStage.Voided).ToList();
@@ -262,6 +263,7 @@ public class GarmentService : IGarmentService
                     Id = Guid.NewGuid(), OrderId = order.Id, OrderItemId = item.Id, Seq = ++seq,
                     PieceCode = CodeGenerator(),
                     ServiceName = item.ServiceName, GarmentTypeName = item.GarmentTypeName, Route = route,
+                    CareLevelCode = item.CareLevelCode,
                     Description = item.GarmentTypeName ?? item.ServiceName,
                     Stage = PieceStage.Registered, Location = "Facility intake",
                     CreatedAt = now, CreatedBy = actor, UpdatedAt = now, LastEventAt = now, LastActorId = actor,
@@ -385,6 +387,7 @@ public class GarmentService : IGarmentService
             Id = Guid.NewGuid(), OrderId = parent.OrderId, OrderItemId = parent.OrderItemId, ParentPieceId = parent.Id,
             Seq = maxSeq + 1, PieceCode = CodeGenerator(),
             ServiceName = parent.ServiceName, GarmentTypeName = parent.GarmentTypeName, Route = parent.Route,
+            CareLevelCode = parent.CareLevelCode,
             Description = $"{parent.Description} – {label}", ComponentLabel = label, Colour = parent.Colour,
             Stage = PieceStage.Registered, Location = parent.Location,
             CreatedAt = now, CreatedBy = actor, UpdatedAt = now, LastEventAt = now, LastActorId = actor,
@@ -698,7 +701,7 @@ public class GarmentService : IGarmentService
             p.CareNotes, p.ConditionNotes, p.IntakePhotoUrls, p.Stage.ToString(), p.Location, p.IsOnHold,
             p.HoldReason, p.ReworkCount, p.TagStatus.ToString(), p.PrintCount, p.TagVerifiedAt, p.ReleasedAt,
             p.Stage == PieceStage.Voided, p.VoidReason, p.CreatedAt, p.LastEventAt,
-            p.LastActorId is Guid a ? names.GetValueOrDefault(a) : null, next);
+            p.LastActorId is Guid a ? names.GetValueOrDefault(a) : null, next, p.CareLevelCode);
     }
 
     private static DiscrepancyDto ToDto(IntakeDiscrepancy d) => new(d.Id, d.OrderItemId, d.ItemLabel, d.Booked,

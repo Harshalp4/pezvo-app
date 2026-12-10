@@ -22,8 +22,7 @@ public class MappingProfile : Profile
         CreateMap<Address, AddressDto>();
         CreateMap<CreateAddressRequest, Address>();
 
-        CreateMap<Domain.Entities.Service, ServiceDto>();
-        CreateMap<GarmentType, GarmentTypeDto>();
+        // ServiceDto is built by ServiceCatalogMapper (care levels).
         CreateMap<ServiceTreatment, ServiceTreatmentDto>();
 
         CreateMap<Order, OrderDto>()

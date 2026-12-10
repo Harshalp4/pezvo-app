@@ -32,6 +32,8 @@ public class GarmentPiece
     public string ServiceName { get; set; } = string.Empty;
     public string? GarmentTypeName { get; set; }
     public ServiceRoute Route { get; set; }
+    // Care level of the line ("regular" | "premium" | "express"), printed on the tag.
+    public string? CareLevelCode { get; set; }
 
     public string? Description { get; set; }
     public string? ComponentLabel { get; set; }

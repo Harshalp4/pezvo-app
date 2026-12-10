@@ -16,7 +16,9 @@ public record AdminServiceDto(
     bool IsActive,
     int SortOrder,
     int GarmentCount,
-    int TreatmentCount);
+    int TreatmentCount,
+    bool CareLevelsEnabled = false,
+    string? DisplayName = null);
 
 public record CreateServiceRequest(
     string Name,
@@ -80,3 +82,63 @@ public record UpdateTreatmentRequest(
     decimal? PriceMultiplier,
     bool? IsActive,
     int? SortOrder);
+
+// ===========================================================
+// Care levels (Services → Care levels)
+// ===========================================================
+
+public record AdminCareLevelsDto(
+    Guid ServiceId,
+    string Name,
+    string? DisplayName,
+    bool CareLevelsEnabled,
+    decimal PricePerPiece,
+    List<AdminCareLevelDto> Levels,
+    List<AdminCareItemDto> Items);
+
+/// <summary>Id is null for a level that isn't saved yet (defaults shown).</summary>
+public record AdminCareLevelDto(
+    Guid? Id,
+    string Code,
+    string Name,
+    string? Benefits,
+    decimal PriceMultiplier,
+    int? TurnaroundHours,
+    decimal CoinMultiplier,
+    bool IsDefault,
+    string? BadgeText,
+    bool ShowBadge,
+    bool IsActive,
+    int SortOrder);
+
+public record AdminCareItemDto(
+    Guid GarmentTypeId,
+    string Name,
+    decimal BasePrice,               // today's plain price of the item
+    List<AdminCareItemPriceDto> Prices);
+
+public record AdminCareItemPriceDto(
+    string Code,
+    decimal ComputedPrice,           // base × multiplier, rounded
+    decimal? OverridePrice,          // admin's own price, null = use computed
+    decimal Price);                  // what customers pay
+
+public record UpdateCareLevelsRequest(
+    bool CareLevelsEnabled,
+    string? DisplayName,
+    List<UpdateCareLevelRequest> Levels);
+
+public record UpdateCareLevelRequest(
+    string Code,
+    string Name,
+    string? Benefits,
+    decimal PriceMultiplier,
+    int? TurnaroundHours,
+    decimal CoinMultiplier,
+    bool IsDefault,
+    string? BadgeText,
+    bool ShowBadge,
+    bool IsActive = true);
+
+/// <summary>Price null clears the override (back to the computed price).</summary>
+public record SetCareItemPriceRequest(decimal? Price);

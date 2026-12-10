@@ -11,6 +11,13 @@ public class OrderItem
     public Guid? ServiceTreatmentId { get; set; }
     public string? TreatmentName { get; set; }
     public decimal TreatmentMultiplier { get; set; } = 1.0m;
+    // Care level booked for this line ("regular" | "premium" | "express"),
+    // null for lines without a level (older orders / services without levels;
+    // charged the plain item price). TreatmentName holds the level's name and
+    // PricePerPiece the level price at booking.
+    public string? CareLevelCode { get; set; }
+    // Coins multiplier of the level at booking (1 = normal).
+    public decimal CoinMultiplier { get; set; } = 1.0m;
     public int Quantity { get; set; }
     public decimal PricePerPiece { get; set; }
     public decimal Subtotal { get; set; }

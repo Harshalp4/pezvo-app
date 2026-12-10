@@ -34,11 +34,13 @@ public record PieceDto(
     DateTime CreatedAt,
     DateTime? LastEventAt,
     string? LastActorName,
-    List<string> NextSteps);
+    List<string> NextSteps,
+    // Care level printed on the tag ("regular" | "premium" | "express"; null = none).
+    string? CareLevel = null);
 
 public record GarmentLineDto(Guid OrderItemId, string Label, string ServiceName, string Route,
     int Quantity, int ActivePieces, Guid ServiceId, Guid? GarmentTypeId, Guid? ServiceTreatmentId,
-    string? GarmentTypeName, decimal PricePerPiece);
+    string? GarmentTypeName, decimal PricePerPiece, string? CareLevelCode = null);
 
 public record DiscrepancyDto(Guid Id, Guid? OrderItemId, string ItemLabel, int Booked, int Received,
     string? Note, bool IsResolved, string? Resolution, string? ResolutionNote, DateTime CreatedAt);

@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<StoreLocation> StoreLocations => Set<StoreLocation>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ServiceTreatment> ServiceTreatments => Set<ServiceTreatment>();
+    public DbSet<GarmentTypeTreatmentPrice> GarmentTypeTreatmentPrices => Set<GarmentTypeTreatmentPrice>();
     public DbSet<AppConfig> AppConfigs => Set<AppConfig>();
     public DbSet<ServiceZone> ServiceZones => Set<ServiceZone>();
     public DbSet<Expense> Expenses => Set<Expense>();

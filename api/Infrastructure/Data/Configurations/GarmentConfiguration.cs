@@ -12,6 +12,7 @@ public class GarmentPieceConfiguration : IEntityTypeConfiguration<GarmentPiece>
         b.Property(p => p.PieceCode).HasMaxLength(16).IsRequired();
         b.HasIndex(p => p.PieceCode).IsUnique();
         b.Property(p => p.ServiceName).HasMaxLength(100).IsRequired();
+        b.Property(p => p.CareLevelCode).HasMaxLength(20);
         b.Property(p => p.GarmentTypeName).HasMaxLength(100);
         b.Property(p => p.Description).HasMaxLength(120);
         b.Property(p => p.ComponentLabel).HasMaxLength(60);

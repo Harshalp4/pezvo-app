@@ -26,6 +26,7 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Name).HasMaxLength(100).IsRequired();
         builder.Property(s => s.Description).HasMaxLength(500);
+        builder.Property(s => s.DisplayName).HasMaxLength(100);
         builder.Property(s => s.Category).HasMaxLength(50).IsRequired();
         builder.Property(s => s.PricePerPiece).HasPrecision(10, 2);
         builder.Property(s => s.IconUrl).HasMaxLength(512);

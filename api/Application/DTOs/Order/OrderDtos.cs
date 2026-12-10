@@ -17,9 +17,19 @@ public record CreateOrderRequest(
     // Pay from the rewards wallet (applied last, after all other discounts).
     bool UseWallet = false,
     // "cash" | "upi" — how the customer plans to pay after the count.
-    string? PaymentMethod = null);
+    string? PaymentMethod = null,
+    // Care level for the whole order ("regular" | "premium" | "express").
+    // Required for rider-count orders (no items); lines without their own
+    // level use it. Null (older app builds) = plain item prices as before.
+    string? CareLevel = null,
+    // Service the order-level care level belongs to (rider-count orders).
+    // Optional: the first service offering the level is used when missing.
+    Guid? CareServiceId = null);
 
-public record OrderItemRequest(Guid ServiceId, Guid? GarmentTypeId, int Quantity, Guid? ServiceTreatmentId = null);
+// CareLevel: "regular" | "premium" | "express" for services with care levels.
+// Omitted (older app builds) = the plain item price exactly as before.
+public record OrderItemRequest(Guid ServiceId, Guid? GarmentTypeId, int Quantity, Guid? ServiceTreatmentId = null,
+    string? CareLevel = null);
 
 // ── Admin / telecaller: book a pickup on behalf of a customer over the phone ──
 public record AdminCreateOrderRequest(
@@ -34,7 +44,8 @@ public record AdminCreateOrderRequest(
     Guid? AddressId,                 // an existing saved address of the customer
     AdminOrderAddress? Address,      // OR a new address entered on the call
     string? SpecialInstructions,
-    Guid? LeadId = null);
+    Guid? LeadId = null,
+    string? CareLevel = null);
 
 public record AdminOrderAddress(
     string AddressLine1, string? AddressLine2, string City, string Pincode,
@@ -51,7 +62,8 @@ public record CounterOrderRequest(
     bool PaidNow,
     string? PaymentMethod = null,          // "cash" | "upi" when PaidNow
     CounterAddressDto? DeliveryAddress = null, // required when ReturnMethod = "delivery"
-    string? SpecialInstructions = null);
+    string? SpecialInstructions = null,
+    string? CareLevel = null);
 
 public record CounterAddressDto(
     string AddressLine1,
@@ -76,7 +88,9 @@ public record OrderDto(
     decimal CouponDiscount = 0,
     decimal CoinDiscount = 0,
     decimal WalletDiscount = 0,
-    string? AppliedCouponCode = null);
+    string? AppliedCouponCode = null,
+    string? CareLevelCode = null,
+    string? CareLevelName = null);
 
 public record OrderDetailDto(
     Guid Id, string OrderNumber, string Status, string PaymentStatus,
@@ -127,12 +141,18 @@ public record OrderDetailDto(
     bool WalletRequested = false,
     string? AcceptedTermsVersion = null,
     string? PaymentMethod = null,
-    string? Source = null);
+    string? Source = null,
+    // Care level of the order (null = none chosen: plain prices, standard
+    // turnaround) and its promised turnaround in hours.
+    string? CareLevelCode = null,
+    string? CareLevelName = null,
+    int? CareTurnaroundHours = null);
 
 public record OrderItemDto(
     Guid Id, string ServiceName, string? GarmentTypeName,
     string? TreatmentName, decimal TreatmentMultiplier,
-    int Quantity, decimal PricePerPiece, decimal Subtotal);
+    int Quantity, decimal PricePerPiece, decimal Subtotal,
+    string? CareLevelCode = null);
 
 // Date is contextual: in availability listings it's the queried date, in
 // order details it's the booked pickup date. Templates themselves are
@@ -146,7 +166,9 @@ public record AssignmentDto(Guid RiderId, string? RiderName, string Type, string
 public record UpdateOrderStatusRequest(string Status);
 // Body for PATCH /me/job/{id}/items (rider) and PATCH /facility/orders/{id}/items
 // (facility staff). Replaces the order's items with the supplied list.
-public record UpdateOrderItemsRequest(List<OrderItemRequest> Items);
+// CareLevel: level switched to at the door (applies to lines without their own
+// level). Omitted = keep the level the customer booked.
+public record UpdateOrderItemsRequest(List<OrderItemRequest> Items, string? CareLevel = null);
 // Body for POST /api/orders/{id}/cancel — optional reason captured for
 // analytics. Stored in FacilityNotes today; promote to a dedicated column
 // when we want to slice by reason.

@@ -18,7 +18,7 @@ public interface IOrderService
     /// Recalculates SubTotal/TotalAmount from current catalog prices, flips
     /// IsAwaitingCount to false, and broadcasts OrderUpdated via SignalR.
     /// </summary>
-    Task<Result<OrderDetailDto>> UpdateOrderItemsAsync(Guid orderId, List<OrderItemRequest> items);
+    Task<Result<OrderDetailDto>> UpdateOrderItemsAsync(Guid orderId, List<OrderItemRequest> items, string? careLevel = null);
     /// <summary>
     /// Customer-initiated cancellation. Only allowed in pre-pickup statuses
     /// (Pending / Confirmed / RiderAssigned). Cancels any active rider

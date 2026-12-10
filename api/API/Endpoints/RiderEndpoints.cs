@@ -172,7 +172,8 @@ public static class RiderEndpoints
                             i.GarmentTypeName,
                             i.TreatmentName,
                             i.Quantity,
-                            i.PricePerPiece))
+                            i.PricePerPiece,
+                            i.CareLevelCode))
                         .ToList(),
                     TotalAmount: order.TotalAmount,
                     PaymentStatus: order.PaymentStatus.ToString(),
@@ -183,7 +184,10 @@ public static class RiderEndpoints
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
-                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm")),
+                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
+                CareLevelCode: order.CareLevelCode,
+                CareLevelName: order.CareLevelName,
+                CareTurnaroundHours: order.CareTurnaroundHours),
                 new RiderAssignmentCustomerDto(
                     order.User?.Name ?? "",
                     MaskPhone(order.User?.Phone ?? ""),
@@ -430,7 +434,10 @@ public static class RiderEndpoints
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
-                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm")),
+                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
+                CareLevelCode: order.CareLevelCode,
+                CareLevelName: order.CareLevelName,
+                CareTurnaroundHours: order.CareTurnaroundHours),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -713,7 +720,10 @@ public static class RiderEndpoints
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
-                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm")),
+                PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
+                CareLevelCode: order.CareLevelCode,
+                CareLevelName: order.CareLevelName,
+                CareTurnaroundHours: order.CareTurnaroundHours),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -1007,7 +1017,7 @@ public static class RiderEndpoints
                     $"Items cannot be edited from assignment status {assignment.Status}.").ToResult();
             }
 
-            return (await orderService.UpdateOrderItemsAsync(assignment.OrderId, request.Items)).ToResult();
+            return (await orderService.UpdateOrderItemsAsync(assignment.OrderId, request.Items, request.CareLevel)).ToResult();
         }).RequireAuthorization("RiderOnly");
 
         // Upload pickup photos — persists via blob service and appends to the
@@ -1235,7 +1245,8 @@ public static class RiderEndpoints
             IRepository<AppConfig> appConfigRepo,
             IRealtimePusher pusher,
             INotificationService notifService,
-            IRewardsService rewardsService) =>
+            IRewardsService rewardsService,
+            IRepository<OrderItem> orderItemRepo) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
 
@@ -1315,7 +1326,16 @@ public static class RiderEndpoints
                             System.Globalization.CultureInfo.InvariantCulture, out var epv) ? epv : 1m) / 100m;
                     var earnCoinsPerRupee = earnCfg.TryGetValue("coins_per_rupee", out var cr)
                         && int.TryParse(cr, out var crv) ? crv : 10;
-                    var coinsEarned = (int)(order.TotalAmount * coinEarnPct * earnCoinsPerRupee);
+                    // Care levels: Premium / Premium Express earn more (level
+                    // multiplier, lines weighted by money). No level = 1×.
+                    var careLines = await orderItemRepo.Query().AsNoTracking()
+                        .Where(i => i.OrderId == order.Id)
+                        .Select(i => new { i.Subtotal, i.CoinMultiplier })
+                        .ToListAsync();
+                    var coinMultiplier = Application.Services.CareLevels.CareLevelPricing.OrderCoinMultiplier(
+                        careLines.Select(l => (l.Subtotal, l.CoinMultiplier)), order.CareCoinMultiplier);
+                    var coinsEarned = Application.Services.CareLevels.CareLevelPricing.CoinsEarned(
+                        order.TotalAmount, coinEarnPct * 100m, earnCoinsPerRupee, coinMultiplier);
                     if (coinsEarned > 0)
                     {
                         order.CoinsEarned = coinsEarned;

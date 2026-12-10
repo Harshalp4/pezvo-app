@@ -33,6 +33,7 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IRbacService, RbacService>();
         services.AddScoped<ICatalogAdminService, CatalogAdminService>();
+        services.AddScoped<Application.Services.CareLevels.CareLevelAdminService>();
         services.AddScoped<ICoinsService, CoinsService>();
         services.AddScoped<IReferralService, ReferralService>();
         services.AddScoped<INotificationService, NotificationService>();

@@ -39,6 +39,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.WalletDiscount).HasPrecision(10, 2);
         builder.Property(o => o.FacilityNotes).HasMaxLength(1000);
         builder.Property(o => o.RiderPickupNotes).HasMaxLength(1000);
+        builder.Property(o => o.CareLevelCode).HasMaxLength(20);
+        builder.Property(o => o.CareLevelName).HasMaxLength(100);
+        builder.Property(o => o.CareCoinMultiplier).HasPrecision(5, 2);
 
         builder.HasOne(o => o.User)
             .WithMany(u => u.Orders)

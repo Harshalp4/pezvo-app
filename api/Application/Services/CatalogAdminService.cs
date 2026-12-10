@@ -52,7 +52,9 @@ public class CatalogAdminService : ICatalogAdminService
                 s.IsActive,
                 s.SortOrder,
                 s.GarmentTypes.Count,
-                s.Treatments.Count))
+                s.Treatments.Count(t => t.Code == null),
+                s.CareLevelsEnabled,
+                s.DisplayName))
             .ToListAsync();
         return Result<List<AdminServiceDto>>.Success(services);
     }
@@ -126,7 +128,8 @@ public class CatalogAdminService : ICatalogAdminService
             service.Id, service.Name, service.Description, service.Category,
             service.PricePerPiece, service.Emoji, service.IconUrl,
             service.IsActive, service.SortOrder,
-            service.GarmentTypes.Count, service.Treatments.Count));
+            service.GarmentTypes.Count, service.Treatments.Count(t => t.Code == null),
+            service.CareLevelsEnabled, service.DisplayName));
     }
 
     // ============================================================
@@ -237,7 +240,8 @@ public class CatalogAdminService : ICatalogAdminService
 
     public async Task<Result<List<AdminTreatmentDto>>> GetTreatmentsAsync(Guid? serviceId)
     {
-        var query = _treatmentRepo.Query().Include(t => t.Service).AsQueryable();
+        // Care levels have their own screen (Services → Care levels).
+        var query = _treatmentRepo.Query().Include(t => t.Service).Where(t => t.Code == null).AsQueryable();
         if (serviceId.HasValue) query = query.Where(t => t.ServiceId == serviceId.Value);
 
         var treatments = await query
@@ -288,6 +292,8 @@ public class CatalogAdminService : ICatalogAdminService
             .Include(t => t.Service)
             .FirstOrDefaultAsync(t => t.Id == id);
         if (treatment == null) return Result<AdminTreatmentDto>.NotFound("Treatment not found");
+        if (treatment.Code != null)
+            return Result<AdminTreatmentDto>.Failure("This is a care level. Edit it under Services → Care levels.");
 
         if (request.Name != null)
         {

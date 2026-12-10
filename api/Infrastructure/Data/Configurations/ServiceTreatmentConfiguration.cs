@@ -16,6 +16,12 @@ public class ServiceTreatmentConfiguration : IEntityTypeConfiguration<ServiceTre
         builder.Property(t => t.Name).HasMaxLength(100).IsRequired();
         builder.Property(t => t.Description).HasMaxLength(500);
         builder.Property(t => t.PriceMultiplier).HasPrecision(5, 2);
+        builder.Property(t => t.Code).HasMaxLength(20);
+        builder.Property(t => t.Benefits).HasMaxLength(500);
+        builder.Property(t => t.BadgeText).HasMaxLength(40);
+        builder.Property(t => t.CoinMultiplier).HasPrecision(5, 2).HasDefaultValue(1.0m);
+        // One row per care level per service.
+        builder.HasIndex(t => new { t.ServiceId, t.Code }).IsUnique().HasFilter("\"Code\" IS NOT NULL");
 
         builder.HasOne(t => t.Service)
             .WithMany(s => s.Treatments)
@@ -38,7 +44,7 @@ public class ServiceTreatmentConfiguration : IEntityTypeConfiguration<ServiceTre
     private static ServiceTreatment Tr(Guid id, Guid serviceId, string name, string desc, decimal mult, int order) => new()
     {
         Id = id, ServiceId = serviceId, Name = name, Description = desc,
-        PriceMultiplier = mult, SortOrder = order, IsActive = true,
+        PriceMultiplier = mult, CoinMultiplier = 1.0m, SortOrder = order, IsActive = true,
         CreatedAt = Epoch, UpdatedAt = Epoch
     };
 }

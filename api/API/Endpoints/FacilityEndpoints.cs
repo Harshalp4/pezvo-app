@@ -162,6 +162,11 @@ public static class FacilityEndpoints
                 specialInstructions = o.SpecialInstructions,
                 facilityNotes = o.FacilityNotes,
                 isExpressDelivery = o.IsExpressDelivery,
+                // Care level tag (REGULAR / PREMIUM / EXPRESS) and its promised
+                // turnaround; null = no level chosen (standard hours).
+                careLevelCode = o.CareLevelCode,
+                careLevelName = o.CareLevelName,
+                careTurnaroundHours = o.CareTurnaroundHours,
                 isUrgent = o.IsUrgent,
                 isGoldenHour = o.IsGoldenHour,
                 goldenHourCoins = o.GoldenHourCoins,
@@ -358,7 +363,7 @@ public static class FacilityEndpoints
             Application.DTOs.Order.UpdateOrderItemsRequest request,
             IOrderService orderService) =>
         {
-            return (await orderService.UpdateOrderItemsAsync(id, request.Items)).ToResult();
+            return (await orderService.UpdateOrderItemsAsync(id, request.Items, request.CareLevel)).ToResult();
         });
 
         // PATCH /api/facility/orders/{id}/shoe-status
@@ -1139,6 +1144,7 @@ public static class FacilityEndpoints
             pricePerPiece = i.PricePerPiece,
             subtotal = i.Subtotal,
             treatmentName = i.TreatmentName,
+            careLevelCode = i.CareLevelCode,
         }).ToList();
 
         string? pickupSlotDisplay = null;
@@ -1204,6 +1210,9 @@ public static class FacilityEndpoints
             facilityNotes = order.FacilityNotes,
             hasShoeItems = false,
             isExpressDelivery = order.IsExpressDelivery,
+            careLevelCode = order.CareLevelCode,
+            careLevelName = order.CareLevelName,
+            careTurnaroundHours = order.CareTurnaroundHours,
             isUrgent = order.IsUrgent,
             garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0,
             isAwaitingCount = order.IsAwaitingCount,

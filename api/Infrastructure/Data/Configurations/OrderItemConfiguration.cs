@@ -31,6 +31,8 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
 
         builder.Property(oi => oi.TreatmentName).HasMaxLength(100);
         builder.Property(oi => oi.TreatmentMultiplier).HasPrecision(5, 2).HasDefaultValue(1.0m);
+        builder.Property(oi => oi.CareLevelCode).HasMaxLength(20);
+        builder.Property(oi => oi.CoinMultiplier).HasPrecision(5, 2).HasDefaultValue(1.0m);
 
         builder.HasOne(oi => oi.ServiceTreatment)
             .WithMany()

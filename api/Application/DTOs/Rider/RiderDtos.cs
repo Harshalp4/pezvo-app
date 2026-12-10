@@ -119,7 +119,12 @@ public record RiderAssignmentOrderDto(
     DateTime? BookedAt = null,
     string? PickupDate = null,
     string? PickupStart = null,
-    string? PickupEnd = null);
+    string? PickupEnd = null,
+    // Care level of the order ("regular" | "premium" | "express"; null = none
+    // chosen) for the REGULAR / PREMIUM / EXPRESS tag, and its turnaround.
+    string? CareLevelCode = null,
+    string? CareLevelName = null,
+    int? CareTurnaroundHours = null);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".
@@ -133,7 +138,8 @@ public record RiderAssignmentItemDto(
     string? GarmentTypeName,
     string? TreatmentName,
     int Quantity,
-    decimal PricePerPiece);
+    decimal PricePerPiece,
+    string? CareLevelCode = null);
 
 public record RiderAssignmentCustomerDto(
     string Name,

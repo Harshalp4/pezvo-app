@@ -328,6 +328,21 @@ public static class AdminEndpoints
         group.MapPatch("/catalog/services/{id:guid}", async (Guid id, UpdateServiceRequest request, ICatalogAdminService catalog) =>
             (await catalog.UpdateServiceAsync(id, request)).ToResult());
 
+        // Care levels (Regular / Premium / Premium Express) for one service:
+        // on/off switch, the three levels, and per-item price overrides.
+        group.MapGet("/catalog/services/{id:guid}/care-levels", async (Guid id,
+            Application.Services.CareLevels.CareLevelAdminService care) =>
+            (await care.GetAsync(id)).ToResult());
+
+        group.MapPut("/catalog/services/{id:guid}/care-levels", async (Guid id, UpdateCareLevelsRequest request,
+            Application.Services.CareLevels.CareLevelAdminService care) =>
+            (await care.UpdateAsync(id, request)).ToResult());
+
+        group.MapPut("/catalog/services/{id:guid}/care-levels/{code}/prices/{garmentTypeId:guid}", async (
+            Guid id, string code, Guid garmentTypeId, SetCareItemPriceRequest request,
+            Application.Services.CareLevels.CareLevelAdminService care) =>
+            (await care.SetItemPriceAsync(id, code, garmentTypeId, request)).ToResult());
+
         group.MapGet("/catalog/garments", async (Guid? serviceId, ICatalogAdminService catalog) =>
             (await catalog.GetGarmentsAsync(serviceId)).ToResult());
 
