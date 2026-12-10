@@ -69,6 +69,22 @@ export interface CustomerAccountStatus {
   isDeleted: boolean;
 }
 
+/** One college-ID request (GET /api/admin/student-verifications). */
+export interface StudentVerification {
+  id: string;
+  userId: string;
+  customerName: string | null;
+  phone: string | null;
+  email: string | null;
+  /** Signed link, valid about an hour. */
+  photoUrl: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  isStudentVerified: boolean;
+}
+
 export interface CustomerListQuery {
   page?: number;
   pageSize?: number;
@@ -127,6 +143,26 @@ export class CustomersService {
       .post<ApiEnvelope<WalletAdjustmentResult>>(
         `${environment.apiBaseUrl}/api/admin/users/${id}/wallet-adjustment`,
         { amount, reason }
+      )
+      .pipe(map((r) => r.data));
+  }
+
+  /** status: Pending (queue, oldest first), Approved, Rejected or all. */
+  studentVerifications(status: string): Observable<StudentVerification[]> {
+    return this.http
+      .get<ApiEnvelope<StudentVerification[]>>(
+        `${environment.apiBaseUrl}/api/admin/student-verifications`,
+        { params: new HttpParams().set('status', status) }
+      )
+      .pipe(map((r) => r.data));
+  }
+
+  /** Approve turns the student discount on; rejecting an approved one turns it off. */
+  reviewStudent(id: string, approved: boolean, reviewNote: string | null): Observable<boolean> {
+    return this.http
+      .patch<ApiEnvelope<boolean>>(
+        `${environment.apiBaseUrl}/api/admin/student-verifications/${id}`,
+        { approved, reviewNote }
       )
       .pipe(map((r) => r.data));
   }

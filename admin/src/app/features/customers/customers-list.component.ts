@@ -7,11 +7,12 @@ import {
   CustomerListItem,
   CustomerListQuery,
 } from './customers.service';
+import { StudentVerificationsComponent } from './student-verifications.component';
 
 @Component({
   selector: 'app-customers-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, DatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe, StudentVerificationsComponent],
   templateUrl: './customers-list.component.html',
   styleUrl: './customers-list.component.scss',
 })
