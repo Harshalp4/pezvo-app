@@ -15,6 +15,11 @@ export const site = {
   address: { line1: "Shop No. 02", line2: "Kukshet Gaon, Plot No. 232, Sector 14", locality: "Nerul (W)", city: "Navi Mumbai", pincode: "400706", get full() { return `${this.line1}, ${this.line2}, ${this.locality}, ${this.city} ${this.pincode}`; } },
   city: "Navi Mumbai", state: "Maharashtra", country: "IN",
   social: { instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || "", facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL || "", linkedin: process.env.NEXT_PUBLIC_LINKEDIN_URL || "" },
+  /** The customer web app ("Open the app"). */
+  appUrl: process.env.NEXT_PUBLIC_APP_URL || "https://app.pezvo.in",
   playStore: process.env.NEXT_PUBLIC_PLAY_STORE_URL || "/book-pickup", appStore: process.env.NEXT_PUBLIC_APP_STORE_URL || "/book-pickup",
 } as const;
-export const NAV_LINKS = [{ href: "/services", label: "Our services" }, { href: "/how-it-works", label: "How it works" }, { href: "/pricing", label: "Pricing" }, { href: "/about", label: "Our story" }, { href: "/contact", label: "Contact" }] as const;
+/** Header, as in the agreed wireframe: Services · Prices · How it works · Book pickup. */
+export const NAV_LINKS = [{ href: "/services", label: "Services" }, { href: "/pricing", label: "Prices" }, { href: "/how-it-works", label: "How it works" }] as const;
+/** Extra links in the mobile menu only (the footer carries them on desktop). */
+export const MORE_LINKS = [{ href: "/about", label: "Our story" }, { href: "/contact", label: "Contact" }] as const;
