@@ -558,11 +558,15 @@ void main() {
     expect(find.text('How should we iron your clothes?'), findsNothing);
   });
 
-  testWidgets('dismissing the level sheet books nothing', (tester) async {
+  testWidgets('closing the level modal books nothing', (tester) async {
     final c = await pumpSummary(tester);
     await tester.tap(find.text('Confirm pickup · Premium'));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(10, 10)); // outside the sheet
+    // A tap outside does nothing: it's a modal the customer has to answer.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back to order'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
     expect(c.read(createOrderFlowProvider).careLevelConfirmed, isFalse);
@@ -595,6 +599,13 @@ void main() {
     await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
+    // It says plainly that ironing isn't included before booking.
+    expect(find.text('Ironing is not included'), findsOneWidget);
+    expect(find.text('Book without ironing'), findsOneWidget);
+    expect(find.text('Add ironing'), findsOneWidget);
+    await tester.tap(find.text('Book without ironing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ironing is not included'), findsNothing);
     expect(
       c
           .read(createOrderFlowProvider.notifier)

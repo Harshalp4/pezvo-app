@@ -374,6 +374,22 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     if (flow.needsCareLevelSheet(careService)) {
       final ok = await _askIroningLevel(flow.ironingService(careService)!);
       if (!ok || !mounted) return;
+    } else if (careService != null &&
+        careService.hasCareLevels &&
+        !flow.careLevelConfirmed &&
+        !flow.ironingDeclined &&
+        flow.ironingService(careService) == null) {
+      // No ironing in this order: say so plainly before booking.
+      final bookWithout = await showNoIroningDialog(
+        context,
+        service: careService,
+      );
+      if (!mounted) return;
+      if (!bookWithout) {
+        context.push('/home/services/${careService.id}');
+        return;
+      }
+      ref.read(createOrderFlowProvider.notifier).declineIroning();
     }
 
     if (needsConsent && !_termsAccepted) {

@@ -517,19 +517,90 @@ Future<IroningChoice?> showIroningLevelSheet(
   required int standardHours,
   String? lastTimeCode,
 }) {
-  return showModalBottomSheet<IroningChoice>(
+  // A centred modal the customer has to answer: confirm a level, say they're
+  // not sending ironing, or close it (nothing is booked then).
+  return showDialog<IroningChoice>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.background,
+    barrierDismissible: false,
     builder:
-        (_) => IroningLevelSheet(
-          service: service,
-          initial: selected ?? service.defaultCareLevel,
-          standardHours: standardHours,
-          lastTimeCode: lastTimeCode,
+        (dialogContext) => Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          backgroundColor: dialogContext.colors.background,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 8),
+                child: IroningLevelSheet(
+                  service: service,
+                  initial: selected ?? service.defaultCareLevel,
+                  standardHours: standardHours,
+                  lastTimeCode: lastTimeCode,
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: 'Back to order',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ],
+          ),
         ),
   );
+}
+
+/// Shown on Confirm pickup when the order has no ironing, so nobody assumes
+/// their clothes will be ironed. Returns true to book without ironing, false
+/// when the customer wants to add ironing (or closes it).
+Future<bool> showNoIroningDialog(
+  BuildContext context, {
+  required ServiceModel service,
+}) async {
+  final c = context.colors;
+  final level = service.defaultCareLevel;
+  final result = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder:
+        (dialogContext) => AlertDialog(
+          backgroundColor: c.background,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text('Ironing is not included'),
+          content: Text(
+            'This order has no ironing, so your clothes come back cleaned as '
+            'listed but not ironed.'
+            '${level == null ? '' : '\n\nWant them ironed too? ${service.displayName ?? service.name}: ${level.name} from ${levelUnitPrice(service, level)}.'}',
+            style: TextStyle(fontSize: 14, height: 1.4, color: c.textPrimary),
+          ),
+          actionsAlignment: MainAxisAlignment.spaceBetween,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Add ironing'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Book without ironing'),
+            ),
+          ],
+        ),
+  );
+  return result ?? false;
 }
 
 class IroningLevelSheet extends StatefulWidget {
