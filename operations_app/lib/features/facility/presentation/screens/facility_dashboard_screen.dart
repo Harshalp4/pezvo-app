@@ -1,28 +1,25 @@
-// Facility (shop) orders screen.
+// Facility (shop) board.
 //
-// Light-only, minimal layout: header with today's date, four stat tiles,
-// a three-way segmented control (Incoming / In shop / Done), a compact date
-// filter, search, and the order list. Incoming shows orders heading to the
-// shop so staff can see what's coming before a rider drops it off.
+// Light-only layout: four board tabs that follow the real order lifecycle
+// (Incoming → Cleaning → Ready → Out for delivery) with live counts, quick
+// filters (All / Due today / Late), search, and one card per order. Tapping a
+// card (or its button) opens the next-step sheet: the single next action for
+// that order, done with one confirm tap.
 //
-// Data flow (facilityOrdersProvider, facilityStatsProvider, SignalR refresh)
-// is unchanged; only the visual layer and the extra "incoming" tab are new.
+// Late = past the promised time: pickup time + delivery_hours_standard (48h)
+// or delivery_hours_express (24h) from the public config.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
+import 'package:pezvo_operations/features/facility/domain/shop_flow.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
-
-// Tab keys used by the API (`status=` query param).
-const _kIncoming = 'incoming';
-const _kActive = 'active';
-const _kCompleted = 'completed';
+import 'package:pezvo_operations/features/facility/presentation/widgets/shop_action_sheet.dart';
 
 class FacilityDashboardScreen extends ConsumerStatefulWidget {
   const FacilityDashboardScreen({super.key});
@@ -31,6 +28,17 @@ class FacilityDashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<FacilityDashboardScreen> createState() =>
       _FacilityDashboardScreenState();
 }
+
+/// An order on the board plus where it came from: [handedOver] is false only
+/// for orders still on their way to the shop.
+class _BoardItem {
+  final FacilityOrderModel o;
+  final bool handedOver;
+  const _BoardItem(this.o, {this.handedOver = true});
+}
+
+const _cleaningStatuses = {'InProcess', 'AtFacility', 'Washing', 'Ironing'};
+const _readyStatuses = {'Ready', 'ReadyForDelivery'};
 
 class _FacilityDashboardScreenState
     extends ConsumerState<FacilityDashboardScreen> {
@@ -52,7 +60,7 @@ class _FacilityDashboardScreenState
   }
 
   void _onSignalRNotification(Map<String, dynamic> notification) {
-    // Refresh orders + stats on any push, including OrderUpdated (cancel /
+    // Refresh the board on any push, including OrderUpdated (cancel /
     // reschedule / delivery transitions).
     ref.read(facilityOrdersProvider.notifier).loadOrders();
     ref.invalidate(facilityStatsProvider);
@@ -81,9 +89,102 @@ class _FacilityDashboardScreenState
   FacilityOrdersNotifier get _notifier =>
       ref.read(facilityOrdersProvider.notifier);
 
+  TurnaroundHours get _hours =>
+      ref.watch(turnaroundHoursProvider).valueOrNull ?? const TurnaroundHours();
+
   Future<void> _refresh() async {
     ref.invalidate(facilityStatsProvider);
+    ref.invalidate(turnaroundHoursProvider);
     await _notifier.loadOrders();
+  }
+
+  // ── Board data ────────────────────────────────────────────────────────────
+
+  Map<ShopColumn, List<_BoardItem>> _columns(FacilityOrdersState s) {
+    return {
+      ShopColumn.incoming: [
+        // Handed over and waiting to be checked in — the actionable ones.
+        for (final o in s.active)
+          if (o.status == 'PickedUp') _BoardItem(o),
+        for (final o in s.incoming) _BoardItem(o, handedOver: false),
+      ],
+      ShopColumn.cleaning: [
+        for (final o in s.active)
+          if (_cleaningStatuses.contains(o.status)) _BoardItem(o),
+      ],
+      ShopColumn.ready: [
+        for (final o in s.active)
+          if (_readyStatuses.contains(o.status)) _BoardItem(o),
+      ],
+      ShopColumn.outForDelivery: [
+        for (final o in s.completed)
+          if (o.status == 'OutForDelivery') _BoardItem(o),
+      ],
+    };
+  }
+
+  /// Delivered today — shown under the Out for delivery tab for reference.
+  List<_BoardItem> _deliveredToday(FacilityOrdersState s) {
+    final now = DateTime.now();
+    return [
+      for (final o in s.completed)
+        if (o.status == 'Delivered' &&
+            o.deliveredAt != null &&
+            o.deliveredAt!.year == now.year &&
+            o.deliveredAt!.month == now.month &&
+            o.deliveredAt!.day == now.day)
+          _BoardItem(o),
+    ];
+  }
+
+  /// Pickup date already passed and the rider hasn't collected it yet.
+  bool _pickupLate(_BoardItem i) {
+    if (i.handedOver) return false;
+    final date = i.o.pickupDateTime;
+    if (date == null || i.o.status == 'PickedUp') return false;
+    final now = DateTime.now();
+    return DateTime(date.year, date.month, date.day)
+        .isBefore(DateTime(now.year, now.month, now.day));
+  }
+
+  bool _isLate(_BoardItem i) =>
+      isPastPromise(i.o, _hours) || _pickupLate(i);
+
+  bool _passesQuick(_BoardItem i, ShopQuickFilter f) => switch (f) {
+        ShopQuickFilter.all => true,
+        ShopQuickFilter.dueToday => isDueToday(i.o, _hours),
+        ShopQuickFilter.late => _isLate(i),
+      };
+
+  bool _passesSearch(_BoardItem i) {
+    if (_searchQuery.isEmpty) return true;
+    final q = _searchQuery.toLowerCase();
+    return i.o.orderNumber.toLowerCase().contains(q) ||
+        i.o.customerName.toLowerCase().contains(q);
+  }
+
+  List<_BoardItem> _sorted(ShopColumn c, List<_BoardItem> list) {
+    final out = List<_BoardItem>.of(list);
+    if (c == ShopColumn.incoming) {
+      out.sort((a, b) {
+        if (a.handedOver != b.handedOver) return a.handedOver ? -1 : 1;
+        final ak = '${a.o.pickupDate ?? '9999-99-99'} ${a.o.pickupSlot ?? ''}';
+        final bk = '${b.o.pickupDate ?? '9999-99-99'} ${b.o.pickupSlot ?? ''}';
+        return ak.compareTo(bk);
+      });
+    } else {
+      // Most urgent promise first; then whatever has waited longest.
+      final far = DateTime(9999);
+      out.sort((a, b) {
+        final pa = promisedBy(a.o, _hours) ?? far;
+        final pb = promisedBy(b.o, _hours) ?? far;
+        final byPromise = pa.compareTo(pb);
+        if (byPromise != 0) return byPromise;
+        return (a.o.statusUpdatedAt ?? far)
+            .compareTo(b.o.statusUpdatedAt ?? far);
+      });
+    }
+    return out;
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -91,6 +192,17 @@ class _FacilityDashboardScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(facilityOrdersProvider);
+    final columns = _columns(state);
+    final quick = state.quickFilter;
+    final visible = {
+      for (final e in columns.entries)
+        e.key: e.value.where((i) => _passesQuick(i, quick)).toList(),
+    };
+    final all = columns.values.expand((l) => l).toList();
+    final dueCount =
+        all.where((i) => _passesQuick(i, ShopQuickFilter.dueToday)).length;
+    final lateCount =
+        all.where((i) => _passesQuick(i, ShopQuickFilter.late)).length;
 
     return Scaffold(
       backgroundColor: PezvoTokens.bg,
@@ -107,7 +219,7 @@ class _FacilityDashboardScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Shop orders',
+              'Shop board',
               style: TextStyle(
                 color: PezvoTokens.textPrimary,
                 fontSize: 20,
@@ -138,15 +250,13 @@ class _FacilityDashboardScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              _statsRow(),
-              const SizedBox(height: 16),
-              _segmentedTabs(state),
-              const SizedBox(height: 16),
-              _dateFilter(state),
-              const SizedBox(height: 8),
+              _boardTabs(state, visible),
+              const SizedBox(height: 12),
+              _quickFilters(quick, dueCount, lateCount),
+              const SizedBox(height: 12),
               _searchField(),
               const SizedBox(height: 16),
-              ..._body(state),
+              ..._body(state, visible),
             ],
           ),
         ),
@@ -154,121 +264,136 @@ class _FacilityDashboardScreenState
     );
   }
 
-  List<Widget> _body(FacilityOrdersState state) {
-    if (state.isLoading && state.orders.isEmpty) {
+  List<Widget> _body(
+    FacilityOrdersState state,
+    Map<ShopColumn, List<_BoardItem>> visible,
+  ) {
+    if (state.isLoading && !state.hasLoaded) {
       return const [_CardSkeleton(), _CardSkeleton(), _CardSkeleton()];
     }
-    if (state.error != null && state.orders.isEmpty) {
+    if (state.error != null && !state.hasLoaded) {
       return [_errorState(state.error!)];
     }
+    final column = state.column;
+    final items = _sorted(
+      column,
+      visible[column]!.where(_passesSearch).toList(),
+    );
+    final delivered = column == ShopColumn.outForDelivery &&
+            state.quickFilter == ShopQuickFilter.all
+        ? _deliveredToday(state).where(_passesSearch).toList()
+        : const <_BoardItem>[];
+
     return [
       if (state.error != null) _staleBanner(),
-      ..._orderList(state),
+      if (items.isEmpty && delivered.isEmpty)
+        _emptyFor(state)
+      else ...[
+        for (final i in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _boardCard(i),
+          ),
+        if (delivered.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Delivered today · ${delivered.length}',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: PezvoTokens.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final i in delivered)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _boardCard(i),
+            ),
+        ],
+      ],
     ];
   }
 
-  // ── Stats ─────────────────────────────────────────────────────────────────
+  // ── Board tabs ────────────────────────────────────────────────────────────
 
-  Widget _statsRow() {
-    final stats = ref.watch(facilityStatsProvider).valueOrNull;
-    String v(int? n) => n == null ? '–' : '$n';
-    return Row(
-      children: [
-        Expanded(
-          child: _StatTile(
-            label: 'At shop',
-            value: v(stats?.atFacility),
-            color: PezvoTokens.primary,
+  Widget _boardTabs(
+    FacilityOrdersState state,
+    Map<ShopColumn, List<_BoardItem>> visible,
+  ) {
+    Widget tab(ShopColumn c) {
+      final selected = state.column == c;
+      final count = state.hasLoaded ? visible[c]!.length : null;
+      // Incoming: highlight bags waiting to be checked in.
+      final waiting = c == ShopColumn.incoming
+          ? visible[c]!.where((i) => i.handedOver).length
+          : 0;
+      final lateHere = visible[c]!.where(_isLate).length;
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '${c.label}, ${count ?? 0} orders',
+        excludeSemantics: true,
+        child: Material(
+          color: selected ? PezvoTokens.primary : PezvoTokens.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: selected ? PezvoTokens.primary : PezvoTokens.border,
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _StatTile(
-            label: 'Washing',
-            value: v(stats?.washing),
-            color: PezvoTokens.blue,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _StatTile(
-            label: 'Ironing',
-            value: v(stats?.ironing),
-            color: PezvoTokens.amber,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _StatTile(
-            label: 'Ready',
-            value: v(stats?.ready),
-            color: PezvoTokens.green,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Segmented control ─────────────────────────────────────────────────────
-
-  Widget _segmentedTabs(FacilityOrdersState state) {
-    Widget segment(String key, String label) {
-      final selected = state.statusFilter == key;
-      final count = state.counts[key];
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: Material(
-            color: selected ? PezvoTokens.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _notifier.setStatusFilter(key),
-              child: SizedBox(
-                height: 44,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _notifier.setColumn(c),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        count == null ? '–' : '$count',
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 22,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
                           color: selected
                               ? Colors.white
-                              : PezvoTokens.textSecondary,
+                              : PezvoTokens.textPrimary,
                         ),
                       ),
-                    ),
-                    if (count != null) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? Colors.white.withValues(alpha: .22)
-                              : PezvoTokens.bg,
-                          borderRadius: BorderRadius.circular(8),
+                      const Spacer(),
+                      if (lateHere > 0)
+                        _TinyBadge(
+                          label: '$lateHere late',
+                          color: PezvoTokens.red,
+                          inverted: selected,
+                        )
+                      else if (waiting > 0)
+                        _TinyBadge(
+                          label: '$waiting to check in',
+                          color: PezvoTokens.amber,
+                          inverted: selected,
                         ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? Colors.white
-                                : PezvoTokens.textSecondary,
-                          ),
-                        ),
-                      ),
                     ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected
+                          ? Colors.white
+                          : PezvoTokens.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -276,131 +401,53 @@ class _FacilityDashboardScreenState
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: PezvoTokens.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: PezvoTokens.border),
-      ),
-      child: Row(
-        children: [
-          segment(_kIncoming, 'Incoming'),
-          const SizedBox(width: 4),
-          segment(_kActive, 'In shop'),
-          const SizedBox(width: 4),
-          segment(_kCompleted, 'Done'),
-        ],
-      ),
-    );
-  }
-
-  // ── Date filter ───────────────────────────────────────────────────────────
-
-  String get _todayKey => DateFormat('yyyy-MM-dd').format(DateTime.now());
-
-  String _dateFilterLabel(String date) {
-    if (date == _todayKey) return 'Today';
-    final parsed = DateTime.tryParse(date);
-    return parsed == null ? date : DateFormat('d MMM').format(parsed);
-  }
-
-  Widget _dateFilter(FacilityOrdersState state) {
-    final date = state.dateFilter;
-    final isAll = date == null;
-    final isToday = date == _todayKey;
-    final isPicked = date != null && !isToday;
-
+    // 2×2 grid on phones keeps every tab ≥48px and the labels readable.
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            _FilterPill(
-              label: 'All dates',
-              selected: isAll,
-              onTap: () => _notifier.setDateFilter(null),
-            ),
+            Expanded(child: tab(ShopColumn.incoming)),
             const SizedBox(width: 8),
-            _FilterPill(
-              label: 'Today',
-              selected: isToday,
-              onTap: () => _notifier.setDateFilter(_todayKey),
-            ),
-            const SizedBox(width: 8),
-            _FilterPill(
-              label: isPicked ? _dateFilterLabel(date) : 'Pick date',
-              icon: Icons.calendar_today_outlined,
-              selected: isPicked,
-              onTap: () => _pickDate(date),
-            ),
+            Expanded(child: tab(ShopColumn.cleaning)),
           ],
         ),
-        if (!isAll) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.only(left: 12),
-            decoration: BoxDecoration(
-              color: PezvoTokens.primary.withValues(alpha: .06),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: PezvoTokens.primary.withValues(alpha: .25),
-              ),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.filter_alt_outlined,
-                    size: 18, color: PezvoTokens.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Showing ${_dateFilterLabel(date)} only',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: PezvoTokens.primary,
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _notifier.setDateFilter(null),
-                  style: TextButton.styleFrom(
-                    foregroundColor: PezvoTokens.primary,
-                    minimumSize: const Size(44, 44),
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  icon: const Icon(Icons.close, size: 18),
-                  label: const Text('Clear'),
-                ),
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: tab(ShopColumn.ready)),
+            const SizedBox(width: 8),
+            Expanded(child: tab(ShopColumn.outForDelivery)),
+          ],
+        ),
       ],
     );
   }
 
-  Future<void> _pickDate(String? current) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final first = today.subtract(const Duration(days: 60));
-    // Incoming orders can be booked for future pickup dates.
-    final last = today.add(const Duration(days: 30));
-    var initial =
-        (current != null ? DateTime.tryParse(current) : null) ?? today;
-    if (initial.isBefore(first) || initial.isAfter(last)) initial = today;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: last,
+  Widget _quickFilters(ShopQuickFilter quick, int due, int late) {
+    return Row(
+      children: [
+        _FilterPill(
+          label: 'All',
+          selected: quick == ShopQuickFilter.all,
+          onTap: () => _notifier.setQuickFilter(ShopQuickFilter.all),
+        ),
+        const SizedBox(width: 8),
+        _FilterPill(
+          label: 'Due today · $due',
+          icon: Icons.today_outlined,
+          selected: quick == ShopQuickFilter.dueToday,
+          onTap: () => _notifier.setQuickFilter(ShopQuickFilter.dueToday),
+        ),
+        const SizedBox(width: 8),
+        _FilterPill(
+          label: 'Late · $late',
+          icon: Icons.warning_amber_rounded,
+          selected: quick == ShopQuickFilter.late,
+          danger: late > 0,
+          onTap: () => _notifier.setQuickFilter(ShopQuickFilter.late),
+        ),
+      ],
     );
-    if (picked != null) {
-      _notifier.setDateFilter(DateFormat('yyyy-MM-dd').format(picked));
-    }
   }
 
   // ── Search ────────────────────────────────────────────────────────────────
@@ -444,96 +491,57 @@ class _FacilityDashboardScreenState
     setState(() => _searchQuery = '');
   }
 
-  // ── List ──────────────────────────────────────────────────────────────────
+  // ── Empty / error ─────────────────────────────────────────────────────────
 
-  List<Widget> _orderList(FacilityOrdersState state) {
-    final isIncoming = state.statusFilter == _kIncoming;
-    var filtered = List<FacilityOrderModel>.of(state.orders);
+  Widget _emptyFor(FacilityOrdersState state) {
     if (_searchQuery.isNotEmpty) {
-      final q = _searchQuery.toLowerCase();
-      filtered = filtered
-          .where((o) =>
-              o.orderNumber.toLowerCase().contains(q) ||
-              o.customerName.toLowerCase().contains(q))
-          .toList();
-    }
-
-    if (isIncoming) {
-      // Soonest pickup first; unscheduled orders last.
-      filtered.sort((a, b) {
-        final ak = '${a.pickupDate ?? '9999-99-99'} ${a.pickupSlot ?? ''}';
-        final bk = '${b.pickupDate ?? '9999-99-99'} ${b.pickupSlot ?? ''}';
-        return ak.compareTo(bk);
-      });
-    } else {
-      // Oldest status change first — the order that's waited longest.
-      final now = DateTime.now();
-      filtered.sort((a, b) =>
-          (a.statusUpdatedAt ?? now).compareTo(b.statusUpdatedAt ?? now));
-    }
-
-    if (filtered.isEmpty) {
-      return [
-        _searchQuery.isNotEmpty
-            ? _EmptyState(
-                icon: Icons.search_off,
-                title: 'No matches for "$_searchQuery"',
-                message: 'Check the order number or customer name.',
-                actionLabel: 'Clear search',
-                actionIcon: Icons.close,
-                onAction: _clearSearch,
-              )
-            : _emptyForTab(state),
-      ];
-    }
-
-    return [
-      for (final o in filtered)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: isIncoming ? _incomingCard(o) : _shopCard(o),
-        ),
-    ];
-  }
-
-  Widget _emptyForTab(FacilityOrdersState state) {
-    final date = state.dateFilter;
-    if (date != null) {
-      final label = _dateFilterLabel(date);
-      final title = switch (state.statusFilter) {
-        _kIncoming => 'No orders on the way for $label',
-        _kCompleted => 'Nothing sent out for $label',
-        _ => 'Nothing in the shop for $label',
-      };
       return _EmptyState(
-        icon: Icons.event_busy_outlined,
-        title: title,
-        message: 'A date filter is on. Other days may have orders.',
-        actionLabel: 'Show all dates',
-        onAction: () => _notifier.setDateFilter(null),
+        icon: Icons.search_off,
+        title: 'No matches for "$_searchQuery"',
+        message: 'Check the order number or customer name, or try another tab.',
+        actionLabel: 'Clear search',
+        actionIcon: Icons.close,
+        onAction: _clearSearch,
       );
     }
-    switch (state.statusFilter) {
-      case _kIncoming:
+    if (state.quickFilter != ShopQuickFilter.all) {
+      final late = state.quickFilter == ShopQuickFilter.late;
+      return _EmptyState(
+        icon: late ? Icons.verified_outlined : Icons.event_available_outlined,
+        title: late
+            ? 'Nothing late in ${state.column.label}'
+            : 'Nothing due today in ${state.column.label}',
+        message: 'Other tabs may still have orders.',
+        actionLabel: 'Show all',
+        onAction: () => _notifier.setQuickFilter(ShopQuickFilter.all),
+      );
+    }
+    switch (state.column) {
+      case ShopColumn.incoming:
         return const _EmptyState(
           icon: Icons.local_shipping_outlined,
           title: 'No orders on the way',
           message: 'New bookings show here until a rider brings them in.',
         );
-      case _kCompleted:
+      case ShopColumn.cleaning:
+        return _EmptyState(
+          icon: Icons.local_laundry_service_outlined,
+          title: 'Nothing being cleaned',
+          message: 'Checked-in bags show here while they are washed and ironed.',
+          actionLabel: 'See incoming',
+          onAction: () => _notifier.setColumn(ShopColumn.incoming),
+        );
+      case ShopColumn.ready:
+        return const _EmptyState(
+          icon: Icons.inventory_2_outlined,
+          title: 'Nothing ready yet',
+          message: 'Orders marked ready wait here for a delivery rider.',
+        );
+      case ShopColumn.outForDelivery:
         return const _EmptyState(
           icon: Icons.task_alt,
-          title: 'Nothing sent out yet',
-          message: 'Orders handed to a rider for delivery show here.',
-        );
-      default:
-        return _EmptyState(
-          icon: Icons.storefront_outlined,
-          title: 'Nothing in the shop right now',
-          message: 'Orders appear here after a rider drops them off. '
-              'Check Incoming to see what\'s coming.',
-          actionLabel: 'See incoming',
-          onAction: () => _notifier.setStatusFilter(_kIncoming),
+          title: 'Nothing out for delivery',
+          message: 'Orders with a delivery rider show here.',
         );
     }
   }
@@ -573,7 +581,7 @@ class _FacilityDashboardScreenState
                 onPressed: () => _notifier.loadOrders(),
                 style: TextButton.styleFrom(
                   foregroundColor: PezvoTokens.red,
-                  minimumSize: const Size(44, 44),
+                  minimumSize: const Size(48, 48),
                 ),
                 child: const Text('Retry'),
               ),
@@ -582,127 +590,31 @@ class _FacilityDashboardScreenState
         ),
       );
 
-  // ── Incoming card ─────────────────────────────────────────────────────────
-
-  (String, Color) _incomingStatus(String status) {
-    switch (status) {
-      case 'RiderAssigned':
-        return ('Rider assigned', PezvoTokens.blue);
-      case 'PickedUp':
-        return ('On the way', PezvoTokens.purple);
-      case 'Pending':
-      case 'Confirmed':
-        return ('Waiting for rider', PezvoTokens.amber);
-      default:
-        return (_humanize(status), PezvoTokens.textSecondary);
-    }
-  }
+  // ── Card ──────────────────────────────────────────────────────────────────
 
   String _pickupLabel(FacilityOrderModel o) {
     final date = o.pickupDateTime;
     final slot = o.pickupSlot?.replaceAll('-', '–');
     String? day;
     if (date != null) {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final d = DateTime(date.year, date.month, date.day);
-      day = switch (d.difference(today).inDays) {
-        0 => 'Today',
-        1 => 'Tomorrow',
-        -1 => 'Yesterday',
-        _ => DateFormat('d MMM').format(d),
-      };
+      day = _dayLabel(date);
     }
-    if (day != null && slot != null) return '$day, $slot';
-    return day ?? slot ?? 'No slot';
+    if (day != null && slot != null) return 'Pickup $day, $slot';
+    return day != null || slot != null
+        ? 'Pickup ${day ?? slot}'
+        : 'No pickup slot';
   }
 
-  /// Pickup date already passed and the rider hasn't collected it yet.
-  bool _isLate(FacilityOrderModel o) {
-    final date = o.pickupDateTime;
-    if (date == null || o.status == 'PickedUp') return false;
+  String _dayLabel(DateTime date) {
     final now = DateTime.now();
-    return DateTime(date.year, date.month, date.day)
-        .isBefore(DateTime(now.year, now.month, now.day));
-  }
-
-  Widget _incomingCard(FacilityOrderModel o) {
-    final (label, color) = _incomingStatus(o.status);
-    final hasSlot = o.pickupDate != null || o.pickupSlot != null;
-    final pieces = o.garmentCount == 1 ? 'garment' : 'garments';
-    return _OrderCard(
-      onTap: () => context.push('/facility/order/${o.id}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _cardHeader(o, _StatusPill(label: label, color: color)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _InfoLine(
-                  icon: Icons.event_outlined,
-                  text: _pickupLabel(o),
-                  muted: !hasSlot,
-                ),
-              ),
-              if (_isLate(o)) const _StatusPill(label: 'Late', color: PezvoTokens.red),
-            ],
-          ),
-          if (o.pincode != null) ...[
-            const SizedBox(height: 8),
-            _InfoLine(icon: Icons.place_outlined, text: o.pincode!),
-          ],
-          const SizedBox(height: 8),
-          _InfoLine(
-            icon: Icons.checkroom_outlined,
-            text: o.garmentCount > 0
-                ? '${o.garmentCount} $pieces'
-                : 'Rider will count',
-            muted: o.garmentCount == 0,
-          ),
-          ..._badges(o),
-        ],
-      ),
-    );
-  }
-
-  // ── In shop / Done card ───────────────────────────────────────────────────
-
-  (String, Color) _shopStatus(String status) {
-    switch (status) {
-      case 'AtFacility':
-        return ('At shop', PezvoTokens.primary);
-      case 'PickedUp':
-        // In the shop list, PickedUp means the rider has handed it over
-        // and staff still need to check it in.
-        return ('Just arrived', PezvoTokens.purple);
-      case 'Washing':
-        return ('Washing', PezvoTokens.blue);
-      case 'Ironing':
-        return ('Ironing', PezvoTokens.amber);
-      case 'Ready':
-        return ('Ready', PezvoTokens.green);
-      case 'OutForDelivery':
-        return ('Out for delivery', PezvoTokens.purple);
-      case 'Delivered':
-        return ('Delivered', PezvoTokens.green);
-      default:
-        return (_humanize(status), PezvoTokens.textSecondary);
-    }
-  }
-
-  String? _quickActionLabel(String status) {
-    switch (status) {
-      case 'AtFacility':
-        return 'Start washing';
-      case 'Washing':
-        return 'Move to ironing';
-      case 'Ironing':
-        return 'Mark ready';
-      default:
-        return null;
-    }
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(date.year, date.month, date.day);
+    return switch (d.difference(today).inDays) {
+      0 => 'Today',
+      1 => 'Tomorrow',
+      -1 => 'Yesterday',
+      _ => DateFormat('d MMM').format(d),
+    };
   }
 
   String _timeAgo(DateTime? dt) {
@@ -714,31 +626,74 @@ class _FacilityDashboardScreenState
     return '${diff.inDays}d ago';
   }
 
-  Widget _shopCard(FacilityOrderModel o) {
-    final (label, color) = _shopStatus(o.status);
-    final action = _quickActionLabel(o.status);
+  void _openSheet(_BoardItem i) {
+    showShopActionSheet(
+      context,
+      ShopSheetOrder(
+        id: i.o.id,
+        orderNumber: i.o.orderNumber,
+        customerName: i.o.customerName,
+        wireStatus: i.o.status,
+        handedOver: i.handedOver,
+        garmentTrackingEnabled: i.o.garmentTrackingEnabled,
+        garmentCount: i.o.garmentCount,
+        promisedBy: promisedBy(i.o, _hours),
+      ),
+    );
+  }
+
+  Widget _boardCard(_BoardItem i) {
+    final o = i.o;
+    final action = shopNextAction(o.status, handedOver: i.handedOver);
+    final pastPromise = isPastPromise(o, _hours);
+    final pickupLate = _pickupLate(i);
+    final late = pastPromise || pickupLate;
+    final promised = promisedBy(o, _hours);
+    final dueToday = !late && isDueToday(o, _hours);
     final notes = OrderNotes.parse(o.specialInstructions);
     final services = o.serviceNames.take(3).join(' · ');
-    final ago = _timeAgo(o.statusUpdatedAt);
     final items = o.garmentCount == 1 ? 'item' : 'items';
+    final ago = _timeAgo(o.statusUpdatedAt);
+    final pillColor = i.handedOver && o.status == 'PickedUp'
+        ? PezvoTokens.amber
+        : action.color;
+    final pillLabel = i.handedOver && o.status == 'PickedUp'
+        ? 'Arrived · check in'
+        : (i.handedOver ? shopStatusLabel(o.status) : action.label);
 
     return _OrderCard(
-      onTap: () => context.push('/facility/order/${o.id}'),
+      borderColor: late ? PezvoTokens.red : null,
+      onTap: () => _openSheet(i),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _cardHeader(o, _StatusPill(label: label, color: color)),
+          _cardHeader(o, _StatusPill(label: pillLabel, color: pillColor)),
           const SizedBox(height: 12),
+          if (!i.handedOver) ...[
+            _InfoLine(
+              icon: Icons.event_outlined,
+              text: _pickupLabel(o),
+              muted: o.pickupDate == null && o.pickupSlot == null,
+            ),
+            if (o.pincode != null) ...[
+              const SizedBox(height: 8),
+              _InfoLine(icon: Icons.place_outlined, text: o.pincode!),
+            ],
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(
                 child: _InfoLine(
                   icon: Icons.checkroom_outlined,
-                  text: '${o.garmentCount} $items'
-                      '${services.isNotEmpty ? ' · $services' : ''}',
+                  text: o.garmentCount > 0
+                      ? '${o.garmentCount} $items'
+                          '${services.isNotEmpty ? ' · $services' : ''}'
+                      : 'Rider will count',
+                  muted: o.garmentCount == 0,
                 ),
               ),
-              if (ago.isNotEmpty) ...[
+              if (ago.isNotEmpty && i.handedOver) ...[
                 const SizedBox(width: 8),
                 const Icon(Icons.schedule,
                     size: 16, color: PezvoTokens.textHint),
@@ -753,6 +708,25 @@ class _FacilityDashboardScreenState
               ],
             ],
           ),
+          if (pickupLate) ...[
+            const SizedBox(height: 8),
+            const _InfoLine(
+              icon: Icons.warning_amber_rounded,
+              text: 'Pickup is late. The slot date has passed.',
+              color: PezvoTokens.red,
+            ),
+          ] else if (promised != null && o.status != 'Delivered') ...[
+            const SizedBox(height: 8),
+            _InfoLine(
+              icon: pastPromise ? Icons.warning_amber_rounded : Icons.flag_outlined,
+              text: pastPromise
+                  ? 'Late by ${shortDuration(DateTime.now().difference(promised))} · was due ${_dayLabel(promised)} ${DateFormat('h:mm a').format(promised)}'
+                  : 'Due ${_dayLabel(promised)} ${DateFormat('h:mm a').format(promised)}',
+              color: pastPromise
+                  ? PezvoTokens.red
+                  : (dueToday ? PezvoTokens.amber : null),
+            ),
+          ],
           if (notes.hasSending) ...[
             const SizedBox(height: 8),
             _InfoLine(
@@ -797,27 +771,26 @@ class _FacilityDashboardScreenState
             ),
           ],
           ..._badges(o),
-          if (action != null) ...[
-            const SizedBox(height: 16),
+          if (action.hasAction) ...[
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: FilledButton.icon(
-                onPressed: () =>
-                    context.push('/facility/order/${o.id}/status'),
+                onPressed: () => _openSheet(i),
                 style: FilledButton.styleFrom(
-                  backgroundColor: PezvoTokens.primary,
+                  backgroundColor: action.color,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   textStyle: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: Text(action),
+                icon: Icon(action.icon, size: 20),
+                label: Text(action.label),
               ),
             ),
           ],
@@ -825,8 +798,6 @@ class _FacilityDashboardScreenState
       ),
     );
   }
-
-  // ── Shared card bits ──────────────────────────────────────────────────────
 
   Widget _cardHeader(FacilityOrderModel o, Widget pill) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -858,7 +829,7 @@ class _FacilityDashboardScreenState
             ),
           ),
           const SizedBox(width: 8),
-          pill,
+          Flexible(child: pill),
         ],
       );
 
@@ -876,6 +847,12 @@ class _FacilityDashboardScreenState
           icon: Icons.bolt,
           color: PezvoTokens.red,
         ),
+      if (o.garmentTrackingEnabled)
+        const _Badge(
+          label: 'Tagged',
+          icon: Icons.qr_code_2,
+          color: PezvoTokens.primary,
+        ),
       if (o.isGoldenHour)
         _Badge(
           label: o.goldenHourCoins > 0
@@ -891,56 +868,38 @@ class _FacilityDashboardScreenState
       Wrap(spacing: 8, runSpacing: 8, children: badges),
     ];
   }
-
-  String _humanize(String status) => status
-      .replaceAllMapped(RegExp(r'(?<=[a-z])([A-Z])'), (m) => ' ${m[1]}')
-      .trim();
 }
 
 // ── Small private widgets ───────────────────────────────────────────────────
 
-class _StatTile extends StatelessWidget {
+class _TinyBadge extends StatelessWidget {
   final String label;
-  final String value;
   final Color color;
-  const _StatTile({
+  final bool inverted;
+  const _TinyBadge({
     required this.label,
-    required this.value,
     required this.color,
+    this.inverted = false,
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-        decoration: BoxDecoration(
-          color: PezvoTokens.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: PezvoTokens.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                height: 1.1,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
+  Widget build(BuildContext context) => Flexible(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: inverted ? Colors.white : color.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color,
             ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: PezvoTokens.textSecondary,
-              ),
-            ),
-          ],
+          ),
         ),
       );
 }
@@ -950,24 +909,25 @@ class _FilterPill extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
+  final bool danger;
   const _FilterPill({
     required this.label,
     required this.selected,
     required this.onTap,
     this.icon,
+    this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? PezvoTokens.primary : PezvoTokens.textSecondary;
+    final accent = danger ? PezvoTokens.red : PezvoTokens.primary;
+    final fg = selected || danger ? accent : PezvoTokens.textSecondary;
     return Expanded(
       child: Material(
-        color: selected
-            ? PezvoTokens.primary.withValues(alpha: .08)
-            : PezvoTokens.surface,
+        color: selected ? accent.withValues(alpha: .08) : PezvoTokens.surface,
         shape: StadiumBorder(
           side: BorderSide(
-            color: selected ? PezvoTokens.primary : PezvoTokens.border,
+            color: selected ? accent : PezvoTokens.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -975,7 +935,7 @@ class _FilterPill extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: SizedBox(
-            height: 44,
+            height: 48,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1008,14 +968,18 @@ class _FilterPill extends StatelessWidget {
 class _OrderCard extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
-  const _OrderCard({required this.child, required this.onTap});
+  final Color? borderColor;
+  const _OrderCard({required this.child, required this.onTap, this.borderColor});
 
   @override
   Widget build(BuildContext context) => Material(
         color: PezvoTokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: PezvoTokens.border),
+          side: BorderSide(
+            color: borderColor ?? PezvoTokens.border,
+            width: borderColor == null ? 1 : 2,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1049,12 +1013,16 @@ class _StatusPill extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: color,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
             ),
           ],
@@ -1118,7 +1086,7 @@ class _InfoLine extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 14,
@@ -1192,7 +1160,7 @@ class _EmptyState extends StatelessWidget {
                 onPressed: onAction,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: PezvoTokens.primary,
-                  minimumSize: const Size(0, 44),
+                  minimumSize: const Size(0, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   side: const BorderSide(color: PezvoTokens.primary),
                   shape: RoundedRectangleBorder(

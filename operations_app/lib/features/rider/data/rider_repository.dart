@@ -274,6 +274,43 @@ class RiderRepository {
     final data = response.data['data'] as Map<String, dynamic>;
     return EarningsResponse.fromJson(data);
   }
+
+  /// GET /api/riders/me/today-summary — today's pickups / deliveries done and
+  /// cash / UPI the rider recorded (IST day).
+  Future<RiderTodaySummary> getTodaySummary() async {
+    final response = await _dio.get('/api/riders/me/today-summary');
+    return RiderTodaySummary.fromJson(
+        response.data['data'] as Map<String, dynamic>);
+  }
+
+  /// POST /api/riders/me/job/{id}/remind-delivery-code — re-sends the
+  /// customer the "open the app for your delivery code" push. The code is
+  /// not changed. Throttled server-side (one per 30s per job).
+  Future<void> remindDeliveryCode(String assignmentId) async {
+    await _dio.post('/api/riders/me/job/$assignmentId/remind-delivery-code');
+  }
+}
+
+class RiderTodaySummary {
+  final int pickupsDone;
+  final int deliveriesDone;
+  final double cashCollected;
+  final double upiCollected;
+
+  const RiderTodaySummary({
+    required this.pickupsDone,
+    required this.deliveriesDone,
+    required this.cashCollected,
+    required this.upiCollected,
+  });
+
+  factory RiderTodaySummary.fromJson(Map<String, dynamic> json) =>
+      RiderTodaySummary(
+        pickupsDone: (json['pickupsDone'] as num?)?.toInt() ?? 0,
+        deliveriesDone: (json['deliveriesDone'] as num?)?.toInt() ?? 0,
+        cashCollected: (json['cashCollected'] as num?)?.toDouble() ?? 0,
+        upiCollected: (json['upiCollected'] as num?)?.toDouble() ?? 0,
+      );
 }
 
 final riderRepositoryProvider = Provider<RiderRepository>((ref) {

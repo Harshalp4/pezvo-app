@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
+import 'package:pezvo_operations/core/network/api_response.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
@@ -30,6 +34,11 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
   bool _isComplete = false;
   late AnimationController _shakeController;
 
+  // "Send code again" — re-pushes the customer the open-the-app reminder.
+  bool _reminding = false;
+  int _reminderWait = 0; // seconds until the next reminder is allowed
+  Timer? _reminderTimer;
+
   static const int _otpLength = 4;
 
   @override
@@ -45,6 +54,7 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
 
   @override
   void dispose() {
+    _reminderTimer?.cancel();
     _controller.dispose();
     _focusNode.dispose();
     _shakeController.dispose();
@@ -112,12 +122,148 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
     }
   }
 
+  void _startReminderCooldown(int seconds) {
+    _reminderTimer?.cancel();
+    setState(() => _reminderWait = seconds);
+    _reminderTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _reminderWait = _reminderWait - 1);
+      if (_reminderWait <= 0) t.cancel();
+    });
+  }
+
+  Future<void> _sendReminder() async {
+    if (_reminding || _reminderWait > 0) return;
+    setState(() => _reminding = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(riderRepositoryProvider)
+          .remindDeliveryCode(widget.assignmentId);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Sent. Ask the customer to open the Pezvo app and read the 4-digit code.'),
+          backgroundColor: AppColors.green,
+        ),
+      );
+      _startReminderCooldown(30);
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(apiErrorMessage(e,
+              fallback: 'Could not send the reminder. Try calling the customer.')),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reminding = false);
+    }
+  }
+
+  Future<void> _callCustomer() async {
+    final phone =
+        ref.read(jobDetailProvider(widget.assignmentId)).valueOrNull?.customer?.phone;
+    if (phone == null || phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'No phone number on file for this customer. Send the code reminder instead.'),
+        ),
+      );
+      return;
+    }
+    final uri = Uri.parse('tel:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}');
+    try {
+      await launchUrl(uri);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start the call. Dial $phone yourself.')),
+      );
+    }
+  }
+
+  /// Help when the customer can't find their code: re-send the reminder push
+  /// or call them. Both buttons are 48px tall.
+  Widget _buildCodeHelp() {
+    final waitLabel = _reminderWait > 0 ? 'Send again in ${_reminderWait}s' : 'Send code again';
+    return Column(
+      children: [
+        Text(
+          "Customer can't find the code?",
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed:
+                      (_reminding || _reminderWait > 0) ? null : _sendReminder,
+                  icon: _reminding
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.notifications_active_outlined, size: 20),
+                  label: FittedBox(child: Text(waitLabel)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _callCustomer,
+                  icon: const Icon(Icons.call_outlined, size: 20),
+                  label: const FittedBox(child: Text('Call customer')),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.green,
+                    side: const BorderSide(color: AppColors.green),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'The code is in the Pezvo app, on this order. Sending again does not change it.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
   void _handleOtpFailure([String? message]) {
     if (!mounted) return;
     setState(() {
       // A 4-digit OTP mismatch reads best as "Incorrect OTP"; other failures
       // show the backend's verbatim message.
-      _errorMessage = message ?? 'Incorrect OTP';
+      _errorMessage = (message == null ||
+              message.toLowerCase().contains('invalid delivery otp'))
+          ? 'Wrong code. Ask the customer to check the code in their Pezvo app and try again.'
+          : message;
       _isSubmitting = false;
     });
     _shakeController.forward(from: 0);
@@ -264,11 +410,16 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
   }
 
   Widget _buildOtpBody() {
+    // Scrollable so the help buttons never overflow when the keyboard is up.
+    return SingleChildScrollView(child: _buildOtpColumn());
+  }
+
+  Widget _buildOtpColumn() {
     return Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const Spacer(flex: 1),
+            const SizedBox(height: 16),
             _buildInstructionCard(),
             const SizedBox(height: 40),
             AnimatedBuilder(
@@ -299,14 +450,16 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
               const CircularProgressIndicator(color: AppColors.green),
               const SizedBox(height: 12),
               Text(
-                'Verifying OTP...',
+                'Checking the code…',
                 style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 14,
                 ),
               ),
             ],
-            const Spacer(flex: 2),
+            const SizedBox(height: 36),
+            _buildCodeHelp(),
+            const SizedBox(height: 24),
           ],
         ));
   }

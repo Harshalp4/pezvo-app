@@ -145,6 +145,15 @@ public static class FacilityEndpoints
                     ?? new List<string>(),
                 status = WireStatus(o),
                 statusUpdatedAt = o.UpdatedAt,
+                // Lifecycle timestamps (UTC) so the shop board can work out the
+                // promised-by time (pickup + standard/express hours) and flag
+                // late orders without an extra detail call per card.
+                createdAt = o.CreatedAt,
+                pickupCompletedAt = o.PickupCompletedAt ?? o.PickedUpAt,
+                facilityReceivedAt = o.FacilityReceivedAt,
+                readyAt = o.ReadyAt,
+                outForDeliveryAt = o.OutForDeliveryAt,
+                deliveredAt = o.DeliveredAt,
                 pickupDate = o.PickupDate,
                 pickupSlot = o.PickupSlot == null ? null
                     : $"{o.PickupSlot.StartTime:hh\\:mm}-{o.PickupSlot.EndTime:hh\\:mm}",

@@ -11,6 +11,8 @@ import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/collect_payment_sheet.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/rider_map.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
+import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
 
 class DeliveryScreen extends ConsumerStatefulWidget {
   final String assignmentId;
@@ -104,6 +106,17 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: RiderStepProgress(step: riderNextStep(job)),
+          ),
+          const SizedBox(height: 16),
           _buildMapPlaceholder(job),
           const SizedBox(height: 16),
           _buildCustomerCard(job),
@@ -725,7 +738,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
               onPressed: null,
               icon: const Icon(Icons.lock_outline, size: 20),
               label: const Text(
-                'Confirm Delivery',
+                "I'm at the door · Get OTP",
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
               style: ElevatedButton.styleFrom(
@@ -740,7 +753,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Collect payment to unlock delivery confirmation',
+            'Collect the payment first. Then you can enter the customer\'s delivery code.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
@@ -763,7 +776,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
               )
             : const Icon(Icons.local_shipping, size: 22),
         label: Text(
-          _isMarkingArrived ? 'Confirming...' : "Confirm Delivery",
+          _isMarkingArrived ? 'Please wait…' : "I'm at the door · Get OTP",
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         style: ElevatedButton.styleFrom(

@@ -14,3 +14,10 @@ final earningsProvider =
   final repository = ref.watch(riderRepositoryProvider);
   return repository.getEarnings(period);
 });
+
+/// Today's numbers for the rider dashboard summary strip.
+final riderTodaySummaryProvider =
+    FutureProvider.autoDispose<RiderTodaySummary>((ref) async {
+  final repository = ref.watch(riderRepositoryProvider);
+  return repository.getTodaySummary();
+});

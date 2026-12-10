@@ -15,6 +15,13 @@ using Pezvo.API.Domain.Enums;
 
 public static class RiderEndpoints
 {
+    // Per-assignment throttle for remind-delivery-code. In-memory is enough:
+    // it only guards against button-mashing, and a restart resetting it is
+    // harmless (worst case one extra reminder push).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime>
+        DeliveryCodeReminders = new();
+    private static readonly TimeSpan DeliveryCodeReminderCooldown = TimeSpan.FromSeconds(30);
+
     /// Helper: resolve or auto-create the Rider entity for the authenticated user.
     /// Defence-in-depth (C2): even though the /me/* routes are gated by the
     /// "RiderOnly" policy, we refuse to auto-provision a Rider row for a token
@@ -198,6 +205,121 @@ public static class RiderEndpoints
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
             var result = await riderService.GetEarningsAsync(rider.Id, period);
             return result.ToResult();
+        }).RequireAuthorization("RiderOnly");
+
+        // GET /me/today-summary — the rider's day at a glance for the jobs
+        // dashboard: pickups collected today, deliveries completed today, and
+        // cash / UPI the rider recorded today via collect-payment. "Today" is
+        // the IST calendar day. Read-only; derived from existing columns.
+        group.MapGet("/me/today-summary", async (
+            ClaimsPrincipal user,
+            IRepository<Rider> riderRepo,
+            IRepository<OrderAssignment> assignmentRepo) =>
+        {
+            var rider = await GetOrCreateRiderAsync(user, riderRepo);
+            var istOffset = TimeSpan.FromHours(5.5);
+            var istNow = DateTime.UtcNow + istOffset;
+            var dayStartUtc = DateTime.SpecifyKind(istNow.Date, DateTimeKind.Utc) - istOffset;
+
+            // A pickup is "done" once the rider confirmed collection at the
+            // door (order.PickupCompletedAt), whatever the assignment moved to
+            // afterwards (InTransitToFacility / ReceivedAtFacility / Completed).
+            var pickupsDone = await assignmentRepo.Query()
+                .CountAsync(a => a.RiderId == rider.Id
+                    && a.Type == AssignmentType.Pickup
+                    && (a.Status == AssignmentStatus.InTransitToFacility
+                        || a.Status == AssignmentStatus.ReceivedAtFacility
+                        || a.Status == AssignmentStatus.Completed)
+                    && a.Order.PickupCompletedAt != null
+                    && a.Order.PickupCompletedAt >= dayStartUtc);
+
+            var deliveriesDone = await assignmentRepo.Query()
+                .CountAsync(a => a.RiderId == rider.Id
+                    && a.Type == AssignmentType.Delivery
+                    && a.Status == AssignmentStatus.Completed
+                    && a.CompletedAt != null
+                    && a.CompletedAt >= dayStartUtc);
+
+            // collect-payment only runs on this rider's own active delivery
+            // assignments, so a paid-today Cash/UPI order on one of them is
+            // money this rider took at the door.
+            var collected = await assignmentRepo.Query()
+                .Where(a => a.RiderId == rider.Id
+                    && a.Type == AssignmentType.Delivery
+                    && a.Order.PaidAt != null
+                    && a.Order.PaidAt >= dayStartUtc
+                    && (a.Order.PaymentMethod == PaymentMethod.Cash
+                        || a.Order.PaymentMethod == PaymentMethod.Upi))
+                .Select(a => new { a.OrderId, a.Order.PaymentMethod, a.Order.TotalAmount })
+                .Distinct()
+                .ToListAsync();
+
+            return Result<object>.Success(new
+            {
+                pickupsDone,
+                deliveriesDone,
+                cashCollected = collected
+                    .Where(c => c.PaymentMethod == PaymentMethod.Cash)
+                    .Sum(c => c.TotalAmount),
+                upiCollected = collected
+                    .Where(c => c.PaymentMethod == PaymentMethod.Upi)
+                    .Sum(c => c.TotalAmount),
+            }).ToResult();
+        }).RequireAuthorization("RiderOnly");
+
+        // POST /me/job/{id}/remind-delivery-code — the rider is at the door and
+        // the customer can't find the delivery code. Re-sends the "open the app
+        // for your code" push. The code itself never goes in the push (lock
+        // screen exposure) and is NOT rotated, so a code the customer already
+        // sees stays valid. Throttled per assignment to stop notification spam.
+        group.MapPost("/me/job/{assignmentId:guid}/remind-delivery-code", async (
+            Guid assignmentId,
+            ClaimsPrincipal user,
+            IRepository<Rider> riderRepo,
+            IRepository<OrderAssignment> assignmentRepo,
+            IRepository<Order> orderRepo,
+            INotificationService notifService) =>
+        {
+            var rider = await GetOrCreateRiderAsync(user, riderRepo);
+            var assignment = await assignmentRepo.Query()
+                .FirstOrDefaultAsync(a => a.Id == assignmentId && a.RiderId == rider.Id);
+            if (assignment == null) return Result<object>.NotFound("Assignment not found").ToResult();
+            if (assignment.Type != AssignmentType.Delivery)
+                return Result<object>.Failure("Only delivery jobs have a customer code.").ToResult();
+            if (assignment.Status != AssignmentStatus.Accepted
+                && assignment.Status != AssignmentStatus.InProgress
+                && assignment.Status != AssignmentStatus.Assigned)
+                return Result<object>.Failure(
+                    $"This delivery is not active (status {assignment.Status}).").ToResult();
+
+            var order = await orderRepo.GetByIdAsync(assignment.OrderId);
+            if (order == null) return Result<object>.NotFound("Order not found").ToResult();
+            if (order.Status != OrderStatus.OutForDelivery || string.IsNullOrWhiteSpace(order.DeliveryOtpHash))
+                return Result<object>.Failure(
+                    "No delivery code is active for this order. Ask the shop to check the order.").ToResult();
+
+            var now = DateTime.UtcNow;
+            if (DeliveryCodeReminders.TryGetValue(assignmentId, out var last)
+                && now - last < DeliveryCodeReminderCooldown)
+            {
+                var wait = (int)Math.Ceiling((DeliveryCodeReminderCooldown - (now - last)).TotalSeconds);
+                return Result<object>.Failure(
+                    $"Reminder already sent. You can send another in {wait} seconds.").ToResult();
+            }
+            DeliveryCodeReminders[assignmentId] = now;
+
+            await notifService.SendNotificationAsync(
+                order.UserId,
+                "Your rider is waiting at the door",
+                $"Open the Pezvo app to see the delivery code for order #{order.OrderNumber} and share it with your rider.",
+                NotificationType.OrderUpdate,
+                order.Id);
+
+            return Result<object>.Success(new
+            {
+                sent = true,
+                retryAfterSeconds = (int)DeliveryCodeReminderCooldown.TotalSeconds,
+            }).ToResult();
         }).RequireAuthorization("RiderOnly");
 
         // Rider job history — completed/cancelled assignments for the signed-in rider.
