@@ -4,19 +4,19 @@
 
 .back {
   display: inline-block;
-  color: #64748b;
+  color: var(--text-dim);
   font-size: 12px;
   text-decoration: none;
   margin-bottom: 12px;
   &:hover {
-    color: #29b6c4;
+    color: var(--accent);
   }
 }
 
 .loading {
   padding: 40px;
   text-align: center;
-  color: #64748b;
+  color: var(--text-dim);
 }
 
 .page-head {
@@ -47,11 +47,11 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: #94a3b8;
+    color: var(--text-muted);
     flex-wrap: wrap;
   }
   .sep {
-    color: #475569;
+    color: var(--text-dim);
   }
 }
 
@@ -69,7 +69,7 @@
   letter-spacing: 0.4px;
   &.student {
     background: rgba(168, 85, 247, 0.18);
-    color: #c084fc;
+    color: var(--purple-text);
   }
 }
 
@@ -81,24 +81,24 @@
 }
 
 .stat {
-  background: #033b48;
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: var(--surface);
+  border: 1px solid rgba(var(--line-rgb), 0.12);
   border-radius: 12px;
   padding: 16px;
   .label {
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: #64748b;
+    color: var(--text-dim);
     font-weight: 600;
   }
   .value {
     margin-top: 6px;
     font-size: 20px;
     font-weight: 700;
-    color: #e2e8f0;
+    color: var(--text);
     &.coins {
-      color: #fbbf24;
+      color: var(--warn-text);
     }
   }
 }
@@ -111,8 +111,8 @@
 }
 
 .card {
-  background: #033b48;
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: var(--surface);
+  border: 1px solid rgba(var(--line-rgb), 0.12);
   border-radius: 12px;
   padding: 18px;
   margin-bottom: 16px;
@@ -121,7 +121,7 @@
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: #64748b;
+    color: var(--text-dim);
     font-weight: 600;
   }
   dl {
@@ -131,14 +131,14 @@
     margin: 0;
     font-size: 13px;
     dt {
-      color: #64748b;
+      color: var(--text-dim);
       font-weight: 500;
     }
     dd {
       margin: 0;
-      color: #cbd5e1;
+      color: var(--text-soft);
       &.coins {
-        color: #fbbf24;
+        color: var(--warn-text);
         font-weight: 600;
       }
     }
@@ -154,7 +154,7 @@
   .empty {
     padding: 40px 18px;
     text-align: center;
-    color: #64748b;
+    color: var(--text-dim);
     font-size: 12px;
   }
   table {
@@ -162,7 +162,7 @@
     border-collapse: collapse;
   }
   thead {
-    background: rgba(148, 163, 184, 0.05);
+    background: rgba(var(--line-rgb), 0.05);
   }
   th {
     text-align: left;
@@ -170,16 +170,16 @@
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: #64748b;
+    color: var(--text-dim);
     font-weight: 600;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    border-bottom: 1px solid rgba(var(--line-rgb), 0.1);
+    border-top: 1px solid rgba(var(--line-rgb), 0.1);
   }
   td {
     padding: 12px 16px;
     font-size: 13px;
-    color: #cbd5e1;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.05);
+    color: var(--text-soft);
+    border-bottom: 1px solid rgba(var(--line-rgb), 0.05);
   }
   tbody tr:last-child td {
     border-bottom: none;
@@ -189,17 +189,17 @@
 .order-num {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-weight: 600;
-  color: #29b6c4;
+  color: var(--accent);
 }
 
 .amount {
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .placed {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .chip {
@@ -215,9 +215,9 @@
   padding: 5px 10px;
   font-size: 11px;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(var(--line-rgb), 0.22);
   background: transparent;
-  color: #cbd5e1;
+  color: var(--text-soft);
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
@@ -226,9 +226,9 @@
   gap: 6px;
   transition: background 0.15s, border-color 0.15s;
   &:hover:not(:disabled) {
-    background: rgba(41, 182, 196, 0.08);
-    border-color: rgba(41, 182, 196, 0.35);
-    color: #29b6c4;
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgba(var(--accent-rgb), 0.35);
+    color: var(--accent);
   }
 }
 
@@ -237,7 +237,7 @@
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin: 12px 0;
 }
@@ -247,7 +247,7 @@
   background: rgba(34, 197, 94, 0.1);
   border: 1px solid rgba(34, 197, 94, 0.3);
   border-radius: 8px;
-  color: #86efac;
+  color: var(--success-text);
   font-size: 12px;
   margin: 0 0 16px;
 }
@@ -260,25 +260,25 @@
   font-weight: 600;
   &.active {
     background: rgba(34, 197, 94, 0.15);
-    color: #4ade80;
+    color: var(--success-text);
   }
   &.disabled {
     background: rgba(245, 158, 11, 0.15);
-    color: #fbbf24;
+    color: var(--warn-text);
   }
   &.deleted {
     background: rgba(220, 38, 38, 0.15);
-    color: #f87171;
+    color: var(--danger-text);
   }
 }
 
 .btn.danger {
   border-color: rgba(220, 38, 38, 0.35);
-  color: #f87171;
+  color: var(--danger-text);
   &:hover:not(:disabled) {
     background: rgba(220, 38, 38, 0.1);
     border-color: rgba(220, 38, 38, 0.5);
-    color: #f87171;
+    color: var(--danger-text);
   }
 }
 
@@ -289,11 +289,11 @@
 
 .wallet-card {
   margin-bottom: 20px;
-  .wallet-sub { margin: 0 0 12px; font-size: 13px; color: #6b7280; }
+  .wallet-sub { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
   .wallet-form {
     display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
     select, input {
-      padding: 8px 10px; border: 1px solid #d4d4d4; border-radius: 8px; font-size: 14px;
+      padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 14px; background: var(--input-bg); color: var(--text);
     }
     input[type='number'] { width: 130px; }
     input.reason { flex: 1; min-width: 220px; }

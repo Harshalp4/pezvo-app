@@ -2,18 +2,18 @@
   display: block;
 }
 
-$accent: #29b6c4;
-$card: #04404d;
-$border: #054a5a;
-$border-soft: #0a5a6b;
-$muted: #7a8fa8;
-$muted-dim: #55708c;
-$text: #e5eef5;
-$text-soft: #c5d4e4;
-$bg: #033b48;
-$green: #27c93f;
+$accent: var(--accent);
+$card: var(--card);
+$border: var(--border);
+$border-soft: var(--border-strong);
+$muted: var(--text-muted);
+$muted-dim: var(--text-dim);
+$text: var(--text);
+$text-soft: var(--text-soft);
+$bg: var(--surface);
+$green: var(--green);
 $red: #ef4444;
-$yellow: #ffbd2e;
+$yellow: var(--warn-text);
 $orange: #ff8c42;
 
 .breadcrumb {
@@ -57,7 +57,7 @@ $orange: #ff8c42;
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin-bottom: 16px;
 }
@@ -133,7 +133,7 @@ $orange: #ff8c42;
   border-radius: 12px;
   padding: 16px 18px;
   &.primary {
-    border-color: rgba(41, 182, 196, 0.3);
+    border-color: rgba(var(--accent-rgb), 0.3);
   }
 }
 
@@ -245,7 +245,7 @@ $orange: #ff8c42;
   font-size: 13px;
   color: $text-soft;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba($border-soft, 0.5);
+  border-bottom: 1px solid color-mix(in srgb, $border-soft 50%, transparent);
   &.total {
     font-weight: 700;
     color: $text;
@@ -303,7 +303,7 @@ $orange: #ff8c42;
       color: $text;
     }
     &.active {
-      background: rgba(41, 182, 196, 0.15);
+      background: rgba(var(--accent-rgb), 0.15);
       color: $accent;
     }
     & + .seg {
@@ -343,7 +343,7 @@ $orange: #ff8c42;
 
 .bar-fill {
   width: 100%;
-  background: linear-gradient(180deg, $accent, rgba(41, 182, 196, 0.4));
+  background: linear-gradient(180deg, $accent, rgba(var(--accent-rgb), 0.4));
   border-radius: 4px 4px 0 0;
   min-height: 2px;
   transition: height 0.3s ease;
@@ -430,11 +430,11 @@ th {
 td {
   padding: 10px 12px;
   color: $text-soft;
-  border-bottom: 1px solid rgba($border, 0.5);
+  border-bottom: 1px solid color-mix(in srgb, $border 50%, transparent);
 }
 
 tr:hover td {
-  background: rgba(41, 182, 196, 0.03);
+  background: rgba(var(--accent-rgb), 0.03);
 }
 
 .mono {
@@ -467,23 +467,23 @@ tr:hover td {
 }
 
 .st-captured {
-  background: rgba($green, 0.15);
+  background: color-mix(in srgb, $green 15%, transparent);
   color: $green;
 }
 .st-failed {
-  background: rgba($red, 0.15);
+  background: color-mix(in srgb, $red 15%, transparent);
   color: $red;
 }
 .st-refunded {
-  background: rgba($orange, 0.15);
+  background: color-mix(in srgb, $orange 15%, transparent);
   color: $orange;
 }
 .st-authorized {
-  background: rgba($yellow, 0.15);
+  background: color-mix(in srgb, $yellow 15%, transparent);
   color: $yellow;
 }
 .st-pending {
-  background: rgba($muted, 0.12);
+  background: color-mix(in srgb, $muted 12%, transparent);
   color: $muted;
 }
 
@@ -529,7 +529,7 @@ tr:hover td {
   color: $muted;
   &:hover:not(:disabled) {
     color: $text;
-    border-color: rgba(41, 182, 196, 0.4);
+    border-color: rgba(var(--accent-rgb), 0.4);
   }
 }
 .btn-sm {

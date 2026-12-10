@@ -2,17 +2,17 @@
   display: block;
 }
 
-$accent: #29b6c4;
-$card: #04404d;
-$border: #054a5a;
-$border-soft: #0a5a6b;
-$muted: #7a8fa8;
-$muted-dim: #55708c;
-$text: #e5eef5;
-$text-soft: #c5d4e4;
-$bg: #033b48;
-$green: #27c93f;
-$amber: #ffbd2e;
+$accent: var(--accent);
+$card: var(--card);
+$border: var(--border);
+$border-soft: var(--border-strong);
+$muted: var(--text-muted);
+$muted-dim: var(--text-dim);
+$text: var(--text);
+$text-soft: var(--text-soft);
+$bg: var(--surface);
+$green: var(--green);
+$amber: var(--warn-text);
 
 .breadcrumb {
   display: flex;
@@ -91,7 +91,7 @@ $amber: #ffbd2e;
   color: $muted;
   &:hover:not(:disabled) {
     color: $text;
-    border-color: rgba(41, 182, 196, 0.4);
+    border-color: rgba(var(--accent-rgb), 0.4);
   }
 }
 .btn-sm {
@@ -104,7 +104,7 @@ $amber: #ffbd2e;
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin-bottom: 12px;
 }
@@ -113,14 +113,14 @@ $amber: #ffbd2e;
   background: rgba(39, 201, 63, 0.1);
   border: 1px solid rgba(39, 201, 63, 0.3);
   border-radius: 8px;
-  color: #86efac;
+  color: var(--success-text);
   font-size: 12px;
   margin-bottom: 12px;
 }
 .info {
   padding: 10px 14px;
-  background: rgba(41, 182, 196, 0.08);
-  border: 1px solid rgba(41, 182, 196, 0.3);
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   border-radius: 8px;
   color: $text-soft;
   font-size: 12px;
@@ -312,7 +312,7 @@ $amber: #ffbd2e;
   border-radius: 14px;
   padding: 18px;
   &.def {
-    border-color: rgba(41, 182, 196, 0.6);
+    border-color: rgba(var(--accent-rgb), 0.6);
   }
   &.off {
     opacity: 0.6;
@@ -369,7 +369,7 @@ $amber: #ffbd2e;
 .save-bar {
   position: sticky;
   bottom: 0;
-  background: rgba(2, 42, 51, 0.92);
+  background: rgba(var(--surface-rgb), 0.92);
   backdrop-filter: blur(4px);
   border-top: 1px solid $border;
   padding: 12px 0;
@@ -408,7 +408,7 @@ $amber: #ffbd2e;
     padding: 12px;
     font-size: 13px;
     color: $text-soft;
-    border-bottom: 1px solid #13223a;
+    border-bottom: 1px solid var(--border);
     vertical-align: top;
   }
   tr:last-child td {
@@ -498,7 +498,7 @@ $amber: #ffbd2e;
   letter-spacing: 0.4px;
 }
 .tag-auto {
-  background: rgba(122, 143, 168, 0.15);
+  background: rgba(var(--muted-rgb), 0.15);
   color: $muted;
 }
 .tag-own {
@@ -506,7 +506,7 @@ $amber: #ffbd2e;
   color: $amber;
 }
 .tag-preview {
-  background: rgba(41, 182, 196, 0.18);
+  background: rgba(var(--accent-rgb), 0.18);
   color: $accent;
 }
 

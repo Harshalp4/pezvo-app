@@ -6,6 +6,7 @@ import { NavigationEnd, RouterLink, RouterOutlet, Router } from '@angular/router
 import { AuthService } from '../../core/auth.service';
 import { PermissionsService } from '../../core/permissions.service';
 import { NewLeadNotifierService } from '../../core/new-lead-notifier.service';
+import { ThemeChoice, ThemeService } from '../../core/theme.service';
 
 interface NavItem {
   label: string;
@@ -69,6 +70,13 @@ export class ShellComponent implements OnInit {
     { name: 'Settings & access', about: 'App options and who can sign in' },
   ];
 
+  /** Screen colour choices shown above Sign out. */
+  readonly themes: { value: ThemeChoice; label: string; title: string }[] = [
+    { value: 'dark', label: 'Dark', title: 'Dark screen' },
+    { value: 'light', label: 'Light', title: 'Light screen' },
+    { value: 'system', label: 'System', title: 'Follow this device’s light or dark setting' },
+  ];
+
   /** Groups the person folded away (remembered on this device). */
   private readonly collapsed = signal<Set<string>>(this.loadCollapsed());
 
@@ -109,6 +117,7 @@ export class ShellComponent implements OnInit {
     public auth: AuthService,
     public perms: PermissionsService,
     public leadNotify: NewLeadNotifierService,
+    public theme: ThemeService,
     private router: Router
   ) {}
 

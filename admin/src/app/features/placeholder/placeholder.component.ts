@@ -13,17 +13,17 @@ import { ActivatedRoute } from '@angular/router';
   styles: [
     `
       .ph {
-        background: #033b48;
-        border: 1px dashed rgba(148, 163, 184, 0.2);
+        background: var(--surface);
+        border: 1px dashed rgba(var(--line-rgb), 0.2);
         border-radius: 14px;
         padding: 48px 28px;
         text-align: center;
-        color: #94a3b8;
+        color: var(--text-muted);
       }
       h1 {
         margin: 0 0 8px;
         font-size: 22px;
-        color: #e2e8f0;
+        color: var(--text);
       }
       p {
         margin: 0;

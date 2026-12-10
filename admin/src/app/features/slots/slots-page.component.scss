@@ -2,15 +2,15 @@
   display: block;
 }
 
-$accent: #29b6c4;
-$card: #04404d;
-$border: #054a5a;
-$border-soft: #0a5a6b;
-$muted: #7a8fa8;
-$muted-dim: #55708c;
-$text: #e5eef5;
-$text-soft: #c5d4e4;
-$bg: #033b48;
+$accent: var(--accent);
+$card: var(--card);
+$border: var(--border);
+$border-soft: var(--border-strong);
+$muted: var(--text-muted);
+$muted-dim: var(--text-dim);
+$text: var(--text);
+$text-soft: var(--text-soft);
+$bg: var(--surface);
 
 .breadcrumb {
   display: flex;
@@ -85,7 +85,7 @@ $bg: #033b48;
   color: $muted;
   &:hover:not(:disabled) {
     color: $text;
-    border-color: rgba(41, 182, 196, 0.4);
+    border-color: rgba(var(--accent-rgb), 0.4);
   }
 }
 .btn-sm {
@@ -129,7 +129,7 @@ $bg: #033b48;
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin-bottom: 16px;
 }
@@ -164,7 +164,7 @@ $bg: #033b48;
   gap: 14px;
   transition: border-color 0.15s;
   &:hover {
-    border-color: rgba(41, 182, 196, 0.35);
+    border-color: rgba(var(--accent-rgb), 0.35);
   }
   &.off {
     opacity: 0.65;
@@ -227,10 +227,10 @@ $bg: #033b48;
 }
 .chip-live {
   background: rgba(39, 201, 63, 0.18);
-  color: #27c93f;
+  color: var(--green);
 }
 .chip-off {
-  background: rgba(122, 143, 168, 0.15);
+  background: rgba(var(--muted-rgb), 0.15);
   color: $muted;
 }
 
@@ -238,7 +238,7 @@ $bg: #033b48;
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.72);
+  background: rgba(var(--overlay-rgb), 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -248,7 +248,7 @@ $bg: #033b48;
 
 .modal {
   background: $card;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(var(--line-rgb), 0.18);
   border-radius: 14px;
   padding: 22px;
   width: min(480px, 92vw);
@@ -299,7 +299,7 @@ $bg: #033b48;
     .readonly {
       padding: 9px 12px;
       background: $bg;
-      border: 1px solid rgba(148, 163, 184, 0.1);
+      border: 1px solid rgba(var(--line-rgb), 0.1);
       color: $muted;
       border-radius: 8px;
       font-size: 13px;

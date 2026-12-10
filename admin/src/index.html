@@ -7,6 +7,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Pezvo operations and admin portal">
   <meta name="theme-color" content="#044F60">
+  <script>
+    /* Apply the saved light/dark choice before the app loads (no flash). */
+    (function () {
+      var t = 'dark';
+      try {
+        var v = localStorage.getItem('pezvo.admin.theme');
+        if (v === 'light') t = 'light';
+        else if (v === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+      } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="assets/logo/pezvo-app-icon.png">
   <link rel="manifest" href="manifest.webmanifest">

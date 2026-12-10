@@ -1,7 +1,7 @@
 :host {
   display: block;
   min-height: 100vh;
-  background: radial-gradient(circle at 20% 20%, #05495a 0%, #022a33 60%, #01161b 100%);
+  background: radial-gradient(circle at 20% 20%, var(--card-hi) 0%, var(--bg) 60%, var(--bg-deep) 100%);
 }
 
 .login-shell {
@@ -15,12 +15,12 @@
 .login-card {
   width: 100%;
   max-width: 400px;
-  background: rgba(3, 59, 72, 0.92);
-  border: 1px solid rgba(41, 182, 196, 0.15);
+  background: rgba(var(--surface-rgb), 0.92);
+  border: 1px solid rgba(var(--accent-rgb), 0.15);
   border-radius: 16px;
   padding: 32px 28px;
-  color: #e2e8f0;
-  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.6);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(var(--overlay-rgb), 0.6);
   backdrop-filter: blur(8px);
 }
 
@@ -42,12 +42,12 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #29b6c4, #1e9aa8);
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 22px;
-  color: #04121f;
+  color: var(--on-accent);
 }
 
 .brand-image {
@@ -60,14 +60,14 @@
   margin: 6px 0 0;
   font-size: 12px;
   font-weight: 500;
-  color: #475569;
+  color: var(--text-dim);
   letter-spacing: 0.2px;
 }
 
 .brand .subtag {
   margin: 0;
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 h1 {
@@ -80,7 +80,7 @@ h1 {
 p {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 label {
@@ -88,22 +88,22 @@ label {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #94a3b8;
+  color: var(--text-muted);
   margin: 14px 0 6px;
 }
 
 input {
   width: 100%;
   padding: 12px 14px;
-  background: #0b1a2e;
-  border: 1px solid #1e3a5f;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
-  color: #f1f5f9;
+  color: var(--text);
   font-size: 15px;
   outline: none;
   transition: border-color 0.15s;
   &:focus {
-    border-color: #29b6c4;
+    border-color: var(--accent);
   }
 }
 
@@ -113,10 +113,10 @@ input {
   gap: 8px;
   .prefix {
     padding: 12px 12px;
-    background: #0b1a2e;
-    border: 1px solid #1e3a5f;
+    background: var(--input-bg);
+    border: 1px solid var(--border-strong);
     border-radius: 10px;
-    color: #94a3b8;
+    color: var(--text-muted);
     font-size: 14px;
   }
   input {
@@ -135,12 +135,12 @@ button {
   cursor: pointer;
   transition: opacity 0.15s;
   &.primary {
-    background: linear-gradient(135deg, #29b6c4, #1e9aa8);
-    color: #04121f;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    color: var(--on-accent);
   }
   &.link {
     background: transparent;
-    color: #94a3b8;
+    color: var(--text-muted);
     margin-top: 8px;
   }
   &:disabled {
@@ -154,30 +154,30 @@ button {
   padding: 10px 12px;
   background: rgba(220, 38, 38, 0.12);
   border: 1px solid rgba(220, 38, 38, 0.35);
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   border-radius: 8px;
 }
 
 .hint {
   margin-top: 20px;
-  color: #64748b;
+  color: var(--text-dim);
   font-size: 11px;
   text-align: center;
   code {
-    background: rgba(41, 182, 196, 0.1);
+    background: rgba(var(--accent-rgb), 0.1);
     padding: 1px 6px;
     border-radius: 4px;
-    color: #29b6c4;
+    color: var(--accent);
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 11px;
   }
 }
 
 .info {
-  background: rgba(41, 182, 196, 0.12);
-  border: 1px solid rgba(41, 182, 196, 0.3);
-  color: #7dd3fc;
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  color: var(--info-text);
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 12px;
@@ -187,7 +187,7 @@ button {
 .linkbtn {
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

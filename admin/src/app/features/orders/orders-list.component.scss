@@ -14,7 +14,7 @@
   }
   p {
     margin: 4px 0 0;
-    color: #64748b;
+    color: var(--text-dim);
     font-size: 12px;
   }
 }
@@ -22,9 +22,9 @@
 .btn {
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(var(--line-rgb), 0.22);
   background: transparent;
-  color: #cbd5e1;
+  color: var(--text-soft);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -34,9 +34,9 @@
   gap: 6px;
   transition: background 0.15s, border-color 0.15s;
   &:hover:not(:disabled) {
-    background: rgba(41, 182, 196, 0.08);
-    border-color: rgba(41, 182, 196, 0.35);
-    color: #29b6c4;
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgba(var(--accent-rgb), 0.35);
+    color: var(--accent);
   }
   &.sm {
     padding: 5px 10px;
@@ -51,7 +51,7 @@
 .tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.12);
   margin-bottom: 16px;
 }
 
@@ -59,7 +59,7 @@
   background: transparent;
   border: none;
   padding: 10px 16px;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -69,21 +69,21 @@
   align-items: center;
   gap: 8px;
   .count {
-    background: rgba(148, 163, 184, 0.15);
+    background: rgba(var(--line-rgb), 0.15);
     padding: 1px 8px;
     border-radius: 10px;
     font-size: 11px;
     font-weight: 600;
   }
   &:hover {
-    color: #cbd5e1;
+    color: var(--text-soft);
   }
   &.active {
-    color: #29b6c4;
-    border-bottom-color: #29b6c4;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
     .count {
-      background: rgba(41, 182, 196, 0.18);
-      color: #29b6c4;
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent);
     }
   }
 }
@@ -109,20 +109,20 @@
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: #64748b;
+    color: var(--text-dim);
     font-weight: 600;
   }
   input,
   select {
     padding: 9px 12px;
-    background: #033b48;
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    color: #e2e8f0;
+    background: var(--surface);
+    border: 1px solid rgba(var(--line-rgb), 0.15);
+    color: var(--text);
     border-radius: 8px;
     font-size: 13px;
     outline: none;
     &:focus {
-      border-color: #29b6c4;
+      border-color: var(--accent);
     }
   }
   select {
@@ -140,14 +140,14 @@
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin-bottom: 16px;
 }
 
 .table-card {
-  background: #033b48;
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: var(--surface);
+  border: 1px solid rgba(var(--line-rgb), 0.12);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -158,7 +158,7 @@ table {
 }
 
 thead {
-  background: rgba(148, 163, 184, 0.05);
+  background: rgba(var(--line-rgb), 0.05);
 }
 
 th {
@@ -167,22 +167,22 @@ th {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #64748b;
+  color: var(--text-dim);
   font-weight: 600;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.1);
 }
 
 td {
   padding: 13px 16px;
   font-size: 13px;
-  color: #cbd5e1;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.05);
+  color: var(--text-soft);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.05);
 }
 
 tbody tr {
   transition: background 0.15s;
   &:hover {
-    background: rgba(41, 182, 196, 0.04);
+    background: rgba(var(--accent-rgb), 0.04);
   }
   &:last-child td {
     border-bottom: none;
@@ -192,39 +192,39 @@ tbody tr {
 .empty {
   text-align: center;
   padding: 40px 16px;
-  color: #64748b;
+  color: var(--text-dim);
   font-size: 12px;
 }
 
 .order-num {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-weight: 600;
-  color: #29b6c4;
+  color: var(--accent);
 }
 
 .cust-name {
   font-weight: 500;
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .cust-phone {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-dim);
   margin-top: 2px;
 }
 
 .amount {
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .placed {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .rider {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -244,7 +244,7 @@ tbody tr {
   margin-top: 16px;
   .page-info {
     font-size: 12px;
-    color: #64748b;
+    color: var(--text-dim);
   }
 }
 
@@ -294,7 +294,7 @@ tr.urgent-row {
 
 .walkin-badge {
   display: inline-block;
-  background: #1e9aa8;
+  background: var(--accent-strong);
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -314,7 +314,7 @@ tr.urgent-row {
 
 .btn.danger {
   background: rgba(239, 68, 68, 0.14);
-  color: #f87171;
+  color: var(--danger-text);
   border: 1px solid rgba(239, 68, 68, 0.35);
   &:hover:not(:disabled) {
     background: rgba(239, 68, 68, 0.22);

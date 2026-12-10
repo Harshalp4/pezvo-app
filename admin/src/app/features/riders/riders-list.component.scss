@@ -14,7 +14,7 @@
   }
   p {
     margin: 4px 0 0;
-    color: #64748b;
+    color: var(--text-dim);
     font-size: 12px;
   }
 }
@@ -22,9 +22,9 @@
 .btn {
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(var(--line-rgb), 0.22);
   background: transparent;
-  color: #cbd5e1;
+  color: var(--text-soft);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -34,21 +34,21 @@
   gap: 6px;
   transition: background 0.15s, border-color 0.15s;
   &:hover:not(:disabled) {
-    background: rgba(41, 182, 196, 0.08);
-    border-color: rgba(41, 182, 196, 0.35);
-    color: #29b6c4;
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgba(var(--accent-rgb), 0.35);
+    color: var(--accent);
   }
   &.sm {
     padding: 5px 10px;
     font-size: 11px;
   }
   &.primary {
-    background: #10b981;
-    border-color: #10b981;
-    color: #033b48;
+    background: var(--success);
+    border-color: var(--success);
+    color: var(--surface);
     &:hover:not(:disabled) {
-      background: #059669;
-      border-color: #059669;
+      background: var(--success-strong);
+      border-color: var(--success-strong);
       color: #fff;
     }
   }
@@ -61,7 +61,7 @@
 .tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.12);
   margin-bottom: 16px;
 }
 
@@ -69,7 +69,7 @@
   background: transparent;
   border: none;
   padding: 10px 16px;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -79,25 +79,25 @@
   align-items: center;
   gap: 8px;
   .count {
-    background: rgba(148, 163, 184, 0.15);
+    background: rgba(var(--line-rgb), 0.15);
     padding: 1px 8px;
     border-radius: 10px;
     font-size: 11px;
     font-weight: 600;
     &.pending {
       background: rgba(245, 158, 11, 0.18);
-      color: #f59e0b;
+      color: var(--warn);
     }
   }
   &:hover {
-    color: #cbd5e1;
+    color: var(--text-soft);
   }
   &.active {
-    color: #29b6c4;
-    border-bottom-color: #29b6c4;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
     .count:not(.pending) {
-      background: rgba(41, 182, 196, 0.18);
-      color: #29b6c4;
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent);
     }
   }
 }
@@ -112,14 +112,14 @@
     min-width: 260px;
     max-width: 420px;
     padding: 9px 12px;
-    background: #033b48;
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    color: #e2e8f0;
+    background: var(--surface);
+    border: 1px solid rgba(var(--line-rgb), 0.15);
+    color: var(--text);
     border-radius: 8px;
     font-size: 13px;
     outline: none;
     &:focus {
-      border-color: #29b6c4;
+      border-color: var(--accent);
     }
   }
 }
@@ -129,14 +129,14 @@
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: 8px;
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 12px;
   margin-bottom: 16px;
 }
 
 .table-card {
-  background: #033b48;
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: var(--surface);
+  border: 1px solid rgba(var(--line-rgb), 0.12);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -147,7 +147,7 @@ table {
 }
 
 thead {
-  background: rgba(148, 163, 184, 0.05);
+  background: rgba(var(--line-rgb), 0.05);
 }
 
 th {
@@ -156,22 +156,22 @@ th {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #64748b;
+  color: var(--text-dim);
   font-weight: 600;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.1);
 }
 
 td {
   padding: 13px 16px;
   font-size: 13px;
-  color: #cbd5e1;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.05);
+  color: var(--text-soft);
+  border-bottom: 1px solid rgba(var(--line-rgb), 0.05);
 }
 
 tbody tr {
   transition: background 0.15s;
   &:hover {
-    background: rgba(41, 182, 196, 0.04);
+    background: rgba(var(--accent-rgb), 0.04);
   }
   &:last-child td {
     border-bottom: none;
@@ -181,33 +181,33 @@ tbody tr {
 .empty {
   text-align: center;
   padding: 40px 16px;
-  color: #64748b;
+  color: var(--text-dim);
   font-size: 12px;
 }
 
 .rider-name {
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .mono {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .amount {
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .placed {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .muted {
-  color: #475569;
+  color: var(--text-dim);
 }
 
 .chip {
@@ -224,11 +224,11 @@ tbody tr {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #64748b;
+  background: var(--text-dim);
   margin-right: 6px;
   vertical-align: middle;
   &.online {
-    background: #10b981;
+    background: var(--success);
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
   }
 }
@@ -240,14 +240,14 @@ tbody tr {
   margin-top: 16px;
   .page-info {
     font-size: 12px;
-    color: #64748b;
+    color: var(--text-dim);
   }
 }
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.72);
+  background: rgba(var(--overlay-rgb), 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -256,8 +256,8 @@ tbody tr {
 }
 
 .modal {
-  background: #033b48;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: var(--surface);
+  border: 1px solid rgba(var(--line-rgb), 0.18);
   border-radius: 14px;
   padding: 22px;
   width: min(460px, 92vw);
@@ -265,12 +265,12 @@ tbody tr {
     margin: 0 0 6px;
     font-size: 16px;
     font-weight: 600;
-    color: #e2e8f0;
+    color: var(--text);
   }
   .modal-sub {
     margin: 0 0 16px;
     font-size: 12px;
-    color: #64748b;
+    color: var(--text-dim);
     line-height: 1.5;
   }
   .field {
@@ -281,7 +281,7 @@ tbody tr {
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-bottom: 6px;
       font-weight: 600;
       .req {
@@ -292,15 +292,15 @@ tbody tr {
     textarea {
       width: 100%;
       padding: 9px 12px;
-      background: #020617;
-      border: 1px solid rgba(148, 163, 184, 0.15);
-      color: #e2e8f0;
+      background: var(--input-bg);
+      border: 1px solid rgba(var(--line-rgb), 0.15);
+      color: var(--text);
       border-radius: 8px;
       font-size: 13px;
       font-family: inherit;
       outline: none;
       &:focus {
-        border-color: #29b6c4;
+        border-color: var(--accent);
       }
     }
     textarea {

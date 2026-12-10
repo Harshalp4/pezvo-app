@@ -3,6 +3,133 @@
   box-sizing: border-box;
 }
 
+/*
+ * Colour tokens. Pages use these instead of fixed colours, so the whole
+ * admin can switch between dark (the original look) and light.
+ * The theme is set as data-theme="dark" | "light" on <html> (see index.html
+ * and core/theme.service.ts). Without it, the dark values below apply.
+ *
+ *  --bg            page background
+ *  --sidebar       left menu background
+ *  --surface       panels and cards
+ *  --card          raised cards / inner panels
+ *  --input-bg      text boxes, selects, code blocks
+ *  --border        normal borders     --border-strong  stronger borders
+ *  --text          main text          --text-soft      secondary text
+ *  --text-muted    labels / help      --text-dim       faint text
+ *  --accent        brand teal (links, highlights)
+ *  --on-accent     text on a filled teal / green button
+ *  --*-text        semantic text colours that stay readable on --surface
+ *  --*-rgb         "r, g, b" triples for see-through tints: rgba(var(--line-rgb), 0.12)
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #022a33;
+  --bg-deep: #01161b;
+  --sidebar: #033b48;
+  --surface: #033b48;
+  --card: #04404d;
+  --input-bg: #020617;
+  --border: #054a5a;
+  --card-hi: #05495a;
+  --border-strong: #0a5a6b;
+
+  --text-strong: #ffffff;
+  --text: #e2e8f0;
+  --text-soft: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  --accent: #29b6c4;
+  --accent-strong: #1e9aa8;
+  --accent-text: #5fd3df;
+  --on-accent: #04121f;
+  --brand: #044f60;
+
+  --success: #10b981;
+  --success-strong: #059669;
+  --success-text: #86efac;
+  --green: #27c93f;
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --danger: #ef4444;
+  --danger-text: #fca5a5;
+  --info-text: #7dd3fc;
+  --purple-text: #c084fc;
+
+  --line-rgb: 148, 163, 184;
+  --accent-rgb: 41, 182, 196;
+  --muted-rgb: 122, 143, 168;
+  --surface-rgb: 3, 59, 72;
+  --overlay-rgb: 2, 6, 23;
+  --shadow-rgb: 0, 0, 0;
+
+  /* Left menu */
+  --nav-text: #cbd5e1;
+  --nav-hover-text: #f1f5f9;
+  --nav-active-text: #ffffff;
+  --nav-active-bg: rgba(41, 182, 196, 0.24);
+  --nav-hint: #7a8fa8;
+  --nav-active-hint: #b9e4ea;
+  --nav-heading: #94a3b8;
+  --nav-about: #64748b;
+  --toast-bg: #044f60;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f7f8;
+  --bg-deep: #e7eef0;
+  --sidebar: #ffffff;
+  --surface: #ffffff;
+  --card: #f7fafb;
+  --input-bg: #ffffff;
+  --border: #dbe5e8;
+  --card-hi: #eef4f5;
+  --border-strong: #b9ccd1;
+
+  --text-strong: #0b1f24;
+  --text: #0f2a30;
+  --text-soft: #2c454b;
+  --text-muted: #51666b;
+  --text-dim: #687c81;
+
+  --accent: #0e8a9a;
+  --accent-strong: #04505f;
+  --accent-text: #04505f;
+  --on-accent: #ffffff;
+  --brand: #04505f;
+
+  --success: #059669;
+  --success-strong: #047857;
+  --success-text: #15803d;
+  --green: #15803d;
+  --warn: #d97706;
+  --warn-text: #b45309;
+  --danger: #dc2626;
+  --danger-text: #b42318;
+  --info-text: #0369a1;
+  --purple-text: #7e22ce;
+
+  --line-rgb: 15, 42, 48;
+  --accent-rgb: 14, 138, 154;
+  --muted-rgb: 81, 102, 107;
+  --surface-rgb: 255, 255, 255;
+  --overlay-rgb: 15, 42, 48;
+  --shadow-rgb: 15, 42, 48;
+
+  --nav-text: #2c454b;
+  --nav-hover-text: #0b1f24;
+  --nav-active-text: #04505f;
+  --nav-active-bg: rgba(14, 138, 154, 0.12);
+  --nav-hint: #687c81;
+  --nav-active-hint: #2c6b75;
+  --nav-heading: #3c5459;
+  --nav-about: #687c81;
+  --toast-bg: #04505f;
+}
+
 html,
 body {
   margin: 0;
@@ -11,10 +138,17 @@ body {
   font-family: 'Rubik', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #022a33;
-  color: #e2e8f0;
+  background: var(--bg);
+  color: var(--text);
 }
 
 a {
   color: inherit;
+}
+
+/* Logo: white version on dark, full-colour version on light. */
+.logo-on-light { display: none !important; }
+:root[data-theme='light'] {
+  .logo-on-dark { display: none !important; }
+  .logo-on-light { display: block !important; }
 }

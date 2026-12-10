@@ -1,7 +1,8 @@
 <div class="shell">
   <aside class="sidebar" #sidebar>
     <div class="brand">
-      <img src="assets/logo/pezvo-reverse-full.svg" alt="Pezvo" class="brand-image" />
+      <img src="assets/logo/pezvo-reverse-full.svg" alt="Pezvo" class="brand-image logo-on-dark" />
+      <img src="assets/logo/pezvo-primary-full.svg" alt="Pezvo" class="brand-image logo-on-light" />
       <p class="brand-tagline">Freshness, Delivered.</p>
     </div>
 
@@ -60,7 +61,20 @@
           <div class="user-role">{{ perms.role() || auth.user()?.role }}</div>
         </div>
       </div>
-      <button (click)="logout()">Sign out</button>
+      <div class="theme-switch" role="radiogroup" aria-label="Screen colours">
+        @for (t of themes; track t.value) {
+          <button
+            type="button"
+            role="radio"
+            class="theme-opt"
+            [class.on]="theme.choice() === t.value"
+            [attr.aria-checked]="theme.choice() === t.value"
+            [title]="t.title"
+            (click)="theme.set(t.value)"
+          >{{ t.label }}</button>
+        }
+      </div>
+      <button class="signout" (click)="logout()">Sign out</button>
     </div>
   </aside>
 
