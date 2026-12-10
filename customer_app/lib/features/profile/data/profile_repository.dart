@@ -476,13 +476,32 @@ class ProfileRepository {
 
   // ── Student Verification ──
 
+  /// Null when the status can't be loaded (older API, offline): the screen
+  /// then falls back to the upload form.
+  Future<StudentVerificationStatus?> getStudentVerificationStatus() async {
+    try {
+      final response = await _dio.get(ApiConstants.studentVerify);
+      final data = response.data;
+      if (response.statusCode == 200 && data is Map<String, dynamic>) {
+        final inner = data['data'];
+        if (inner is Map<String, dynamic>) {
+          return StudentVerificationStatus.fromJson(inner);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<ApiResponse<String>> submitStudentVerification(XFile imageFile) async {
     try {
       // Bytes, not a file path, so the upload also works in the web app.
       final formData = FormData.fromMap({
+        // Label the part as an image: Dio defaults to
+        // application/octet-stream, which older APIs rejected outright.
         'file': MultipartFile.fromBytes(
           await imageFile.readAsBytes(),
           filename: 'college_id.jpg',
+          contentType: DioMediaType('image', 'jpeg'),
         ),
       });
 
@@ -516,6 +535,31 @@ class ProfileRepository {
       return ApiResponse(success: false, message: 'Unexpected error: $e');
     }
   }
+}
+
+/// GET /api/users/student-verify: where the latest college-ID request stands.
+class StudentVerificationStatus {
+  final bool isVerified;
+
+  /// "None", "Pending", "Approved" or "Rejected".
+  final String status;
+  final String? reviewNote;
+
+  const StudentVerificationStatus({
+    required this.isVerified,
+    required this.status,
+    this.reviewNote,
+  });
+
+  bool get isPending => status.toLowerCase() == 'pending';
+  bool get isRejected => !isVerified && status.toLowerCase() == 'rejected';
+
+  factory StudentVerificationStatus.fromJson(Map<String, dynamic> json) =>
+      StudentVerificationStatus(
+        isVerified: json['isVerified'] as bool? ?? false,
+        status: json['status'] as String? ?? 'None',
+        reviewNote: json['reviewNote'] as String?,
+      );
 }
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {

@@ -8,7 +8,15 @@ import '../../../../core/constants/app_text_styles.dart';
 import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/widgets/pezvo_button.dart';
 import '../providers/profile_provider.dart';
+import '../../data/profile_repository.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+
+/// Latest college-ID request, loaded each time the screen opens so a
+/// pending, rejected or approved request shows correctly after a restart.
+final studentVerificationStatusProvider = FutureProvider.autoDispose<
+  StudentVerificationStatus?
+>((ref) => ref.read(profileRepositoryProvider).getStudentVerificationStatus());
 
 class StudentVerifyScreen extends ConsumerStatefulWidget {
   const StudentVerifyScreen({super.key});
@@ -141,7 +149,23 @@ class _StudentVerifyScreenState extends ConsumerState<StudentVerifyScreen> {
     final state = ref.watch(profileProvider);
     final config = ref.watch(appConfigProvider);
     final discountPct = config.studentDiscountPercent;
-    final submitted = state.studentVerifySubmitted;
+    final status = ref.watch(studentVerificationStatusProvider).valueOrNull;
+    final isVerified =
+        status?.isVerified ??
+        (ref.watch(currentUserProvider)?.isStudentVerified ?? false);
+    final submitted =
+        state.studentVerifySubmitted || (status?.isPending ?? false);
+
+    // Approved since the profile was loaded: refresh it so Profile and
+    // checkout show the discount too.
+    ref.listen(studentVerificationStatusProvider, (_, next) {
+      final s = next.valueOrNull;
+      if (s != null &&
+          s.isVerified !=
+              (ref.read(currentUserProvider)?.isStudentVerified ?? false)) {
+        ref.read(authProvider.notifier).refreshUser();
+      }
+    });
 
     return Scaffold(
       backgroundColor: context.colors.background,
@@ -214,8 +238,65 @@ class _StudentVerifyScreenState extends ConsumerState<StudentVerifyScreen> {
 
             const SizedBox(height: 24),
 
-            // ── Upload Section ──
-            if (!submitted) ...[
+            // ── Verified ──
+            if (isVerified) ...[
+              Container(
+                key: const Key('student-verified'),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.green.withOpacity(0.3)),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.verified_rounded,
+                      color: AppColors.green,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'You\u2019re verified',
+                      style: AppTextStyles.heading3.copyWith(
+                        color: AppColors.green,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$discountPct% off comes off every order automatically.',
+                      style: AppTextStyles.body.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (!submitted) ...[
+              // ── Rejected: say why, then let them upload again ──
+              if (status?.isRejected ?? false) ...[
+                Container(
+                  key: const Key('student-rejected'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.red.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.red.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    'Your last college ID wasn\u2019t accepted'
+                    '${(status?.reviewNote ?? '').isNotEmpty ? ': ${status!.reviewNote}' : ''}. '
+                    'Upload a clear photo of a valid ID to try again.',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+              // ── Upload Section ──
               Text(
                 'UPLOAD COLLEGE ID',
                 style: AppTextStyles.label.copyWith(
