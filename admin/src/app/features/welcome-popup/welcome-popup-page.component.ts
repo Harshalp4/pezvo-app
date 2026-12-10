@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpEventType, HttpResponse } from '@angular/common/http';
@@ -21,6 +22,9 @@ interface WelcomePopupPreview {
   youtubeId: string;
   youtubeThumbnailUrl: string;
   youtubeUrlProblem: string | null;
+  mediaLink: string;
+  mediaLinkLabel: string;
+  mediaLinkProblem: string | null;
 }
 
 type MediaType = 'image' | 'video' | 'youtube' | 'none';
@@ -51,6 +55,8 @@ interface WelcomePopupModel {
   imageUrl: string;
   videoUrl: string;
   youtubeUrl: string;
+  mediaLink: string;
+  mediaLinkLabel: string;
   celebration: string; // 'confetti' | 'balloons' | 'none'
   couponCode: string;
   buttonLabel: string;
@@ -226,11 +232,25 @@ interface WelcomePopupModel {
                 <input [(ngModel)]="model.youtubeUrl" (ngModelChange)="refreshPreview()" placeholder="https://youtu.be/… or https://www.youtube.com/watch?v=…" />
                 <span class="err" *ngIf="preview?.youtubeUrlProblem">{{ preview?.youtubeUrlProblem }}</span>
                 <span class="ok" *ngIf="model.youtubeUrl && preview?.youtubeId">Found video {{ preview?.youtubeId }}.</span>
-                <span class="hint">Paste any YouTube link: normal, short (youtu.be), Shorts or embed. The popup shows the video's picture with a play button; tapping it opens the video.</span>
+                <span class="hint">Paste any YouTube link: normal, short (youtu.be), Shorts or embed. The video plays inside the popup with the sound off, on a loop; customers can tap it to turn sound on. Tapping it never leaves the app. If the video's owner doesn't allow it to be played in other apps, customers see its picture with "Can't play here".</span>
               </label>
             </ng-container>
 
             <span class="warn" *ngIf="mediaWarning">{{ mediaWarning }}</span>
+
+            <div class="grid link-grid">
+              <label>
+                Link when tapped (optional)
+                <input [(ngModel)]="model.mediaLink" (ngModelChange)="refreshPreview()" placeholder="https://… or /home/services" />
+                <span class="err" *ngIf="preview?.mediaLinkProblem">{{ preview?.mediaLinkProblem }}</span>
+                <span class="hint">Shown as a small link under the picture or video. A web link (https://…) or an app page such as /home/services, /home/rewards or /home/services/&lt;id&gt;. The picture or video itself never opens a link.</span>
+              </label>
+              <label>
+                Link text (optional)
+                <input [(ngModel)]="model.mediaLinkLabel" (ngModelChange)="refreshPreview()" maxlength="40" placeholder="e.g. Watch on YouTube, See offer" />
+                <span class="hint">Leave empty for “Learn more”.</span>
+              </label>
+            </div>
           </div>
 
           <div class="grid">
@@ -339,18 +359,27 @@ interface WelcomePopupModel {
                     playsinline
                   ></video>
                 </div>
-                <a
-                  class="p-banner p-yt"
-                  *ngSwitchCase="'youtube'"
-                  [href]="'https://www.youtube.com/watch?v=' + preview?.youtubeId"
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <img [src]="previewImage || preview?.youtubeThumbnailUrl" alt="YouTube video" />
-                  <span class="p-play" aria-hidden="true">▶</span>
-                </a>
+                <div class="p-banner p-yt" *ngSwitchCase="'youtube'">
+                  <iframe
+                    *ngIf="youtubeEmbed as src; else ytThumb"
+                    [src]="src"
+                    title="YouTube video preview"
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                  ></iframe>
+                  <ng-template #ytThumb>
+                    <img [src]="preview?.youtubeThumbnailUrl" alt="YouTube video" />
+                  </ng-template>
+                </div>
                 <div class="p-emoji" *ngSwitchDefault>{{ model.emoji || '🎉' }}</div>
               </ng-container>
+              <a
+                class="p-link"
+                *ngIf="preview?.mediaLink"
+                [href]="preview?.mediaLink?.startsWith('/') ? null : preview?.mediaLink"
+                target="_blank"
+                rel="noopener"
+              >{{ preview?.mediaLinkLabel }} ›</a>
               <div class="p-title">{{ preview?.title }}</div>
               <div class="p-message">{{ preview?.message }}</div>
               <div class="p-reward" *ngIf="preview?.rewardText">
@@ -423,12 +452,15 @@ interface WelcomePopupModel {
         width: 100%; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 12px;
         margin-bottom: 12px; display: block; background: #f1f1f1;
       }
-      .p-yt { position: relative; display: block; }
-      .p-play {
-        position: absolute; left: 50%; top: calc(50% - 6px); transform: translate(-50%, -50%);
-        width: 52px; height: 36px; border-radius: 10px; background: #ff0000; color: #fff;
-        display: flex; align-items: center; justify-content: center; font-size: 16px;
+      .p-yt iframe {
+        width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px;
+        margin-bottom: 12px; display: block; background: #111827;
       }
+      .p-link {
+        display: inline-block; font-size: 12px; font-weight: 600; color: #044f60;
+        margin: -4px 0 12px; text-decoration: none;
+      }
+      .link-grid { margin: 12px 0 0; }
       .media { border: 1px solid #eee; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
       .media .block { margin: 10px 0 0; }
       .media-head { font-size: 13px; font-weight: 600; color: #374151; }
@@ -477,6 +509,8 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
     imageUrl: '',
     videoUrl: '',
     youtubeUrl: '',
+    mediaLink: '',
+    mediaLinkLabel: '',
     celebration: 'confetti',
     couponCode: '',
     buttonLabel: 'Book my first pickup',
@@ -494,7 +528,32 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
     video: this.blankUpload(),
   };
 
-  constructor(private settings: SettingsService, private http: HttpClient) {}
+  constructor(
+    private settings: SettingsService,
+    private http: HttpClient,
+    private sanitizer: DomSanitizer,
+  ) {}
+
+  private embedId = '';
+  private embedUrl: SafeResourceUrl | null = null;
+
+  /**
+   * Muted, looping youtube-nocookie player for the preview. Only built from
+   * the server-checked 11-character id, and cached so Angular doesn't reload
+   * the iframe on every change detection.
+   */
+  get youtubeEmbed(): SafeResourceUrl | null {
+    const id = this.preview?.youtubeId || '';
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+    if (id !== this.embedId) {
+      this.embedId = id;
+      const q = `autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3`;
+      this.embedUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
+        `https://www.youtube-nocookie.com/embed/${id}?${q}`,
+      );
+    }
+    return this.embedUrl;
+  }
 
   ngOnInit(): void {
     this.previewSub = this.preview$
@@ -512,6 +571,8 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
                 imageUrl: this.model.imageUrl,
                 videoUrl: this.model.videoUrl,
                 youtubeUrl: this.model.youtubeUrl,
+                mediaLink: this.model.mediaLink,
+                mediaLinkLabel: this.model.mediaLinkLabel,
               },
             )
             .pipe(
@@ -539,6 +600,8 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
           mediaType: this.pickMediaType(cfg),
           videoUrl: this.pick(cfg, 'welcome_popup_video_url', this.defaults.videoUrl),
           youtubeUrl: this.pick(cfg, 'welcome_popup_youtube_url', this.defaults.youtubeUrl),
+          mediaLink: this.pick(cfg, 'welcome_popup_media_link', this.defaults.mediaLink),
+          mediaLinkLabel: this.pick(cfg, 'welcome_popup_media_link_label', this.defaults.mediaLinkLabel),
           celebration: this.pick(cfg, 'welcome_popup_celebration', this.defaults.celebration),
           couponCode: this.pick(cfg, 'welcome_popup_coupon_code', this.defaults.couponCode),
           buttonLabel: this.pick(cfg, 'welcome_popup_button_label', this.defaults.buttonLabel),
@@ -691,6 +754,8 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
       welcome_popup_image_url: this.model.imageUrl,
       welcome_popup_video_url: this.model.videoUrl,
       welcome_popup_youtube_url: this.model.youtubeUrl,
+      welcome_popup_media_link: this.model.mediaLink.trim(),
+      welcome_popup_media_link_label: this.model.mediaLinkLabel.trim(),
       welcome_popup_celebration: this.model.celebration,
       // Retired free-text field: the gift line is built by the server.
       welcome_popup_reward_text: '',
