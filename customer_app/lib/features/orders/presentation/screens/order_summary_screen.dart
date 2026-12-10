@@ -59,6 +59,19 @@ final orderPreviewFetcherProvider =
       };
     });
 
+/// Value of the "Student discount" bill line. Rider-count orders get the
+/// discount when the items are counted, so they don't claim a coupon took it.
+String studentDiscountLabel({
+  required double discount,
+  required bool hasCoupon,
+  required bool awaitingCount,
+}) {
+  if (discount > 0) return '-\u{20B9}${discount.toStringAsFixed(0)}';
+  if (hasCoupon) return 'Coupon used instead';
+  if (awaitingCount) return 'Applied after the count';
+  return '-\u{20B9}0';
+}
+
 class OrderSummaryScreen extends ConsumerStatefulWidget {
   const OrderSummaryScreen({super.key});
 
@@ -1330,15 +1343,19 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                               value: 'FREE',
                               valueColor: context.colors.green,
                             ),
-                            if (isStudentVerified) ...[
+                            // The server's bill decides: show the line
+                            // whenever it gives the discount, even if the
+                            // cached profile hasn't caught up with approval.
+                            if (isStudentVerified || studentDiscount > 0) ...[
                               const SizedBox(height: 6),
                               _PriceRow(
                                 label:
                                     'Student discount (${config.studentDiscountPercent}%)',
-                                value:
-                                    studentDiscount > 0
-                                        ? '-\u{20B9}${studentDiscount.toStringAsFixed(0)}'
-                                        : 'Coupon used instead',
+                                value: studentDiscountLabel(
+                                  discount: studentDiscount,
+                                  hasCoupon: appliedCouponCode != null,
+                                  awaitingCount: flowState.isSkippingItems,
+                                ),
                                 valueColor:
                                     studentDiscount > 0
                                         ? context.colors.green
