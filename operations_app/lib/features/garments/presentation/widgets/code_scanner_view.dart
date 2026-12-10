@@ -45,12 +45,25 @@ class CodeScannerView extends StatefulWidget {
 
 enum _Source { camera, handheld, typed }
 
+/// The text field that has keyboard focus, if any. The focused node's
+/// context is the [Focus] inside [EditableText], so look up from there.
+@visibleForTesting
+EditableTextState? focusedEditableText() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null) return null;
+  if (ctx is StatefulElement && ctx.state is EditableTextState) {
+    return ctx.state as EditableTextState;
+  }
+  return ctx.findAncestorStateOfType<EditableTextState>();
+}
+
 class _CodeScannerViewState extends State<CodeScannerView> {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode, BarcodeFormat.code128],
     detectionSpeed: DetectionSpeed.normal,
   );
   final _typed = TextEditingController();
+  final _typedFocus = FocusNode(debugLabel: 'Type code');
   late final _cameraDebounce = ScanDebouncer(window: widget.repeatWindow);
   final _handheldDebounce = ScanDebouncer(
     window: const Duration(milliseconds: 1200),
@@ -86,6 +99,7 @@ class _CodeScannerViewState extends State<CodeScannerView> {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _controller.dispose();
     _typed.dispose();
+    _typedFocus.dispose();
     super.dispose();
   }
 
@@ -122,11 +136,18 @@ class _CodeScannerViewState extends State<CodeScannerView> {
 
   // Keyboard-mode scanners send characters quickly then Enter. Only act when
   // this screen is in front and no text field has focus, so typing in a code
-  // box still works normally (the box then gets the Enter itself).
+  // box still works normally (the box then gets the Enter itself and is
+  // cleared by its own submit).
   bool _onHardwareKey(KeyEvent e) {
-    if (e is! KeyDownEvent || !_active || !mounted) return false;
-    final focused = FocusManager.instance.primaryFocus?.context?.widget;
-    if (focused is EditableText) return false;
+    if (!_active || !mounted) return false;
+    final editable = focusedEditableText();
+    if (e.logicalKey == LogicalKeyboardKey.backspace) {
+      // Never let Backspace reach the platform, where it can act as "back"
+      // and leave the screen. A text field with something to delete still
+      // gets it (every key handler runs; this only marks it handled).
+      return editable == null || editable.textEditingValue.text.isEmpty;
+    }
+    if (e is! KeyDownEvent || editable != null) return false;
     final now = DateTime.now();
     if (e.logicalKey == LogicalKeyboardKey.enter ||
         e.logicalKey == LogicalKeyboardKey.numpadEnter) {
@@ -142,8 +163,10 @@ class _CodeScannerViewState extends State<CodeScannerView> {
 
   void _submitTyped() {
     final v = _typed.text;
+    // Clear straight away (the check result doesn't matter) and keep the
+    // box focused so the next code can be typed at once.
     _typed.clear();
-    FocusScope.of(context).unfocus();
+    _typedFocus.requestFocus();
     _handle(v, _Source.typed);
   }
 
@@ -248,6 +271,7 @@ class _CodeScannerViewState extends State<CodeScannerView> {
               Expanded(
                 child: TextField(
                   controller: _typed,
+                  focusNode: _typedFocus,
                   textCapitalization: TextCapitalization.characters,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _submitTyped(),
