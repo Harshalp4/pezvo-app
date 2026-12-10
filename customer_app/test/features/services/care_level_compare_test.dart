@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/theme/app_theme.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
@@ -97,6 +98,30 @@ final _iron = ServiceModel.fromJson({
 
 CareLevelModel _lvl(String code) =>
     _iron.careLevels.firstWhere((l) => l.code == code);
+
+/// [_iron] with Express badged "Fastest · 24 hrs" and the given style.
+ServiceModel _badged(String? style) {
+  final json = _iron.toJson();
+  json['careLevels'] = [
+    for (final l in _iron.careLevels)
+      {...l.toJson(), if (l.code == 'express') 'badgeText': 'Fastest · 24 hrs'},
+  ];
+  if (style == null) {
+    json.remove('badgeStyle');
+  } else {
+    json['badgeStyle'] = style;
+  }
+  return ServiceModel.fromJson(json);
+}
+
+Widget _cards(ServiceModel s) => CareLevelCards(
+  service: s,
+  selected: s.careLevels.firstWhere((l) => l.code == 'premium'),
+  standardHours: 48,
+  priceLabel:
+      (l) => 'Shirt ₹${s.priceAt(s.garmentTypes.first, l.code).round()}',
+  onSelected: (_) {},
+);
 
 Widget _wrap(Widget child) => MaterialApp(
   theme: AppTheme.lightTheme,
@@ -214,5 +239,96 @@ void main() {
     await t.pumpAndSettle();
     expect(chosen?.code, 'regular');
     expect(find.text('Compare care levels'), findsNothing);
+  });
+
+  group('badge style', () {
+    test('parses; older servers default to ribbon', () {
+      expect(_badged(null).badgeStyle, CareBadgeStyle.ribbon);
+      expect(_badged('label').badgeStyle, CareBadgeStyle.label);
+      expect(_badged('NONE').badgeStyle, CareBadgeStyle.none);
+      expect(_badged('banner').badgeStyle, CareBadgeStyle.ribbon);
+      expect(
+        ServiceModel.fromJson(_badged('label').toJson()).badgeStyle,
+        CareBadgeStyle.label,
+      );
+    });
+
+    testWidgets('ribbon: corner ribbons, teal and gold for Express', (t) async {
+      await t.pumpWidget(_wrap(_cards(_badged('ribbon'))));
+      expect(t.takeException(), isNull);
+      final ribbons = t.widgetList<CareCornerRibbon>(
+        find.byType(CareCornerRibbon),
+      );
+      expect(ribbons.map((r) => r.text), ['Recommended', 'Fastest · 24 hrs']);
+      expect(ribbons.first.color, AppColors.primary);
+      expect(ribbons.last.color, AppColors.accent);
+      expect(find.text('RECOMMENDED'), findsOneWidget);
+      expect(find.text('FASTEST · 24 HRS'), findsOneWidget);
+      expect(find.byType(CareBadge), findsNothing);
+      // Prices still shown, and the badge is read out.
+      expect(find.text('Shirt ₹22'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Premium, Recommended')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('label: the small chip next to the name', (t) async {
+      await t.pumpWidget(_wrap(_cards(_badged('label'))));
+      expect(find.byType(CareCornerRibbon), findsNothing);
+      expect(find.byType(CareBadge), findsNWidgets(2));
+      expect(find.text('RECOMMENDED'), findsOneWidget);
+    });
+
+    testWidgets('none: no badges at all', (t) async {
+      await t.pumpWidget(_wrap(_cards(_badged('none'))));
+      expect(find.byType(CareCornerRibbon), findsNothing);
+      expect(find.byType(CareBadge), findsNothing);
+      expect(find.text('RECOMMENDED'), findsNothing);
+    });
+
+    for (final style in ['ribbon', 'label', 'none']) {
+      testWidgets('compare sheet follows the $style style', (t) async {
+        t.view.physicalSize = const Size(390 * 3, 900 * 3);
+        t.view.devicePixelRatio = 3;
+        addTearDown(t.view.reset);
+        final s = _badged(style);
+        await t.pumpWidget(
+          _wrap(
+            CareCompareLink(
+              service: s,
+              selected: null,
+              standardHours: 48,
+              onChoose: (_) {},
+            ),
+          ),
+        );
+        await t.tap(find.text('Compare'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(
+          find.text('FASTEST · 24 HRS'),
+          style == 'none' ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byType(CareBadge),
+          style == 'label' ? findsNWidgets(2) : findsNothing,
+        );
+      });
+    }
+
+    testWidgets('the Home selector never shows badges', (t) async {
+      await t.pumpWidget(
+        _wrap(
+          CareLevelSegmented(
+            service: _badged('ribbon'),
+            selected: null,
+            onSelected: (_) {},
+          ),
+        ),
+      );
+      expect(find.byType(CareCornerRibbon), findsNothing);
+      expect(find.text('RECOMMENDED'), findsNothing);
+    });
   });
 }

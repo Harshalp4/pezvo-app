@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
@@ -88,6 +90,82 @@ class CareBadge extends StatelessWidget {
   );
 }
 
+/// Ribbon colour for a level: brand teal, gold for Premium Express.
+Color careRibbonColor(CareLevelModel level) =>
+    level.code == 'express' ? AppColors.accent : AppColors.primary;
+
+/// Diagonal ribbon across the top-right corner of a level card (white bold
+/// uppercase text, e.g. RECOMMENDED). Place it in a [Stack] over the card's
+/// top-right corner; it paints only inside its [size] square.
+class CareCornerRibbon extends StatelessWidget {
+  const CareCornerRibbon({super.key, required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  /// The corner square the ribbon is drawn in.
+  static const double size = 96;
+  static const double _thickness = 18;
+  // Distance of the strip's centre from the corner, along each edge.
+  static const double _inset = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    const length = size * 1.6;
+    return SizedBox.square(
+      dimension: size,
+      child: ClipRect(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              // Strip centre at (size - inset, inset), turned 45°.
+              left: size - _inset - length / 2,
+              top: _inset - _thickness / 2,
+              child: Transform.rotate(
+                angle: math.pi / 4,
+                child: Container(
+                  width: length,
+                  height: _thickness,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 3,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  // Only the middle of the strip is inside the corner.
+                  child: SizedBox(
+                    width: 70,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        text.toUpperCase(),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .6,
+                          color: Colors.white,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Three tappable cards, one per care level of [service]: name, badge,
 /// benefits, turnaround and a price. The selected card has a strong teal
 /// border.
@@ -120,6 +198,12 @@ class CareLevelCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final levels = service.sortedCareLevels;
+    final style = service.badgeStyle;
+    // With a ribbon on any card, every card keeps its price clear of the
+    // corner so the three line up.
+    final ribbonLayout =
+        style == CareBadgeStyle.ribbon &&
+        levels.any((l) => l.badgeText != null);
     return Column(
       children: [
         for (final l in levels)
@@ -127,6 +211,8 @@ class CareLevelCards extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: _CareCard(
               level: l,
+              badgeStyle: style,
+              ribbonLayout: ribbonLayout,
               selected: selected?.code == l.code,
               readyIn: readyInLabel(l, standardHours),
               price: priceLabel(l),
@@ -158,6 +244,8 @@ class CareLevelCards extends StatelessWidget {
 class _CareCard extends StatelessWidget {
   const _CareCard({
     required this.level,
+    required this.badgeStyle,
+    required this.ribbonLayout,
     required this.selected,
     required this.readyIn,
     required this.price,
@@ -166,6 +254,8 @@ class _CareCard extends StatelessWidget {
   });
 
   final CareLevelModel level;
+  final CareBadgeStyle badgeStyle;
+  final bool ribbonLayout;
   final bool selected;
   final String readyIn;
   final String price;
@@ -176,11 +266,23 @@ class _CareCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final coins = level.coinMultiplierLabel;
-    return Semantics(
+    final badge = badgeStyle == CareBadgeStyle.none ? null : level.badgeText;
+    final ribbon = badgeStyle == CareBadgeStyle.ribbon ? badge : null;
+    final chip = badgeStyle == CareBadgeStyle.label ? badge : null;
+    final priceText = Text(
+      price,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        color: selected ? c.primary : c.textPrimary,
+      ),
+    );
+    final card = Semantics(
       button: true,
       selected: selected,
       label: [
         level.name,
+        if (badge != null) badge,
         for (final f in level.features)
           '${f.label} ${f.included ? 'included' : 'not included'}',
         if (price.isNotEmpty) price,
@@ -234,8 +336,7 @@ class _CareCard extends StatelessWidget {
                               color: c.textPrimary,
                             ),
                           ),
-                          if (level.badgeText != null)
-                            CareBadge(level.badgeText!),
+                          if (chip != null) CareBadge(chip),
                         ],
                       ),
                       if (level.features.isNotEmpty) ...[
@@ -275,22 +376,54 @@ class _CareCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (price.isNotEmpty) ...[
+                if (ribbonLayout) ...[
                   const SizedBox(width: 8),
-                  Text(
-                    price,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: selected ? c.primary : c.textPrimary,
-                    ),
+                  // Price at the bottom right, below the corner ribbon.
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 60),
+                        child:
+                            price.isEmpty
+                                ? const SizedBox(width: 48)
+                                : priceText,
+                      ),
+                    ],
                   ),
+                ] else if (price.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  priceText,
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+    if (!ribbonLayout) return card;
+    return Stack(
+      children: [
+        // The Row stretches so the price can sit at the bottom.
+        IntrinsicHeight(child: card),
+        if (ribbon != null)
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.only(
+                  topRight: Radius.circular(16),
+                ),
+                child: CareCornerRibbon(
+                  text: ribbon,
+                  color: careRibbonColor(level),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

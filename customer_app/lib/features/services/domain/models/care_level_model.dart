@@ -1,3 +1,24 @@
+/// How a service's level badges are drawn (admin → Care levels → Badge
+/// style; GET /api/services `badgeStyle`): a diagonal corner [ribbon], a
+/// small [label] chip next to the name, or hidden ([none]).
+enum CareBadgeStyle {
+  ribbon,
+  label,
+  none;
+
+  /// Unknown or missing (older servers) → [ribbon].
+  static CareBadgeStyle parse(Object? raw) {
+    switch (raw?.toString().trim().toLowerCase()) {
+      case 'label':
+        return CareBadgeStyle.label;
+      case 'none':
+        return CareBadgeStyle.none;
+      default:
+        return CareBadgeStyle.ribbon;
+    }
+  }
+}
+
 /// One line of what a care level includes ("Steam press" ✓) or doesn't
 /// ("Hangers" ✗). Comes from GET /api/services careLevels[].features.
 class CareLevelFeature {
@@ -117,8 +138,7 @@ class CareLevelModel {
     'sortOrder': sortOrder,
     'pricePerPiece': pricePerPiece,
     'fromPrice': fromPrice,
-    if (features.isNotEmpty)
-      'features': [for (final f in features) f.toJson()],
+    if (features.isNotEmpty) 'features': [for (final f in features) f.toJson()],
     if (imageUrl != null) 'imageUrl': imageUrl,
   };
 

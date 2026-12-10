@@ -6,7 +6,12 @@ import 'package:pezvo_app/features/services/domain/models/care_level_model.dart'
 import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart'
-    show CareLevelCards, carePricedItems, hoursLabel;
+    show
+        CareBadge,
+        CareLevelCards,
+        careRibbonColor,
+        carePricedItems,
+        hoursLabel;
 
 // Everything here is built from the catalogue (GET /api/services): the
 // ticks and crosses, prices and turnaround of each level. Nothing about what
@@ -147,6 +152,46 @@ class CareTick extends StatelessWidget {
     size: size,
     color: included ? AppColors.green : context.colors.textHint,
   );
+}
+
+/// A level's badge in the Compare table header. The columns are too narrow
+/// for a corner ribbon, so [CareBadgeStyle.ribbon] is the same ribbon as a
+/// flat tab (teal, gold for Premium Express, white uppercase text) and
+/// [CareBadgeStyle.label] is the small chip used next to card names.
+class CompareBadge extends StatelessWidget {
+  const CompareBadge({super.key, required this.level, required this.style});
+
+  final CareLevelModel level;
+  final CareBadgeStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = level.badgeText;
+    if (text == null || style == CareBadgeStyle.none) {
+      return const SizedBox.shrink();
+    }
+    if (style == CareBadgeStyle.label) {
+      return FittedBox(fit: BoxFit.scaleDown, child: CareBadge(text));
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: careRibbonColor(level),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text.toUpperCase(),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+          letterSpacing: .4,
+          color: Colors.white,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
 }
 
 /// "Compare ⓘ" link that opens [showCareCompareSheet].
@@ -365,16 +410,13 @@ class _CareCompareSheetState extends State<CareCompareSheet> {
                                               : c.textPrimary,
                                     ),
                                   ),
-                                  if (l.badgeText != null) ...[
+                                  if (l.badgeText != null &&
+                                      service.badgeStyle !=
+                                          CareBadgeStyle.none) ...[
                                     const SizedBox(height: 3),
-                                    Text(
-                                      l.badgeText!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: GoldTones.ink,
-                                      ),
+                                    CompareBadge(
+                                      level: l,
+                                      style: service.badgeStyle,
                                     ),
                                   ],
                                 ],

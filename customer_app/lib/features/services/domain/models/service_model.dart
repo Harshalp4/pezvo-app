@@ -23,6 +23,9 @@ class ServiceModel {
   /// Care levels (Regular / Premium / Premium Express). Empty when off.
   final List<CareLevelModel> careLevels;
 
+  /// How the levels' badges are drawn (ribbon / label / none).
+  final CareBadgeStyle badgeStyle;
+
   const ServiceModel({
     required this.id,
     required this.name,
@@ -38,6 +41,7 @@ class ServiceModel {
     this.displayName,
     this.careLevelsEnabled = false,
     this.careLevels = const [],
+    this.badgeStyle = CareBadgeStyle.ribbon,
   });
 
   bool get hasTreatments => treatments.isNotEmpty;
@@ -122,6 +126,7 @@ class ServiceModel {
               .map(CareLevelModel.fromJson)
               .where((l) => l.code.isNotEmpty)
               .toList(),
+      badgeStyle: CareBadgeStyle.parse(json['badgeStyle']),
     );
   }
 
@@ -143,6 +148,7 @@ class ServiceModel {
       if (careLevelsEnabled) 'careLevelsEnabled': true,
       if (careLevels.isNotEmpty)
         'careLevels': careLevels.map((l) => l.toJson()).toList(),
+      if (careLevels.isNotEmpty) 'badgeStyle': badgeStyle.name,
     };
   }
 
