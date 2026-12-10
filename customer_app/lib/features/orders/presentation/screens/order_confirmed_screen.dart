@@ -9,6 +9,8 @@ import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/core/widgets/pezvo_button.dart';
 import 'package:pezvo_app/features/orders/presentation/providers/order_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart'
+    show hoursLabel;
 
 /// Booking-confirmed celebration: popper burst → keepable pickup ticket →
 /// "what happens next" timeline → get-ready prep. A grateful, festive moment.
@@ -51,10 +53,14 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
     final coinsEarned = (order?.coinsEarned ?? 0) as int;
 
     final config = ref.watch(appConfigProvider);
+    // Care level booked (e.g. "Premium") and its promised turnaround.
+    final careLevelName = (order?.careLevelName as String?)?.trim();
+    final careHours = order?.careTurnaroundHours as int?;
+    final hasCareLevel = careLevelName != null && careLevelName.isNotEmpty;
     final returnHours =
         order?.isExpressDelivery == true
             ? config.deliveryHoursExpress
-            : config.deliveryHoursStandard;
+            : (careHours ?? config.deliveryHoursStandard);
     final slot = order?.pickupSlot;
     final slotText =
         isUrgent
@@ -74,8 +80,17 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
         if (n != null && n.isNotEmpty) services.add(n);
       }
     }
-    final servicesText =
-        services.isNotEmpty ? services.join(' · ') : 'Your laundry';
+    final servicesText = [
+      services.isNotEmpty ? services.join(' · ') : 'Your laundry',
+      if (hasCareLevel) careLevelName,
+    ].join(' · ');
+    final servicesSub = [
+      if (hasCareLevel && order?.isExpressDelivery != true)
+        'Ready in ${hoursLabel(returnHours)}',
+      isAwaitingCount
+          ? 'Rider counts items at pickup'
+          : 'Ready for expert care',
+    ].join(' · ');
 
     return Stack(
       children: [
@@ -146,13 +161,7 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                     ),
                     if (addressFull.isNotEmpty)
                       _TicketRowData('🏠', addressLabel, addressFull),
-                    _TicketRowData(
-                      '🧺',
-                      servicesText,
-                      isAwaitingCount
-                          ? 'Rider counts items at pickup'
-                          : 'Ready for expert care',
-                    ),
+                    _TicketRowData('🧺', servicesText, servicesSub),
                   ],
                   payLabel:
                       isAwaitingCount
@@ -614,24 +623,27 @@ class _TimelineItem extends StatelessWidget {
             ],
           ),
           const SizedBox(width: 12),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.textPrimary,
+          // Expanded so long lines wrap instead of overflowing.
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
                   ),
-                ),
-                Text(
-                  sub,
-                  style: TextStyle(fontSize: 10.5, color: c.textSecondary),
-                ),
-              ],
+                  Text(
+                    sub,
+                    style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
