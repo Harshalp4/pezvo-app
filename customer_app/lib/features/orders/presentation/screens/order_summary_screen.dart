@@ -367,6 +367,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
       }
     }
+    // Ironing level: the customer must see and confirm it once per booking
+    // before anything is placed (quick-book and Book again land here too).
+    final careService = _pickupCareService();
+    final flow = ref.read(createOrderFlowProvider);
+    if (flow.needsCareLevelSheet(careService)) {
+      final ok = await _askIroningLevel(flow.ironingService(careService)!);
+      if (!ok || !mounted) return;
+    }
+
     if (needsConsent && !_termsAccepted) {
       // Flag the consent card in red inline — clearer than a toast, and it
       // never covers the Place-order button.
@@ -399,6 +408,32 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// Opens "How should we iron your clothes?". Returns false when dismissed.
+  Future<bool> _askIroningLevel(ServiceModel service) async {
+    final flow = ref.read(createOrderFlowProvider);
+    final choice = await showIroningLevelSheet(
+      context,
+      service: service,
+      selected: flow.careLevelFor(service),
+      standardHours: ref.read(appConfigProvider).deliveryHoursStandard,
+      lastTimeCode: flow.lastTimeCareLevel,
+    );
+    if (choice == null || !mounted) return false;
+    final notifier = ref.read(createOrderFlowProvider.notifier);
+    if (choice.declined) {
+      Analytics().track('ironing_declined', {'service_name': service.name});
+      notifier.declineIroning();
+    } else {
+      Analytics().track('care_level_selected', {
+        'service_name': service.name,
+        'level': choice.level!.code,
+        'surface': 'level_sheet',
+      });
+      notifier.setCareLevel(service.id, choice.level!.code);
+    }
+    return true;
   }
 
   // ─── Care & Service Terms consent ───────────────────────────────────────────
@@ -712,9 +747,12 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final careService = firstCareService(
       ref.watch(bookableServicesProvider).valueOrNull ?? const <ServiceModel>[],
     );
+    // The ironing service this booking's level applies to (null: no level
+    // needed, e.g. only dry clean is being sent).
+    final ironing = flowState.ironingService(careService);
     final pickupLevel =
-        flowState.isSkippingItems && careService != null
-            ? flowState.careLevelFor(careService)
+        flowState.isSkippingItems && ironing != null
+            ? flowState.careLevelFor(ironing)
             : null;
     final cartLevels = [
       for (final s in flowState.careServicesInCart)
@@ -904,7 +942,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                               ? 'Express delivery · ${config.deliveryHoursExpress} hrs'
                               : (careHours != null ||
                                   careLevelForDelivery != null)
-                              ? '${careLevelForDelivery != null ? '${careLevelForDelivery.name} · ' : ''}'
+                              ? '${careLevelForDelivery != null ? 'Ironing · ${careLevelForDelivery.name} · ' : ''}'
                                   'Ready in ${hoursLabel(careHours ?? config.deliveryHoursStandard)}'
                               : 'Standard delivery · ${config.deliveryHoursStandard} hrs',
                       onChangeSlot: () => context.push('/order/slots'),
@@ -930,9 +968,19 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // Skip-items flow: show a placeholder explaining the
                     // rider will count at pickup, plus a tap-target to add
                     // items now if the customer wants an exact estimate.
-                    if (flowState.isSkippingItems && careService != null)
+                    // Ironing level: always visible, tap to change.
+                    if (ironing != null &&
+                        flowState.careLevelFor(ironing) != null)
+                      IroningLevelRow(
+                        service: ironing,
+                        level: flowState.careLevelFor(ironing)!,
+                        lastTimeCode: flowState.lastTimeCareLevel,
+                        onChange: () => _askIroningLevel(ironing),
+                      ),
+
+                    if (flowState.isSkippingItems && ironing != null)
                       _PickupCareCard(
-                        service: careService,
+                        service: ironing,
                         selected: pickupLevel,
                         standardHours: config.deliveryHoursStandard,
                         count: _clothesCount,
@@ -941,16 +989,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                           Analytics().track('pickup_clothes_estimate', {
                             'bucket': v.label,
                           });
-                        },
-                        onSelected: (l) {
-                          Analytics().track('care_level_selected', {
-                            'service_name': careService.name,
-                            'level': l.code,
-                            'surface': 'pickup',
-                          });
-                          ref
-                              .read(createOrderFlowProvider.notifier)
-                              .setCareLevel(careService.id, l.code);
                         },
                       ),
 
@@ -2726,7 +2764,7 @@ String? _careSummary({
   ];
   final what = included.isNotEmpty ? included.join(', ') : level.benefits;
   return [
-    what.isEmpty ? level.name : '${level.name}: $what',
+    what.isEmpty ? 'Ironing · ${level.name}' : 'Ironing · ${level.name}: $what',
     'Ready in ${hoursLabel(hours)}',
   ].join(' · ');
 }
@@ -3346,7 +3384,6 @@ class _PickupCareCard extends StatelessWidget {
     required this.standardHours,
     required this.count,
     required this.onCount,
-    required this.onSelected,
   });
 
   final ServiceModel service;
@@ -3354,7 +3391,6 @@ class _PickupCareCard extends StatelessWidget {
   final int standardHours;
   final ClothesCount? count;
   final ValueChanged<ClothesCount> onCount;
-  final ValueChanged<CareLevelModel> onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -3392,40 +3428,6 @@ class _PickupCareCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Care for everything in this pickup',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-              CareCompareLink(
-                service: service,
-                selected: level,
-                standardHours: standardHours,
-                onChoose: onSelected,
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            service.label,
-            style: TextStyle(fontSize: 12, color: c.textSecondary),
-          ),
-          const SizedBox(height: 8),
-          CareLevelCards(
-            service: service,
-            selected: level,
-            standardHours: standardHours,
-            priceLabel: (_) => '',
-            subtitle: (l) => perPieceRates(service, l, take: 1),
-            onSelected: onSelected,
-          ),
           const SizedBox(height: 4),
           Text(
             'About how many clothes?',

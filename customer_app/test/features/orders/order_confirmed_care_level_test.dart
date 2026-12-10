@@ -57,8 +57,9 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _order(level: 'Premium', hours: 72));
-    expect(find.text('Ironing (Steam Press) · Premium'), findsOneWidget);
-    expect(find.textContaining('Ready in 3 days'), findsOneWidget);
+    expect(find.text('Ironing (Steam Press)'), findsOneWidget);
+    expect(find.text('Ironing · Premium'), findsOneWidget);
+    expect(find.text('Ready in 3 days'), findsOneWidget);
     expect(find.textContaining('Fresh back in about 72 hrs'), findsOneWidget);
     // Let the celebration timers finish before teardown.
     await tester.pump(const Duration(seconds: 5));
@@ -68,6 +69,7 @@ void main() {
     await _pump(tester, _order());
     expect(find.text('Ironing (Steam Press)'), findsOneWidget);
     expect(find.textContaining('Ready in'), findsNothing);
+    expect(find.textContaining('Ironing ·'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -56,6 +56,18 @@ class CreateOrderFlowState {
   // for the whole pickup.
   final Map<String, String> careLevels;
 
+  // The customer has seen and confirmed the ironing level in this booking
+  // (tapped a level, or confirmed it in the care level sheet). Until then
+  // Confirm pickup opens the sheet first. In memory only: every new booking
+  // asks again.
+  final bool careLevelConfirmed;
+
+  // "Not sending ironing": no level for this booking, and no sheet.
+  final bool ironingDeclined;
+
+  // Level of the order being repeated ("Same as last time: Premium").
+  final String? lastTimeCareLevel;
+
   const CreateOrderFlowState({
     this.selectedServices = const [],
     this.garmentCounts = const {},
@@ -71,6 +83,9 @@ class CreateOrderFlowState {
     this.couponCode,
     this.treatmentSelections = const {},
     this.careLevels = const {},
+    this.careLevelConfirmed = false,
+    this.ironingDeclined = false,
+    this.lastTimeCareLevel,
   });
 
   CreateOrderFlowState copyWith({
@@ -89,6 +104,9 @@ class CreateOrderFlowState {
     bool clearCoupon = false,
     Map<String, String>? treatmentSelections,
     Map<String, String>? careLevels,
+    bool? careLevelConfirmed,
+    bool? ironingDeclined,
+    String? lastTimeCareLevel,
     bool clearSlot = false,
     bool clearAddress = false,
   }) {
@@ -108,6 +126,9 @@ class CreateOrderFlowState {
       couponCode: clearCoupon ? null : (couponCode ?? this.couponCode),
       treatmentSelections: treatmentSelections ?? this.treatmentSelections,
       careLevels: careLevels ?? this.careLevels,
+      careLevelConfirmed: careLevelConfirmed ?? this.careLevelConfirmed,
+      ironingDeclined: ironingDeclined ?? this.ironingDeclined,
+      lastTimeCareLevel: lastTimeCareLevel ?? this.lastTimeCareLevel,
     );
   }
 
@@ -205,6 +226,27 @@ class CreateOrderFlowState {
           ))
         s,
   ];
+
+  /// The ironing (care level) service this booking's level applies to, or
+  /// null when no level is needed: the customer said they're not sending
+  /// ironing, the basket has no levelled lines, or a booking without items
+  /// lists what's being sent and ironing isn't in it. [careService] is the
+  /// service whose level covers bookings without items.
+  ServiceModel? ironingService(ServiceModel? careService) {
+    // Counted ironing lines always need their level (declining removes them).
+    if (!isSkippingItems) return careServicesInCart.firstOrNull;
+    if (ironingDeclined) return null;
+    if (careService == null || !careService.hasCareLevels) return null;
+    final sending = selectedServices;
+    if (sending.isEmpty || sending.any((s) => s.id == careService.id)) {
+      return careService;
+    }
+    return null;
+  }
+
+  /// Confirm pickup must first show the care level sheet.
+  bool needsCareLevelSheet(ServiceModel? careService) =>
+      !careLevelConfirmed && ironingService(careService) != null;
 
   /// Turnaround of the basket's care levels (the slowest one), or null when
   /// no counted line has a level with its own hours.
@@ -491,6 +533,8 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     if (state.selectedServices.any((s) => s.id == service.id)) return;
     state = state.copyWith(
       selectedServices: [...state.selectedServices, service],
+      // Sending ironing after all: ask for the level again.
+      ironingDeclined: service.hasCareLevels ? false : null,
     );
     _saveToDisk();
   }
@@ -633,9 +677,50 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
 
   /// Chooses the care level for [serviceId]: every line of that service is
   /// repriced at it (and, with no items, it's the level for the pickup).
+  /// A tap on a level counts as the customer's explicit choice.
   void setCareLevel(String serviceId, String code) {
-    if (state.careLevels[serviceId] == code) return;
-    state = state.copyWith(careLevels: {...state.careLevels, serviceId: code});
+    final same = state.careLevels[serviceId] == code;
+    state = state.copyWith(
+      careLevels: same ? null : {...state.careLevels, serviceId: code},
+      careLevelConfirmed: true,
+      ironingDeclined: false,
+    );
+    if (!same) _saveToDisk();
+  }
+
+  /// Pre-selects [code] without counting it as confirmed (e.g. the level of
+  /// the order being repeated); the sheet still asks once.
+  void suggestCareLevel(
+    String serviceId,
+    String code, {
+    bool lastTime = false,
+  }) {
+    state = state.copyWith(
+      careLevels: {...state.careLevels, serviceId: code},
+      lastTimeCareLevel: lastTime ? code : null,
+    );
+    _saveToDisk();
+  }
+
+  /// "Not sending ironing": drops counted ironing lines and books without a
+  /// level.
+  void declineIroning() {
+    _restoreAllowed = false;
+    final cart = state.careServicesInCart;
+    final services =
+        state.selectedServices.where((s) => !s.hasCareLevels).toList();
+    final counts = Map<String, int>.from(state.garmentCounts);
+    for (final s in cart) {
+      for (final g in s.garmentTypes) {
+        counts.remove('${s.id}_${g.id}');
+      }
+    }
+    state = state.copyWith(
+      selectedServices: services,
+      garmentCounts: counts,
+      ironingDeclined: true,
+      careLevelConfirmed: false,
+    );
     _saveToDisk();
   }
 
@@ -671,9 +756,10 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     if (!state.isUrgent && state.selectedSlot == null) {
       throw StateError('No pickup slot selected');
     }
+    final ironing = state.ironingService(careService);
     final pickupLevel =
-        state.isSkippingItems && careService != null
-            ? state.careLevelFor(careService)
+        state.isSkippingItems && ironing != null
+            ? state.careLevelFor(ironing)
             : null;
     return CreateOrderRequest(
       addressId: state.selectedAddress!.id,
@@ -693,7 +779,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       couponCode: state.couponCode,
       acceptedTermsVersion: acceptedTermsVersion,
       careLevel: pickupLevel?.code,
-      careServiceId: pickupLevel == null ? null : careService!.id,
+      careServiceId: pickupLevel == null ? null : ironing!.id,
     );
   }
 

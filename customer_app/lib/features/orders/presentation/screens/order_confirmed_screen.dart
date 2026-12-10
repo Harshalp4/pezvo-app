@@ -80,17 +80,18 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
         if (n != null && n.isNotEmpty) services.add(n);
       }
     }
-    final servicesText = [
-      services.isNotEmpty ? services.join(' · ') : 'Your laundry',
-      if (hasCareLevel) careLevelName,
-    ].join(' · ');
-    final servicesSub = [
-      if (hasCareLevel && order?.isExpressDelivery != true)
-        'Ready in ${hoursLabel(returnHours)}',
-      isAwaitingCount
-          ? 'Rider counts items at pickup'
-          : 'Ready for expert care',
-    ].join(' · ');
+    final servicesText =
+        services.isNotEmpty ? services.join(' · ') : 'Your laundry';
+    final servicesSub =
+        isAwaitingCount
+            ? 'Rider counts items at pickup'
+            : 'Ready for expert care';
+    // The level applies to ironing only, so it says so.
+    final careTitle = hasCareLevel ? 'Ironing · $careLevelName' : null;
+    final careSub =
+        order?.isExpressDelivery == true
+            ? 'Care level for ironing'
+            : 'Ready in ${hoursLabel(returnHours)}';
 
     return Stack(
       children: [
@@ -162,6 +163,8 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                     if (addressFull.isNotEmpty)
                       _TicketRowData('🏠', addressLabel, addressFull),
                     _TicketRowData('🧺', servicesText, servicesSub),
+                    if (careTitle != null)
+                      _TicketRowData('✨', careTitle, careSub),
                   ],
                   payLabel:
                       isAwaitingCount

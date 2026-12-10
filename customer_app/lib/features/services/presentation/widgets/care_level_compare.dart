@@ -6,7 +6,7 @@ import 'package:pezvo_app/features/services/domain/models/care_level_model.dart'
 import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart'
-    show carePricedItems, hoursLabel;
+    show CareLevelCards, carePricedItems, hoursLabel;
 
 // Everything here is built from the catalogue (GET /api/services): the
 // ticks and crosses, prices and turnaround of each level. Nothing about what
@@ -478,6 +478,282 @@ class _CareCompareSheetState extends State<CareCompareSheet> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Ironing level sheet (shown before a booking with ironing is placed) ────
+
+/// What the customer chose in [showIroningLevelSheet]: a level, or
+/// [declined] for "Not sending ironing". The sheet returns null when it is
+/// dismissed (nothing is booked then).
+class IroningChoice {
+  const IroningChoice.level(CareLevelModel this.level) : declined = false;
+  const IroningChoice.decline() : level = null, declined = true;
+  final CareLevelModel? level;
+  final bool declined;
+}
+
+/// "₹22/shirt" for [level] (per piece when the service has no items).
+String levelUnitPrice(ServiceModel service, CareLevelModel level) {
+  final item = representativeItem(service);
+  if (item == null) {
+    final rate =
+        level.pricePerPiece > 0 ? level.pricePerPiece : level.fromPrice;
+    return '${rupees(rate)}/piece';
+  }
+  return '${rupees(service.priceAt(item, level.code))}/${item.name.toLowerCase()}';
+}
+
+/// "How should we iron your clothes?": the level cards with ticks and
+/// crosses and the shirt price, a note that levels are for ironing only,
+/// "Confirm `level`" and a quieter "Not sending ironing".
+Future<IroningChoice?> showIroningLevelSheet(
+  BuildContext context, {
+  required ServiceModel service,
+  required CareLevelModel? selected,
+  required int standardHours,
+  String? lastTimeCode,
+}) {
+  return showModalBottomSheet<IroningChoice>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: context.colors.background,
+    builder:
+        (_) => IroningLevelSheet(
+          service: service,
+          initial: selected ?? service.defaultCareLevel,
+          standardHours: standardHours,
+          lastTimeCode: lastTimeCode,
+        ),
+  );
+}
+
+class IroningLevelSheet extends StatefulWidget {
+  const IroningLevelSheet({
+    super.key,
+    required this.service,
+    required this.initial,
+    required this.standardHours,
+    this.lastTimeCode,
+  });
+
+  final ServiceModel service;
+  final CareLevelModel? initial;
+  final int standardHours;
+  final String? lastTimeCode;
+
+  @override
+  State<IroningLevelSheet> createState() => _IroningLevelSheetState();
+}
+
+class _IroningLevelSheetState extends State<IroningLevelSheet> {
+  late CareLevelModel? _picked = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final service = widget.service;
+    final last =
+        widget.lastTimeCode == null
+            ? null
+            : service.careLevels
+                .where((l) => l.code == widget.lastTimeCode)
+                .firstOrNull;
+    final item = representativeItem(service);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .9,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'How should we iron your clothes?',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    if (last != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Same as last time: ${last.name}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c.primary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    CareLevelCards(
+                      service: service,
+                      selected: _picked,
+                      standardHours: widget.standardHours,
+                      priceLabel:
+                          (l) =>
+                              item == null
+                                  ? levelUnitPrice(service, l)
+                                  : '${item.name} ${rupees(service.priceAt(item, l.code))}',
+                      onSelected: (l) => setState(() => _picked = l),
+                    ),
+                    Text(
+                      'Care levels are for ironing only. Dry clean, home '
+                      'linen, shoes and other services are priced as listed.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(50),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed:
+                    _picked == null
+                        ? null
+                        : () => Navigator.of(
+                          context,
+                        ).pop(IroningChoice.level(_picked!)),
+                child: Text(
+                  _picked == null
+                      ? 'Choose a level'
+                      : 'Confirm ${_picked!.name}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed:
+                  () =>
+                      Navigator.of(context).pop(const IroningChoice.decline()),
+              child: Text(
+                'Not sending ironing',
+                style: TextStyle(color: c.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Ironing: Premium · ₹22/shirt · Change" with the level's ticks and
+/// crosses underneath. Tapping opens the ironing level sheet.
+class IroningLevelRow extends StatelessWidget {
+  const IroningLevelRow({
+    super.key,
+    required this.service,
+    required this.level,
+    required this.onChange,
+    this.lastTimeCode,
+  });
+
+  final ServiceModel service;
+  final CareLevelModel level;
+  final VoidCallback onChange;
+  final String? lastTimeCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = 'Ironing: ${level.name} · ${levelUnitPrice(service, level)}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Material(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onChange,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  button: true,
+                  label: '$text. Change',
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      Icon(Icons.iron_outlined, size: 18, color: c.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'Change',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: c.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (lastTimeCode == level.code) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'Same as last time: ${level.name}',
+                    style: TextStyle(fontSize: 12, color: c.textSecondary),
+                  ),
+                ],
+                if (level.features.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  CareFeatureList(features: level.features, dense: true),
+                ] else if (level.benefits.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    level.benefits,
+                    style: TextStyle(fontSize: 12, color: c.textSecondary),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -25,6 +25,12 @@ import '../../../rewards/presentation/providers/rewards_provider.dart';
 import '../../../services/data/services_repository.dart';
 import '../../../services/domain/models/garment_type_model.dart';
 import '../../../services/domain/models/service_model.dart';
+import '../../../services/presentation/widgets/care_level_compare.dart'
+    show showIroningLevelSheet;
+import '../../../services/presentation/widgets/care_level_picker.dart'
+    show firstCareService;
+import '../../../orders/presentation/screens/service_selection_screen.dart'
+    show bookableServicesProvider;
 import '../../domain/models/ai_models.dart';
 import '../providers/ai_booking_provider.dart';
 import 'bubbles_face.dart';
@@ -1173,9 +1179,47 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
       flow.setCouponCode(_bkCoupon);
 
       final config = ref.read(appConfigProvider);
+      // Ironing level: seen and confirmed before anything is booked, same as
+      // the order summary.
+      ServiceModel? careService;
+      try {
+        careService = firstCareService(
+          await ref.read(bookableServicesProvider.future),
+        );
+      } catch (_) {}
+      if (!mounted) return;
+      final draft = ref.read(createOrderFlowProvider);
+      if (draft.needsCareLevelSheet(careService)) {
+        final ironing = draft.ironingService(careService)!;
+        final choice = await showIroningLevelSheet(
+          context,
+          service: ironing,
+          selected: draft.careLevelFor(ironing),
+          standardHours: config.deliveryHoursStandard,
+        );
+        if (!mounted) return;
+        if (choice == null) {
+          setState(() {
+            _thinking = false;
+            _msgs.add(
+              const _Msg(
+                text: 'No problem. Tap Confirm when you’re ready to book.',
+              ),
+            );
+          });
+          _setMode(BubblesMode.talking);
+          return;
+        }
+        if (choice.declined) {
+          flow.declineIroning();
+        } else {
+          flow.setCareLevel(ironing.id, choice.level!.code);
+        }
+      }
       final flowState = ref.read(createOrderFlowProvider);
       final request = flow.buildRequest(
         acceptedTermsVersion: config.careTermsVersion,
+        careService: careService,
       );
       final order = await ref
           .read(createOrderProvider.notifier)

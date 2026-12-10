@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/services/analytics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart'
+    show firstCareService;
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -457,6 +459,7 @@ class _QuickBookCardState extends ConsumerState<QuickBookCard> {
                       services: plan.services,
                       slot: picked,
                       address: plan.address,
+                      lastCareLevel: plan.careLevelCode,
                     );
                   }
                   : () {
@@ -988,9 +991,26 @@ Future<void> bookWith(
   List<ServiceModel> services = const [],
   SlotModel? slot,
   AddressModel? address,
+  String? lastCareLevel,
 }) async {
   final flow = ref.read(createOrderFlowProvider.notifier);
   flow.clearUncountedServices();
+  // Repeating an order with a care level: pre-select it ("Same as last
+  // time: Premium"). The summary still asks the customer to confirm it.
+  final code = lastCareLevel?.trim().toLowerCase();
+  if (code != null && code.isNotEmpty) {
+    try {
+      final catalog = await ref.read(bookableServicesProvider.future);
+      final care =
+          services
+              .where((s) => s.careLevels.any((l) => l.code == code))
+              .firstOrNull ??
+          firstCareService(catalog);
+      if (care != null && care.careLevels.any((l) => l.code == code)) {
+        flow.suggestCareLevel(care.id, code, lastTime: true);
+      }
+    } catch (_) {}
+  }
   for (final s in services) {
     if (!ref
         .read(createOrderFlowProvider)
@@ -1046,11 +1066,14 @@ class BookAgainPlan {
     required this.address,
     required this.slot,
     required this.lastBill,
+    this.careLevelCode,
   });
   final List<ServiceModel> services;
   final AddressModel address;
   final SlotModel slot;
   final double lastBill;
+  // The repeated order's care level, pre-selected ("Same as last time").
+  final String? careLevelCode;
 }
 
 /// Null when there's nothing to repeat (no delivered order yet, its address
@@ -1092,6 +1115,7 @@ final bookAgainProvider = FutureProvider<BookAgainPlan?>((ref) async {
     address: address,
     slot: sameHour ?? slots.first,
     lastBill: detail.totalAmount,
+    careLevelCode: detail.careLevelCode,
   );
 });
 
@@ -1129,6 +1153,7 @@ Future<void> bookAgainFromOrder(
       services: services,
       slot: slot,
       address: address,
+      lastCareLevel: detail.careLevelCode,
     );
   } catch (_) {
     if (!context.mounted) return;

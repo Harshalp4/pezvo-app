@@ -341,6 +341,8 @@ void main() {
     OrderPreview? preview,
     Map<String, int> counts = const {},
     String? level,
+    List<ServiceModel> sending = const [],
+    String? lastTime,
   }) async {
     SharedPreferences.setMockInitialValues({
       'app_config_cache': jsonEncode(config),
@@ -369,6 +371,10 @@ void main() {
           n.setGarmentCount(serviceId: _ironId, garmentTypeId: g, count: q),
     );
     if (level != null) n.setCareLevel(_ironId, level);
+    for (final svc in sending) {
+      n.addService(svc);
+    }
+    if (lastTime != null) n.suggestCareLevel(_ironId, lastTime, lastTime: true);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
@@ -409,23 +415,18 @@ void main() {
   testWidgets('summary: no items → one level for the pickup', (tester) async {
     final c = await pumpSummary(tester);
     expect(tester.takeException(), isNull);
-    expect(find.text('Care for everything in this pickup'), findsOneWidget);
-    expect(find.text('Shirt ₹22'), findsOneWidget);
-    expect(
-      find.text(
-        'Prices shown for a shirt. Other items vary. Final bill after the '
-        'rider counts; you approve it.',
-      ),
-      findsOneWidget,
-    );
+    // Persistent, tappable ironing row instead of a wall of cards.
+    expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
     expect(find.text('Confirm pickup · Premium'), findsOneWidget);
     // Near the button: what Premium is and that it can change at the door.
     expect(
-      find.text('Premium: Premium benefits · Ready in 48 hrs'),
+      find.text('Ironing · Premium: Premium benefits · Ready in 48 hrs'),
       findsOneWidget,
     );
     expect(
-      find.text('You can change the level at the door before the rider counts.'),
+      find.text(
+        'You can change the level at the door before the rider counts.',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('10–20'));
@@ -444,15 +445,187 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Change → the sheet → Regular.
+    await tester.tap(find.text('Ironing: Premium · ₹22/shirt'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    expect(
+      find.text(
+        'Prices shown for a shirt. Other items vary. Final bill after the '
+        'rider counts; you approve it.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Regular'));
     await tester.pump();
+    await tester.tap(find.text('Confirm Regular'));
+    await tester.pumpAndSettle();
     expect(find.text('Confirm pickup · Regular'), findsOneWidget);
+    expect(c.read(createOrderFlowProvider).careLevelConfirmed, isTrue);
     final req = c
         .read(createOrderFlowProvider.notifier)
         .buildRequest(careService: _iron);
     expect(req.toJson()['careLevel'], 'regular');
     expect(req.toJson()['careServiceId'], _ironId);
     expect(req.items, isEmpty);
+  });
+
+  testWidgets('home quick-book goes through the summary and the level sheet', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final c = ProviderContainer(
+      overrides: [
+        bookableServicesProvider.overrideWith((ref) async => [_iron, _wash]),
+        nextSlotsProvider.overrideWith((ref) async => [_slot()]),
+        homeAddressesProvider.overrideWith((ref) async => const [_guidAddress]),
+        couponsProvider.overrideWith((ref) async => const []),
+        activePromosProvider.overrideWith((ref) async => const []),
+        carePreferencesProvider.overrideWith((ref) async => const []),
+        bookAgainProvider.overrideWith((ref) async => null),
+        orderPreviewFetcherProvider.overrideWithValue((_) async => null),
+      ],
+    );
+    addTearDown(c.dispose);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder:
+              (context, _) => Scaffold(
+                body: QuickBookCard(
+                  onMoreTimes: () {},
+                  // Same as HomeScreen: quick-book always opens the summary.
+                  onContinue: (_) => context.push('/order/summary'),
+                ),
+              ),
+        ),
+        GoRoute(
+          path: '/order/summary',
+          builder: (_, _) => const OrderSummaryScreen(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp.router(
+          theme: AppTheme.lightTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Home's header keeps the saved addresses loaded.
+    c.listen(homeAddressesProvider, (_, _) {});
+    await tester.runAsync(() => c.read(homeAddressesProvider.future));
+    await tester.tap(find.textContaining('Book pickup ·'));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(OrderSummaryScreen), findsOneWidget);
+    expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+  });
+
+  testWidgets('Confirm pickup asks for the ironing level once', (tester) async {
+    final c = await pumpSummary(tester);
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    expect(
+      find.text(
+        'Care levels are for ironing only. Dry clean, home linen, shoes and '
+        'other services are priced as listed.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Not sending ironing'), findsOneWidget);
+    await tester.tap(find.text('Confirm Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(c.read(createOrderFlowProvider).careLevelConfirmed, isTrue);
+    // Seen once: the next tap goes straight on.
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+  });
+
+  testWidgets('dismissing the level sheet books nothing', (tester) async {
+    final c = await pumpSummary(tester);
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10)); // outside the sheet
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(c.read(createOrderFlowProvider).careLevelConfirmed, isFalse);
+  });
+
+  testWidgets('"Not sending ironing" books without a level', (tester) async {
+    final c = await pumpSummary(tester);
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not sending ironing'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ironing: '), findsNothing);
+    final req = c
+        .read(createOrderFlowProvider.notifier)
+        .buildRequest(careService: _iron);
+    expect(req.toJson()['careLevel'], isNull);
+  });
+
+  testWidgets('no sheet and no level row when ironing is not being sent', (
+    tester,
+  ) async {
+    final c = await pumpSummary(tester, sending: [_wash]);
+    expect(find.textContaining('Ironing: '), findsNothing);
+    expect(
+      find.text(
+        'You can change the level at the door before the rider counts.',
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.text('Confirm pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(
+      c
+          .read(createOrderFlowProvider.notifier)
+          .buildRequest(careService: _iron)
+          .toJson()['careLevel'],
+      isNull,
+    );
+  });
+
+  testWidgets('ironing items: the row shows and the sheet asks on confirm', (
+    tester,
+  ) async {
+    await pumpSummary(tester, counts: {_shirt: 3});
+    expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+  });
+
+  testWidgets('Book again pre-selects last time\'s level and still asks', (
+    tester,
+  ) async {
+    final c = await pumpSummary(tester, lastTime: 'regular');
+    expect(find.text('Ironing: Regular · ₹15/shirt'), findsOneWidget);
+    expect(find.text('Same as last time: Regular'), findsOneWidget);
+    expect(c.read(createOrderFlowProvider).careLevelConfirmed, isFalse);
+    await tester.tap(find.text('Confirm pickup · Regular'));
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    expect(find.text('Same as last time: Regular'), findsNWidgets(2));
+    expect(find.text('Confirm Regular'), findsOneWidget);
   });
 
   testWidgets('summary fallback: below the minimum shows the top-up', (

@@ -82,7 +82,7 @@ class HomeCareSelector extends ConsumerWidget {
             CareFeatureList(features: selected.features, dense: true),
             const SizedBox(height: 4),
             Text(
-              readyInLabel(selected, standard),
+              'Ironing · ${selected.name} · ${readyInLabel(selected, standard)}',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -93,6 +93,7 @@ class HomeCareSelector extends ConsumerWidget {
             const SizedBox(height: 6),
             Text(
               [
+                'Ironing · ${selected.name}',
                 if (selected.benefits.isNotEmpty) selected.benefits,
                 readyInLabel(selected, standard),
               ].join(' · '),
