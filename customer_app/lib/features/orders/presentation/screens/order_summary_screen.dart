@@ -1004,13 +1004,21 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // items now if the customer wants an exact estimate.
                     // A plain message about ironing (the level modal only
                     // opens on Confirm pickup).
-                    if (careService != null && careService.hasCareLevels)
+                    // The "not included" card follows the admin's
+                    // no-ironing reminder setting, like the modal.
+                    if (careService != null &&
+                        careService.hasCareLevels &&
+                        (ironing != null || config.careNoIroningReminder))
                       _IroningNotice(
                         included: ironing != null,
                         levelName:
                             ironing == null
                                 ? null
                                 : flowState.careLevelFor(ironing)?.name,
+                        willAsk: flowState.shouldAskCareLevel(
+                          careService,
+                          config.careLevelPrompt,
+                        ),
                       ),
                     // Ironing level: always visible, tap to change.
                     if (ironing != null &&
@@ -3522,10 +3530,17 @@ class _PickupCareCard extends StatelessWidget {
 /// One line at the top of the order details so nobody is unsure about
 /// ironing: what level it will be, or that ironing isn't in this order.
 class _IroningNotice extends StatelessWidget {
-  const _IroningNotice({required this.included, this.levelName});
+  const _IroningNotice({
+    required this.included,
+    this.levelName,
+    this.willAsk = true,
+  });
 
   final bool included;
   final String? levelName;
+
+  /// The level modal still opens on Confirm pickup (admin care_level_prompt).
+  final bool willAsk;
 
   @override
   Widget build(BuildContext context) {
@@ -3533,8 +3548,8 @@ class _IroningNotice extends StatelessWidget {
     final text =
         included
             ? 'Ironing in this order: ${levelName ?? 'choose a level'}. '
-                'Care levels are for ironing only. You\'ll confirm the level '
-                'before booking.'
+                'Care levels are for ironing only.'
+                '${willAsk ? ' You\'ll confirm the level before booking.' : ''}'
             : 'Ironing is not included in this order. Your clothes come back '
                 'cleaned as listed, not ironed.';
     return Padding(

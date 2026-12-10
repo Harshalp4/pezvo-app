@@ -400,11 +400,6 @@ void main() {
       level: 'regular',
     );
     expect(tester.takeException(), isNull);
-    // Default prompt (always): the modal asks once even though Regular was
-    // picked on the service page, with Regular pre-selected.
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirm Regular'));
-    await tester.pumpAndSettle();
     expect(find.text('Ironing (Steam Press) · Regular'), findsOneWidget);
     expect(find.text('Make it Premium for ₹28 more'), findsOneWidget);
     expect(find.textContaining('Earn 2× coins'), findsOneWidget);
@@ -724,6 +719,14 @@ void main() {
   ) async {
     final c = await pumpSummary(tester, level: 'express');
     await tester.pumpAndSettle();
+    // Never on open; on Confirm pickup, with the Home pick pre-selected.
+    expect(find.text('How should we iron your clothes?'), findsNothing);
+    expect(
+      find.textContaining("You'll confirm the level before booking."),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Confirm pickup · Premium Express'));
+    await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsOneWidget);
     expect(find.text('Confirm Premium Express'), findsOneWidget);
     await tester.tap(find.text('Confirm Premium Express'));
@@ -753,6 +756,8 @@ void main() {
   testWidgets('prompt if_not_chosen: no pick yet still asks', (tester) async {
     await pumpSummary(tester, config: {'care_level_prompt': 'if_not_chosen'});
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm pickup · Premium'));
+    await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsOneWidget);
   });
 
@@ -761,6 +766,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
     expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
+    expect(
+      find.textContaining('Ironing in this order: Premium.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining("You'll confirm the level"), findsNothing);
     await tester.tap(find.text('Confirm pickup · Premium'));
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsNothing);
@@ -785,6 +795,11 @@ void main() {
       tester,
       config: {'care_no_ironing_reminder': 'off'},
       sending: [_wash],
+    );
+    // No "not included" card either.
+    expect(
+      find.textContaining('Ironing is not included in this order.'),
+      findsNothing,
     );
     await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
