@@ -20,6 +20,7 @@ import 'package:pezvo_app/features/orders/presentation/screens/service_selection
     show bookableServicesProvider;
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_compare.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/corner_sash.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 
@@ -952,14 +953,35 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         ),
         if (service.hasCareLevels) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-            child: Text(
-              'How should we care for them?',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: c.textPrimary,
-              ),
+            padding: const EdgeInsets.fromLTRB(4, 8, 0, 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'How should we care for them?',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
+                CareCompareLink(
+                  service: service,
+                  selected: careLevel,
+                  standardHours: config.deliveryHoursStandard,
+                  onChoose: (l) {
+                    Analytics().track('care_level_selected', {
+                      'service_name': service.name,
+                      'level': l.code,
+                      'surface': 'compare',
+                    });
+                    ref
+                        .read(createOrderFlowProvider.notifier)
+                        .setCareLevel(service.id, l.code);
+                  },
+                ),
+              ],
             ),
           ),
           CareLevelCards(

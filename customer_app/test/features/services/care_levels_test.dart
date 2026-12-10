@@ -410,8 +410,24 @@ void main() {
     final c = await pumpSummary(tester);
     expect(tester.takeException(), isNull);
     expect(find.text('Care for everything in this pickup'), findsOneWidget);
-    expect(find.text('Shirt ₹22 · Pant ₹22'), findsOneWidget);
+    expect(find.text('Shirt ₹22'), findsOneWidget);
+    expect(
+      find.text(
+        'Prices shown for a shirt. Other items vary. Final bill after the '
+        'rider counts; you approve it.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Confirm pickup · Premium'), findsOneWidget);
+    // Near the button: what Premium is and that it can change at the door.
+    expect(
+      find.text('Premium: Premium benefits · Ready in 48 hrs'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('You can change the level at the door before the rider counts.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('10–20'));
     await tester.pump();
     // The selected count chip is brand teal, not Material's default purple.

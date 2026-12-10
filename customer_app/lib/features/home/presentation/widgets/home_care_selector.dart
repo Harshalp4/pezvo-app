@@ -7,6 +7,8 @@ import 'package:pezvo_app/features/orders/presentation/providers/create_order_pr
 import 'package:pezvo_app/features/orders/presentation/screens/service_selection_screen.dart'
     show bookableServicesProvider;
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_compare.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
 
 /// "How should we care for your clothes?" on home: a 3-way segmented control
@@ -28,18 +30,41 @@ class HomeCareSelector extends ConsumerWidget {
       createOrderFlowProvider.select((f) => f.careLevelFor(service)),
     );
     final standard = ref.watch(appConfigProvider).deliveryHoursStandard;
+    void choose(CareLevelModel l, String surface) {
+      Analytics().track('care_level_selected', {
+        'service_name': service.name,
+        'level': l.code,
+        'surface': surface,
+      });
+      ref
+          .read(createOrderFlowProvider.notifier)
+          .setCareLevel(service.id, l.code);
+    }
+
     return Padding(
       padding: margin,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'How should we care for your clothes?',
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'How should we care for your clothes?',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              CareCompareLink(
+                service: service,
+                selected: selected,
+                standardHours: standard,
+                onChoose: (l) => choose(l, 'home_compare'),
+              ),
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -50,18 +75,21 @@ class HomeCareSelector extends ConsumerWidget {
           CareLevelSegmented(
             service: service,
             selected: selected,
-            onSelected: (l) {
-              Analytics().track('care_level_selected', {
-                'service_name': service.name,
-                'level': l.code,
-                'surface': 'home',
-              });
-              ref
-                  .read(createOrderFlowProvider.notifier)
-                  .setCareLevel(service.id, l.code);
-            },
+            onSelected: (l) => choose(l, 'home'),
           ),
-          if (selected != null) ...[
+          if (selected != null && selected.features.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            CareFeatureList(features: selected.features, dense: true),
+            const SizedBox(height: 4),
+            Text(
+              readyInLabel(selected, standard),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c.textSecondary,
+              ),
+            ),
+          ] else if (selected != null) ...[
             const SizedBox(height: 6),
             Text(
               [

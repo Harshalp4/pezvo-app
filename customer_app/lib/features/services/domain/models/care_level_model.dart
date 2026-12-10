@@ -1,3 +1,34 @@
+/// One line of what a care level includes ("Steam press" ✓) or doesn't
+/// ("Hangers" ✗). Comes from GET /api/services careLevels[].features.
+class CareLevelFeature {
+  final String label;
+  final bool included;
+  const CareLevelFeature(this.label, this.included);
+
+  static List<CareLevelFeature> listFrom(Object? json) {
+    if (json is! List) return const [];
+    return [
+      for (final f in json)
+        if (f is Map && (f['label'] as String? ?? '').trim().isNotEmpty)
+          CareLevelFeature(
+            (f['label'] as String).trim(),
+            f['included'] as bool? ?? true,
+          ),
+    ];
+  }
+
+  Map<String, dynamic> toJson() => {'label': label, 'included': included};
+
+  @override
+  bool operator ==(Object other) =>
+      other is CareLevelFeature &&
+      other.label == label &&
+      other.included == included;
+
+  @override
+  int get hashCode => Object.hash(label, included);
+}
+
 /// One care level of a service ("Regular", "Premium", "Premium Express").
 /// Everything here comes from GET /api/services — names, benefits, prices,
 /// hours, coin multipliers, the badge and which level is the default.
@@ -26,6 +57,13 @@ class CareLevelModel {
   /// Cheapest item at this level ("from ₹X").
   final double fromPrice;
 
+  /// What the level includes / doesn't, in display order (may be empty on
+  /// older servers: then [benefits] is shown instead).
+  final List<CareLevelFeature> features;
+
+  /// Optional before/after picture for the compare sheet.
+  final String? imageUrl;
+
   const CareLevelModel({
     this.id = '',
     required this.code,
@@ -39,6 +77,8 @@ class CareLevelModel {
     this.sortOrder = 0,
     this.pricePerPiece = 0,
     this.fromPrice = 0,
+    this.features = const [],
+    this.imageUrl,
   });
 
   factory CareLevelModel.fromJson(Map<String, dynamic> json) {
@@ -56,6 +96,11 @@ class CareLevelModel {
       sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
       pricePerPiece: (json['pricePerPiece'] as num?)?.toDouble() ?? 0,
       fromPrice: (json['fromPrice'] as num?)?.toDouble() ?? 0,
+      features: CareLevelFeature.listFrom(json['features']),
+      imageUrl:
+          (json['imageUrl'] as String?)?.trim().isNotEmpty == true
+              ? (json['imageUrl'] as String).trim()
+              : null,
     );
   }
 
@@ -72,6 +117,9 @@ class CareLevelModel {
     'sortOrder': sortOrder,
     'pricePerPiece': pricePerPiece,
     'fromPrice': fromPrice,
+    if (features.isNotEmpty)
+      'features': [for (final f in features) f.toJson()],
+    if (imageUrl != null) 'imageUrl': imageUrl,
   };
 
   /// "2×" / "1.5×" for coin multipliers above 1, else null.

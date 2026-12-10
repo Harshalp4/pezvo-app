@@ -6,6 +6,7 @@ import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_compare.dart';
 
 /// "48 hrs", or "3 days" for whole days past two.
 String hoursLabel(int hours) =>
@@ -99,11 +100,15 @@ class CareLevelCards extends StatelessWidget {
     required this.priceLabel,
     required this.onSelected,
     this.subtitle,
+    this.showPriceNote = true,
   });
 
   final ServiceModel service;
   final CareLevelModel? selected;
   final int standardHours;
+
+  /// "Prices shown for a shirt. Other items vary. …" under the cards.
+  final bool showPriceNote;
 
   /// Price text on the right of each card (e.g. "Shirt ₹22").
   final String Function(CareLevelModel level) priceLabel;
@@ -131,6 +136,18 @@ class CareLevelCards extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 onSelected(l);
               },
+            ),
+          ),
+        if (showPriceNote)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Text(
+              carePriceNote(service),
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: context.colors.textSecondary,
+              ),
             ),
           ),
       ],
@@ -164,6 +181,8 @@ class _CareCard extends StatelessWidget {
       selected: selected,
       label: [
         level.name,
+        for (final f in level.features)
+          '${f.label} ${f.included ? 'included' : 'not included'}',
         if (price.isNotEmpty) price,
         if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
         readyIn,
@@ -219,7 +238,10 @@ class _CareCard extends StatelessWidget {
                             CareBadge(level.badgeText!),
                         ],
                       ),
-                      if (level.benefits.isNotEmpty) ...[
+                      if (level.features.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        CareFeatureList(features: level.features),
+                      ] else if (level.benefits.isNotEmpty) ...[
                         const SizedBox(height: 3),
                         Text(
                           level.benefits,

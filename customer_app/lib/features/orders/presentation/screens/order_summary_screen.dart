@@ -43,6 +43,7 @@ import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_compare.dart';
 
 export 'package:pezvo_app/features/rewards/domain/best_coupon.dart'
     show couponDiscountFor;
@@ -1558,6 +1559,19 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
               missingAddress: missingAddress,
               isAwaitingCount: flowState.isSkippingItems,
               careLevelName: pickupLevel?.name,
+              careSummary: _careSummary(
+                level: careLevelForDelivery,
+                service:
+                    flowState.isSkippingItems
+                        ? careService
+                        : flowState.careServicesInCart
+                            .where((s) => flowState.careLevelFor(s) != null)
+                            .firstOrNull,
+                hours: careHours ?? config.deliveryHoursStandard,
+              ),
+              showChangeAtDoor:
+                  pickupLevel != null ||
+                  flowState.careServicesInCart.isNotEmpty,
               onPayCash: () => _placeOrder(toPay),
               onSelectSlot: () => context.push('/order/slots'),
               onSelectAddress: () => context.push('/order/address'),
@@ -2694,14 +2708,43 @@ class _PriceRow extends StatelessWidget {
 
 // ─── Payment bar ─────────────────────────────────────────────────────────────
 
+/// "Premium: Steam press, Crisp collar & cuffs, … · Ready in 48 hrs" for the
+/// chosen level, from the catalogue's features (benefits on older servers).
+String? _careSummary({
+  required CareLevelModel? level,
+  required ServiceModel? service,
+  required int hours,
+}) {
+  if (level == null) return null;
+  final features =
+      service == null
+          ? level.features
+          : resolvedFeatures(level, service.sortedCareLevels);
+  final included = [
+    for (final f in features)
+      if (f.included) f.label,
+  ];
+  final what = included.isNotEmpty ? included.join(', ') : level.benefits;
+  return [
+    what.isEmpty ? level.name : '${level.name}: $what',
+    'Ready in ${hoursLabel(hours)}',
+  ].join(' · ');
+}
+
 class _PaymentBar extends StatelessWidget {
   final double total;
   final bool isReady, isBusy, missingSlot, missingAddress, isAwaitingCount;
   // Level chosen for a booking without items ("Confirm pickup · Premium").
   final String? careLevelName;
+  // What the chosen level includes and its turnaround (see _careSummary).
+  final String? careSummary;
+  // "You can change the level at the door…" when a care level applies.
+  final bool showChangeAtDoor;
   final VoidCallback onPayCash, onSelectSlot, onSelectAddress;
   const _PaymentBar({
     this.careLevelName,
+    this.careSummary,
+    this.showChangeAtDoor = false,
     required this.total,
     required this.isReady,
     required this.isBusy,
@@ -2723,6 +2766,33 @@ class _PaymentBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (careSummary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  careSummary!,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              ),
+            if (showChangeAtDoor)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  'You can change the level at the door before the rider counts.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ),
             // Helper line sits above the button so the bar stays short.
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -3322,13 +3392,25 @@ class _PickupCareCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            'Care for everything in this pickup',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Care for everything in this pickup',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              CareCompareLink(
+                service: service,
+                selected: level,
+                standardHours: standardHours,
+                onChoose: onSelected,
+              ),
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -3341,7 +3423,7 @@ class _PickupCareCard extends StatelessWidget {
             selected: level,
             standardHours: standardHours,
             priceLabel: (_) => '',
-            subtitle: (l) => perPieceRates(service, l),
+            subtitle: (l) => perPieceRates(service, l, take: 1),
             onSelected: onSelected,
           ),
           const SizedBox(height: 4),
