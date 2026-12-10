@@ -18,6 +18,15 @@ public static class OrderEndpoints
             return result.ToResult();
         }).WithValidation<CreateOrderRequest>().RequireRateLimiting("orders");
 
+        // POST /api/orders/preview — same body as POST /api/orders. Returns the
+        // bill exactly as placing the order would compute it (minimum-order
+        // top-up, discounts, wallet, care levels) without saving anything.
+        group.MapPost("/preview", async (ClaimsPrincipal user, CreateOrderRequest request, IOrderService orderService) =>
+        {
+            var result = await orderService.PreviewOrderAsync(user.GetUserId(), request);
+            return result.ToResult();
+        }).WithValidation<CreateOrderRequest>();
+
         group.MapGet("/", async (ClaimsPrincipal user, int page, int pageSize, IOrderService orderService) =>
         {
             var result = await orderService.GetUserOrdersAsync(user.GetUserId(), page > 0 ? page : 1, pageSize > 0 ? Math.Min(pageSize, 50) : 10);

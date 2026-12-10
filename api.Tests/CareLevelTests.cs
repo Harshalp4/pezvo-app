@@ -396,6 +396,69 @@ public class CareLevelDbTests
         Assert.Equal(2 * CareLevelPricing.CoinsEarned(400m, pct, cpr), CareLevelPricing.CoinsEarned(400m, pct, cpr, 2m));
     }
 
+    [Fact]
+    public async Task Preview_matches_the_placed_bill_including_minimum_order_top_up()
+    {
+        await SetConfigAsync("min_order_value", "299");
+        var (userId, addressId) = await NewCustomerAsync();
+        await using (var db0 = _pg.NewContext())
+        {
+            var u = await db0.Users.FirstAsync(x => x.Id == userId);
+            u.CoinBalance = 1000;
+            await db0.SaveChangesAsync();
+        }
+        var pantId = Guid.Parse("70000000-0000-0002-0000-000000000002");
+        var request = Booking(addressId,
+            new OrderItemRequest(SteamPressId, ShirtId, 3),
+            new OrderItemRequest(SteamPressId, pantId, 1)) with { CoinsToRedeem = 100 };
+
+        await using var db = _pg.NewContext();
+        var svc = NewOrderService(db);
+        var ordersBefore = await db.Orders.CountAsync(o => o.UserId == userId);
+
+        var preview = await svc.PreviewOrderAsync(userId, request);
+        Assert.True(preview.IsSuccess, preview.Error);
+        var p = preview.Value!;
+        Assert.Equal(76m, p.ItemsSubtotal);          // 3 × ₹19 + 1 × ₹19
+        Assert.Equal(299m, p.MinOrderValue);
+        Assert.Equal(223m, p.MinOrderTopUp);
+        Assert.Equal(299m, p.SubTotal);             // discounts run on the raised amount
+        Assert.Equal(4, p.Lines.Sum(l => l.Quantity));
+
+        // Nothing saved or redeemed by the preview.
+        await using (var check = _pg.NewContext())
+        {
+            Assert.Equal(ordersBefore, await check.Orders.CountAsync(o => o.UserId == userId));
+            Assert.Equal(1000, (await check.Users.FirstAsync(x => x.Id == userId)).CoinBalance);
+        }
+
+        // Placing the same order charges exactly the previewed bill.
+        await using var db2 = _pg.NewContext();
+        var placed = await NewOrderService(db2).CreateOrderAsync(userId, request);
+        Assert.True(placed.IsSuccess, placed.Error);
+        Assert.Equal(p.SubTotal, placed.Value!.SubTotal);
+        Assert.Equal(p.CoinDiscount, placed.Value.CoinDiscount);
+        Assert.Equal(p.TotalAmount, placed.Value.TotalAmount);
+        Assert.True(p.CoinDiscount > 0);
+
+        await SetConfigAsync("min_order_value", "0");
+    }
+
+    [Fact]
+    public async Task Preview_prices_care_levels_like_booking()
+    {
+        var (userId, addressId) = await NewCustomerAsync();
+        await using var db = _pg.NewContext();
+        var r = await NewOrderService(db).PreviewOrderAsync(userId, Booking(addressId,
+            new OrderItemRequest(SteamPressId, ShirtId, 2, CareLevel: "express")));
+        Assert.True(r.IsSuccess, r.Error);
+        Assert.Equal(64m, r.Value!.ItemsSubtotal);
+        Assert.Equal("express", r.Value.CareLevelCode);
+        Assert.Equal(24, r.Value.CareTurnaroundHours);
+        Assert.True(r.Value.IsExpressDelivery);
+        Assert.Equal("Premium Express", r.Value.Lines.Single().CareLevelName);
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────
 
     private static async Task<(Service, GarmentType)> IronAndShirtAsync(AppDbContext db) =>

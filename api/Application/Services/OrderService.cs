@@ -73,8 +73,25 @@ public class OrderService : IOrderService
     public Task<Result<OrderDetailDto>> CreateOrderAsync(Guid userId, CreateOrderRequest request)
         => CreateOrderCoreAsync(userId, request);
 
-    private async Task<Result<OrderDetailDto>> CreateOrderCoreAsync(Guid userId, CreateOrderRequest request, Lead? attributionLead = null, Guid? attributionOperatorId = null)
+    /// <summary>
+    /// Price an order exactly as placing it would — the same code path
+    /// (CreateOrderCoreAsync) inside a transaction that is rolled back, so the
+    /// app's order summary can never disagree with the bill (minimum-order
+    /// top-up, coins, student / admin / coupon discounts, express, urgent fee,
+    /// wallet, care levels). Nothing is saved, redeemed or notified.
+    /// </summary>
+    public async Task<Result<OrderPreviewDto>> PreviewOrderAsync(Guid userId, CreateOrderRequest request)
     {
+        OrderPreviewDto? preview = null;
+        var result = await CreateOrderCoreAsync(userId, request, previewSink: p => preview = p);
+        if (preview != null) return Result<OrderPreviewDto>.Success(preview);
+        return Result<OrderPreviewDto>.Failure(result.Error ?? "Could not price this order.", result.StatusCode == 0 ? 400 : result.StatusCode);
+    }
+
+    private async Task<Result<OrderDetailDto>> CreateOrderCoreAsync(Guid userId, CreateOrderRequest request, Lead? attributionLead = null, Guid? attributionOperatorId = null,
+        Action<OrderPreviewDto>? previewSink = null)
+    {
+        var isPreview = previewSink != null;
         await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
         try
         {
@@ -91,7 +108,7 @@ public class OrderService : IOrderService
             // Stops a bot (or a person) from spamming false bookings. All knobs
             // are admin-editable via AppConfig; the allowlist exempts testing.
             var og = await LoadOrderGuardAsync();
-            if (og.Enabled && !og.AllowlistUserIds.Contains(userId))
+            if (!isPreview && og.Enabled && !og.AllowlistUserIds.Contains(userId))
             {
                 var activeCount = await _context.Orders.CountAsync(o =>
                     o.UserId == userId
@@ -127,7 +144,8 @@ public class OrderService : IOrderService
                     return Result<OrderDetailDto>.Failure($"Sorry, we don't serve pincode {address.Pincode} yet. Please use an address in our service area.");
             }
 
-            var orderNumber = await _orderRepo.GenerateOrderNumberAsync();
+            // Preview never burns an order number (sequences ignore rollback).
+            var orderNumber = isPreview ? "PREVIEW" : await _orderRepo.GenerateOrderNumberAsync();
 
             // Calculate items and subtotal
             var items = new List<OrderItem>();
@@ -166,6 +184,7 @@ public class OrderService : IOrderService
             // rider finalizes the garment count. Here we only validate + reserve
             // the coupon/coins INTENT.
             var isSkipItems = items.Count == 0;
+            var itemsSubtotal = subTotal;
 
             // Global minimum order value (service-charge floor) applies to
             // add-items orders now; skip-count orders get the same floor applied
@@ -358,7 +377,7 @@ public class OrderService : IOrderService
                     o.PickupSlotId == slot.Id &&
                     o.PickupDate == request.PickupDate.Value &&
                     o.Status != OrderStatus.Cancelled);
-                if (booked >= slot.MaxOrders)
+                if (booked >= slot.MaxOrders && !isPreview)
                     return Result<OrderDetailDto>.Failure("Pickup slot is full for the selected date.");
             }
 
@@ -476,6 +495,40 @@ public class OrderService : IOrderService
             }
 
             await _orderRepo.SaveChangesAsync();
+
+            if (isPreview)
+            {
+                var coinPricing = pricing;
+                previewSink!(new OrderPreviewDto(
+                    ItemsSubtotal: itemsSubtotal,
+                    MinOrderValue: pricing.MinOrderValue,
+                    MinOrderTopUp: subTotal - itemsSubtotal,
+                    SubTotal: order.SubTotal,
+                    CoinDiscount: order.CoinDiscount,
+                    CoinsRedeemed: order.CoinsRedeemed,
+                    StudentDiscount: order.StudentDiscount,
+                    AdminDiscount: order.AdminDiscount,
+                    CouponDiscount: order.CouponDiscount,
+                    ExpressCharge: order.ExpressCharge,
+                    UrgentFee: order.UrgentFee,
+                    WalletDiscount: order.WalletDiscount,
+                    TotalAmount: order.TotalAmount,
+                    IsExpressDelivery: order.IsExpressDelivery,
+                    IsAwaitingCount: order.IsAwaitingCount,
+                    IsGoldenHour: order.IsGoldenHour,
+                    GoldenHourCoins: order.GoldenHourCoins,
+                    CoinsToEarn: CareLevelPricing.CoinsEarned(order.TotalAmount, coinPricing.CoinEarnPercent,
+                        coinPricing.CoinsPerRupee, OrderCoinMultiplier(order)),
+                    CareLevelCode: order.CareLevelCode,
+                    CareLevelName: order.CareLevelName,
+                    CareTurnaroundHours: order.CareTurnaroundHours,
+                    Lines: items.Select(i => new OrderPreviewLineDto(i.ServiceId, i.GarmentTypeId, i.ServiceName,
+                        i.GarmentTypeName, i.CareLevelCode, i.TreatmentName, i.Quantity, i.PricePerPiece, i.Subtotal)).ToList()));
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+                return Result<OrderDetailDto>.Failure("preview");
+            }
+
             await transaction.CommitAsync();
 
             _logger.LogInformation("Order {OrderNumber} created for user {UserId}", orderNumber, userId);

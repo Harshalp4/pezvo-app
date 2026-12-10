@@ -180,3 +180,35 @@ public record ChangeOrderAddressRequest(Guid AddressId);
 public record RepeatOrderRequest(Guid OriginalOrderId, Guid AddressId, Guid? PickupSlotId, DateOnly? PickupDate, Guid? InstallationId = null);
 
 public record OrderRatingRequest(int Rating, string? Comment);
+
+// POST /api/orders/preview — the bill exactly as placing this order would
+// compute it (same server code, rolled back). MinOrderTopUp > 0 when the items
+// are below the minimum order value and SubTotal was raised to it; every
+// discount, the wallet and TotalAmount are computed on the raised SubTotal.
+public record OrderPreviewDto(
+    decimal ItemsSubtotal,
+    decimal MinOrderValue,
+    decimal MinOrderTopUp,
+    decimal SubTotal,
+    decimal CoinDiscount,
+    int CoinsRedeemed,
+    decimal StudentDiscount,
+    decimal AdminDiscount,
+    decimal CouponDiscount,
+    decimal ExpressCharge,
+    decimal UrgentFee,
+    decimal WalletDiscount,
+    decimal TotalAmount,
+    bool IsExpressDelivery,
+    bool IsAwaitingCount,
+    bool IsGoldenHour,
+    int GoldenHourCoins,
+    int CoinsToEarn,
+    string? CareLevelCode,
+    string? CareLevelName,
+    int? CareTurnaroundHours,
+    List<OrderPreviewLineDto> Lines);
+
+public record OrderPreviewLineDto(
+    Guid ServiceId, Guid? GarmentTypeId, string ServiceName, string? GarmentTypeName,
+    string? CareLevelCode, string? CareLevelName, int Quantity, decimal PricePerPiece, decimal Subtotal);
