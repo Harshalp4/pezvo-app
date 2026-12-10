@@ -82,6 +82,7 @@ dependencies:
   flutter_svg: ^2.5.1
   cupertino_icons: ^2.0.0
   smart_auth: ^4.0.1
+  video_player: ^2.14.1
 
 dev_dependencies:
   integration_test:
@@ -96,6 +97,7 @@ dev_dependencies:
   freezed: ^2.5.2
   json_serializable: ^6.8.0
   flutter_launcher_icons: ^0.14.3
+  video_player_platform_interface: ^6.9.0
 
 flutter_launcher_icons:
   android: true

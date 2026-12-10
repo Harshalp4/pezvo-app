@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +8,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/celebration.dart';
 import '../../domain/models/welcome_popup_data.dart';
 import '../providers/welcome_popup_provider.dart';
+import 'welcome_popup_media.dart';
 
 /// Shows the post-login welcome / celebration popup.
 ///
@@ -93,6 +93,8 @@ class _WelcomePopupState extends ConsumerState<WelcomePopup>
   Widget build(BuildContext context) {
     final data = widget.data;
     final screen = MediaQuery.sizeOf(context);
+    // Small phones (e.g. iPhone SE): tighter spacing so everything fits.
+    final compact = screen.height < 700;
 
     // Explicit full-screen size so the popper confetti renders over the WHOLE
     // screen (a dialog gives loose constraints, which would collapse a
@@ -127,82 +129,92 @@ class _WelcomePopupState extends ConsumerState<WelcomePopup>
                           ),
                         ],
                       ),
-                      padding: const EdgeInsets.fromLTRB(26, 40, 26, 30),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Header(data: data),
-                          const SizedBox(height: 24),
-                          if (data.title.isNotEmpty)
-                            Text(
-                              data.title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w800,
-                                color: _ink,
-                                height: 1.2,
-                              ),
-                            ),
-                          if (data.message.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              data.message,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: _inkSoft,
-                                height: 1.5,
-                              ),
-                            ),
-                          ],
-                          if (data.hasReward) ...[
-                            const SizedBox(height: 20),
-                            _RewardChip(data: data),
-                          ],
-                          const SizedBox(height: 30),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed: _onPrimary,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.brandBlue,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(
-                                data.buttonLabel.isNotEmpty
-                                    ? data.buttonLabel
-                                    : 'Got it',
+                      padding:
+                          compact
+                              ? const EdgeInsets.fromLTRB(20, 24, 20, 16)
+                              : const EdgeInsets.fromLTRB(26, 40, 26, 30),
+                      constraints: BoxConstraints(
+                        maxHeight: screen.height - 48,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _Header(data: data),
+                            SizedBox(height: compact ? 16 : 24),
+                            if (data.title.isNotEmpty)
+                              Text(
+                                data.title,
+                                textAlign: TextAlign.center,
                                 style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w800,
+                                  color: _ink,
+                                  height: 1.2,
+                                ),
+                              ),
+                            if (data.message.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                data.message,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: _inkSoft,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                            if (data.hasReward) ...[
+                              const SizedBox(height: 20),
+                              _RewardChip(data: data),
+                            ],
+                            SizedBox(height: compact ? 20 : 30),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: _onPrimary,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.brandBlue,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(
+                                  data.buttonLabel.isNotEmpty
+                                      ? data.buttonLabel
+                                      : 'Got it',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          TextButton(
-                            onPressed: _close,
-                            style: TextButton.styleFrom(
-                              foregroundColor: _inkSoft,
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: const Text(
-                              'Maybe later',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: _close,
+                              style: TextButton.styleFrom(
+                                foregroundColor: _inkSoft,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                              ),
+                              child: const Text(
+                                'Maybe later',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -228,21 +240,33 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (data.hasImage) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: CachedNetworkImage(
-          imageUrl: data.imageUrl,
-          width: double.infinity,
-          height: 140,
-          fit: BoxFit.cover,
-          errorWidget: (_, __, ___) => _EmojiBadge(emoji: data.emoji),
-          placeholder:
-              (_, __) => Container(height: 140, color: const Color(0xFFF1F1F1)),
-        ),
+    // Shorter media on small phones so the button stays on screen.
+    final h = (MediaQuery.sizeOf(context).height * 0.2).clamp(110.0, 160.0);
+    final emoji = _EmojiBadge(emoji: data.emoji);
+    if (data.isVideo) {
+      return WelcomePopupVideo(
+        url: data.videoUrl,
+        coverUrl: data.coverOrImage,
+        height: h,
+        fallback: emoji,
       );
     }
-    return _EmojiBadge(emoji: data.emoji);
+    if (data.isYouTube) {
+      return WelcomePopupYouTube(
+        watchUrl: data.youtubeWatchUrl,
+        thumbnailUrl:
+            data.coverImageUrl.trim().isNotEmpty
+                ? data.coverImageUrl
+                : (data.youtubeThumbnailUrl.isNotEmpty
+                    ? data.youtubeThumbnailUrl
+                    : data.imageUrl),
+        height: h,
+      );
+    }
+    if (data.mediaType != 'none' && data.hasImage) {
+      return WelcomePopupImage(url: data.imageUrl, height: h, fallback: emoji);
+    }
+    return emoji;
   }
 }
 
