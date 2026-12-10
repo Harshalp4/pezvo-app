@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/theme/app_theme.dart';
 import 'package:pezvo_app/features/home/presentation/providers/care_preferences_provider.dart';
 import 'package:pezvo_app/features/home/presentation/providers/home_provider.dart';
@@ -413,6 +414,14 @@ void main() {
     expect(find.text('Confirm pickup · Premium'), findsOneWidget);
     await tester.tap(find.text('10–20'));
     await tester.pump();
+    // The selected count chip is brand teal, not Material's default purple.
+    final seg = tester.widget<SegmentedButton<ClothesCount>>(
+      find.byType(SegmentedButton<ClothesCount>),
+    );
+    expect(
+      seg.style?.backgroundColor?.resolve({WidgetState.selected}),
+      AppColors.primary,
+    );
     expect(
       find.text(
         "Estimate ₹220–₹440 at Premium. Final bill after the rider's count.",

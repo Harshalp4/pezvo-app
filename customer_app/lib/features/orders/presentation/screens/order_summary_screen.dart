@@ -3367,6 +3367,14 @@ class _PickupCareCard extends StatelessWidget {
               onSelectionChanged: (set) {
                 if (set.isNotEmpty) onCount(set.first);
               },
+              // Brand teal when selected (not the Material default purple),
+              // matching the app's other selected chips.
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: c.primary,
+                selectedForegroundColor: Colors.white,
+                foregroundColor: c.textPrimary,
+                side: BorderSide(color: c.border),
+              ),
             ),
           ),
           const SizedBox(height: 6),
