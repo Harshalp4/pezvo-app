@@ -92,6 +92,8 @@ export interface UpdateTreatmentRequest {
 
 // ============ Care levels (Regular / Premium / Premium Express) ============
 export type CareLevelCode = 'regular' | 'premium' | 'express';
+/** How level badges are drawn for customers: corner ribbon, small label, or hidden. */
+export type CareBadgeStyle = 'ribbon' | 'label' | 'none';
 
 /** One tick (included) or cross (not included) on a level card. */
 export interface CareLevelFeature {
@@ -139,6 +141,7 @@ export interface AdminCareLevels {
   pricePerPiece: number;
   levels: AdminCareLevel[];
   items: AdminCareItem[];
+  badgeStyle?: CareBadgeStyle;
 }
 
 export interface UpdateCareLevelRequest {
@@ -161,6 +164,7 @@ export interface UpdateCareLevelsRequest {
   careLevelsEnabled: boolean;
   displayName: string | null;
   levels: UpdateCareLevelRequest[];
+  badgeStyle: CareBadgeStyle;
 }
 
 interface ApiEnvelope<T> {

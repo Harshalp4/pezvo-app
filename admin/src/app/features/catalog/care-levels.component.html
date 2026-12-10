@@ -54,6 +54,58 @@
     </label>
   </section>
 
+  <!-- ============ Badge style ============ -->
+  <section class="card-section">
+    <div class="section-head">
+      <h2>Badge style</h2>
+    </div>
+    <p class="section-sub">
+      How a level's badge (e.g. "Recommended", "Fastest · 24 hrs") looks in the customer app and on the
+      website pricing page. The badge text itself is set on each level below. Saved with "Save care levels".
+    </p>
+    <div class="style-wrap">
+      <div class="option-list">
+        @for (o of badgeStyles; track o.value) {
+          <label class="option" [class.on]="badgeStyle === o.value">
+            <input type="radio" name="badgeStyle" [value]="o.value" [(ngModel)]="badgeStyle" />
+            <div>
+              <div class="t">{{ o.title }}</div>
+              <div class="s">{{ o.help }}</div>
+            </div>
+          </label>
+        }
+      </div>
+
+      @if (previewLevel; as pl) {
+        <div class="preview">
+          <span class="preview-title">Live preview</span>
+          @let pb = previewBadge(pl);
+          <div class="pv-card" [class.sel]="pl.isDefault">
+            @if (pb && badgeStyle === 'ribbon') {
+              <div class="pv-ribbon" [class.gold]="pl.code === 'express'"><span>{{ pb }}</span></div>
+            }
+            <div class="pv-name">
+              {{ pl.name || pl.code }}
+              @if (pb && badgeStyle === 'label') {
+                <span class="pv-label">{{ pb }}</span>
+              }
+            </div>
+            <div class="pv-sub">{{ pl.benefits || 'What\'s included' }}</div>
+            @if (previewPerPiece(pl); as pp) {
+              <div class="pv-price">from ₹{{ pp }}</div>
+            }
+          </div>
+          @if (!pb) {
+            <small class="muted-sm">
+              {{ badgeStyle === 'none' ? 'Badges are hidden.' : 'This level has no badge turned on.' }}
+            </small>
+          }
+          <small class="muted-sm">Shown on service page cards, the booking pop-up and Compare. Not on the small Home picker.</small>
+        </div>
+      }
+    </div>
+  </section>
+
   <!-- ============ Level cards ============ -->
   <div class="level-grid">
     @for (l of levels; track l.code) {
@@ -195,6 +247,61 @@
       </button>
     </div>
   </div>
+
+  <!-- ============ Booking questions (customer app, all services) ============ -->
+  <section class="card-section">
+    <div class="section-head">
+      <h2>Booking questions</h2>
+      <span class="muted-sm">Customer app · applies to every booking</span>
+    </div>
+    @if (!questionsLoaded() && !questionsError()) {
+      <div class="muted-sm">Loading…</div>
+    } @else {
+      <div class="q-block">
+        <div class="q-title">Ask "Which ironing?" before booking</div>
+        <div class="option-list">
+          @for (o of promptOptions; track o.value) {
+            <label class="option" [class.on]="carePrompt === o.value">
+              <input type="radio" name="carePrompt" [value]="o.value" [(ngModel)]="carePrompt" />
+              <div>
+                <div class="t">{{ o.title }}</div>
+                <div class="s">{{ o.help }}</div>
+              </div>
+            </label>
+          }
+        </div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">"Ironing is not included" reminder</div>
+        <div class="option-list">
+          @for (o of reminderOptions; track o.value) {
+            <label class="option" [class.on]="noIroningReminder === o.value">
+              <input type="radio" name="noIroningReminder" [value]="o.value" [(ngModel)]="noIroningReminder" />
+              <div>
+                <div class="t">{{ o.title }}</div>
+                <div class="s">{{ o.help }}</div>
+              </div>
+            </label>
+          }
+        </div>
+      </div>
+      @if (questionsError(); as e) {
+        <div class="alert">{{ e }}</div>
+      }
+      @if (questionsOk(); as m) {
+        <div class="ok">{{ m }}</div>
+      }
+      <div class="save-actions">
+        @if (questionsDirty) {
+          <span class="unsaved">You have unsaved changes</span>
+        }
+        <button class="btn btn-primary" (click)="saveQuestions()"
+          [disabled]="questionsSaving() || !questionsDirty">
+          {{ questionsSaving() ? 'Saving…' : 'Save booking questions' }}
+        </button>
+      </div>
+    }
+  </section>
 
   <!-- ============ Item prices ============ -->
   <section class="card-section">

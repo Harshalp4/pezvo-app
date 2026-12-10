@@ -590,3 +590,133 @@ $amber: #ffbd2e;
     font-size: 12px;
   }
 }
+
+// ============ Badge style + booking questions ============
+.style-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid $border-soft;
+  border-radius: 8px;
+  cursor: pointer;
+  background: $bg;
+  input {
+    margin-top: 3px;
+    accent-color: $accent;
+  }
+  .t {
+    font-size: 13px;
+    font-weight: 700;
+    color: $text;
+  }
+  .s {
+    font-size: 12px;
+    color: $muted;
+    margin-top: 2px;
+    line-height: 1.5;
+  }
+  &.on {
+    border-color: $accent;
+  }
+}
+.q-block {
+  margin-bottom: 16px;
+}
+.q-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: $text-soft;
+  margin-bottom: 8px;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.preview-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: $muted;
+}
+// Mirrors the customer app level card (white card, teal ribbon / chip).
+.pv-card {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  border: 1.5px solid #dfe7ea;
+  border-radius: 14px;
+  padding: 14px 16px;
+  color: #0b2a33;
+  &.sel {
+    border-color: #0f8a99;
+    box-shadow: 0 0 0 1px #0f8a99;
+  }
+}
+.pv-ribbon {
+  position: absolute;
+  top: 16px;
+  right: -36px;
+  width: 140px;
+  transform: rotate(45deg);
+  background: #0f8a99;
+  color: #fff;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  span {
+    display: block;
+    padding: 0 26px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &.gold {
+    background: #c9962b;
+  }
+}
+.pv-name {
+  font-size: 15px;
+  font-weight: 800;
+  padding-right: 54px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pv-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #0f8a99;
+  background: rgba(15, 138, 153, 0.12);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.pv-sub {
+  font-size: 12px;
+  color: #50656d;
+  margin-top: 4px;
+}
+.pv-price {
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 8px;
+}

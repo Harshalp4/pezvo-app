@@ -7,11 +7,18 @@ import {
   AdminCareItemPrice,
   AdminCareLevel,
   AdminCareLevels,
+  CareBadgeStyle,
   CareLevelCode,
   CareLevelFeature,
   CatalogService,
   UpdateCareLevelsRequest,
 } from './catalog.service';
+import { SettingsService } from '../settings/settings.service';
+
+/** Customer app: when to ask "Which ironing?" (AppConfig care_level_prompt). */
+export type CareLevelPrompt = 'always' | 'if_not_chosen' | 'off';
+/** Customer app: the "Ironing is not included" reminder (AppConfig care_no_ironing_reminder). */
+export type NoIroningReminder = 'on' | 'off';
 
 /** Editable copy of one level (what the form binds to). */
 interface LevelDraft {
@@ -52,7 +59,66 @@ export class CareLevelsComponent implements OnInit {
   // Form state (plain fields so ngModel can bind straight to them).
   enabled = false;
   displayName = '';
+  badgeStyle: CareBadgeStyle = 'ribbon';
   levels: LevelDraft[] = [];
+
+  readonly badgeStyles: { value: CareBadgeStyle; title: string; help: string }[] = [
+    {
+      value: 'ribbon',
+      title: 'Corner ribbon',
+      help: 'A coloured strip across the top-right corner of the card, e.g. RECOMMENDED. Most eye-catching.',
+    },
+    {
+      value: 'label',
+      title: 'Small label',
+      help: 'A small tag next to the level name. Quieter, takes less room.',
+    },
+    {
+      value: 'none',
+      title: 'No badges',
+      help: 'Hide every badge for this service, even if a level has badge text.',
+    },
+  ];
+
+  // ============ Booking questions (global AppConfig, customer app) ============
+  carePrompt: CareLevelPrompt = 'always';
+  noIroningReminder: NoIroningReminder = 'on';
+  private savedQuestions = '';
+  questionsLoaded = signal(false);
+  questionsSaving = signal(false);
+  questionsError = signal<string | null>(null);
+  questionsOk = signal<string | null>(null);
+
+  readonly promptOptions: { value: CareLevelPrompt; title: string; help: string }[] = [
+    {
+      value: 'always',
+      title: 'Every booking (default)',
+      help: 'Customers see the "Which ironing?" choice each time they book, before they confirm.',
+    },
+    {
+      value: 'if_not_chosen',
+      title: 'Only if they haven\'t picked yet',
+      help: 'Skip the question when the customer already chose a level on Home or the service page in this booking.',
+    },
+    {
+      value: 'off',
+      title: 'Never ask',
+      help: 'No pop-up. The pre-selected level is used and customers can still change it on the order summary.',
+    },
+  ];
+
+  readonly reminderOptions: { value: NoIroningReminder; title: string; help: string }[] = [
+    {
+      value: 'on',
+      title: 'Remind them (default)',
+      help: 'If a booking has no ironing, show "Ironing is not included" so nobody is surprised at delivery.',
+    },
+    {
+      value: 'off',
+      title: 'Don\'t remind',
+      help: 'Book straight away without the reminder.',
+    },
+  ];
   private savedSnapshot = '';
 
   saving = signal(false);
@@ -65,11 +131,81 @@ export class CareLevelsComponent implements OnInit {
   priceBusy = signal<string | null>(null);
   priceError = signal<string | null>(null);
 
-  constructor(private route: ActivatedRoute, private catalog: CatalogService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private catalog: CatalogService,
+    private settings: SettingsService
+  ) {}
 
   ngOnInit(): void {
     this.serviceId = this.route.snapshot.paramMap.get('id') || '';
     this.load();
+    this.loadQuestions();
+  }
+
+  // ============ Booking questions ============
+  loadQuestions(): void {
+    this.settings.get().subscribe({
+      next: (cfg) => {
+        this.applyQuestions(cfg);
+        this.questionsLoaded.set(true);
+      },
+      error: (err) => {
+        this.questionsError.set(err?.error?.message || 'Could not load the booking questions.');
+      },
+    });
+  }
+
+  private applyQuestions(cfg: Record<string, string>): void {
+    const p = (cfg['care_level_prompt'] || '').trim().toLowerCase();
+    this.carePrompt = p === 'if_not_chosen' || p === 'off' ? p : 'always';
+    const r = (cfg['care_no_ironing_reminder'] || '').trim().toLowerCase();
+    this.noIroningReminder = r === 'off' ? 'off' : 'on';
+    this.savedQuestions = this.questionsSnapshot();
+  }
+
+  private questionsSnapshot(): string {
+    return `${this.carePrompt}|${this.noIroningReminder}`;
+  }
+
+  get questionsDirty(): boolean {
+    return this.questionsLoaded() && this.questionsSnapshot() !== this.savedQuestions;
+  }
+
+  saveQuestions(): void {
+    this.questionsError.set(null);
+    this.questionsOk.set(null);
+    this.questionsSaving.set(true);
+    this.settings
+      .save({ care_level_prompt: this.carePrompt, care_no_ironing_reminder: this.noIroningReminder })
+      .subscribe({
+        next: (cfg) => {
+          this.applyQuestions(cfg);
+          this.questionsSaving.set(false);
+          this.questionsOk.set('Saved. The customer app uses this from the next booking.');
+        },
+        error: (err) => {
+          this.questionsSaving.set(false);
+          this.questionsError.set(err?.error?.message || 'Could not save. Please try again.');
+        },
+      });
+  }
+
+  // ============ Badge preview ============
+  /** The level shown in the live preview: the first one with a badge, else the pre-selected one. */
+  get previewLevel(): LevelDraft | undefined {
+    const on = this.levels.filter((l) => l.isActive);
+    return (
+      on.find((l) => l.isDefault && l.showBadge && l.badgeText.trim()) ||
+      on.find((l) => l.showBadge && l.badgeText.trim()) ||
+      on.find((l) => l.isDefault) ||
+      on[0]
+    );
+  }
+
+  previewBadge(l: LevelDraft): string | null {
+    if (this.badgeStyle === 'none') return null;
+    return l.showBadge && l.badgeText.trim() ? l.badgeText.trim() : null;
   }
 
   load(): void {
@@ -91,6 +227,7 @@ export class CareLevelsComponent implements OnInit {
     this.data.set(d);
     this.enabled = d.careLevelsEnabled;
     this.displayName = d.displayName || '';
+    this.badgeStyle = d.badgeStyle === 'label' || d.badgeStyle === 'none' ? d.badgeStyle : 'ribbon';
     this.levels = d.levels.map((l) => this.toDraft(l));
     this.savedSnapshot = this.snapshot();
   }
@@ -153,7 +290,7 @@ export class CareLevelsComponent implements OnInit {
   }
 
   private snapshot(): string {
-    return JSON.stringify({ e: this.enabled, d: this.displayName, l: this.levels });
+    return JSON.stringify({ e: this.enabled, d: this.displayName, b: this.badgeStyle, l: this.levels });
   }
 
   get dirty(): boolean {
@@ -189,6 +326,7 @@ export class CareLevelsComponent implements OnInit {
     const body: UpdateCareLevelsRequest = {
       careLevelsEnabled: this.enabled,
       displayName: this.displayName.trim() || null,
+      badgeStyle: this.badgeStyle,
       levels: this.levels.map((l) => ({
         code: l.code,
         name: l.name.trim(),
