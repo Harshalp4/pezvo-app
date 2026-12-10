@@ -21,6 +21,9 @@ import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/rider_provider.dart';
+import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
+import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
 
 class RiderDashboardScreen extends ConsumerStatefulWidget {
   const RiderDashboardScreen({super.key});
@@ -78,6 +81,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
     // Refresh jobs on any push, including OrderUpdated (cancel / reschedule /
     // delivery transitions).
     ref.read(riderProvider.notifier).loadJobs();
+    ref.invalidate(riderTodaySummaryProvider);
     // OrderUpdated is a silent refresh signal — no toast for it.
     if (notification['_event'] == 'OrderUpdated') return;
 
@@ -220,10 +224,14 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       body: PhoneColumn(
         child: RefreshIndicator(
           color: PezvoTokens.primary,
-          onRefresh: () => ref.read(riderProvider.notifier).loadJobs(),
+          onRefresh: () {
+            ref.invalidate(riderTodaySummaryProvider);
+            return ref.read(riderProvider.notifier).loadJobs();
+          },
           child: ListView(
             padding: const EdgeInsets.only(top: 14, bottom: 80),
             children: [
+              _todaySummary(jobs),
               _searchBar(),
               PezvoTabRow(
                 labels: [
@@ -433,29 +441,47 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
   //   Row4: "📦 N garments · X.X km"                 ₹amount
   Widget _riderInfoRow(IconData icon, String text, {VoidCallback? onTap, bool highlight = false}) {
     final row = Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: EdgeInsets.only(top: 6, bottom: onTap != null ? 6 : 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 14, color: highlight ? AppColors.primary : AppColors.textHint),
-          const SizedBox(width: 7),
+          Icon(icon, size: 16, color: highlight ? AppColors.primary : AppColors.textHint),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 color: highlight ? AppColors.primary : AppColors.textSecondary,
                 fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
-          if (onTap != null) Icon(Icons.call, size: 14, color: AppColors.primary),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Text('Call',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary)),
+            const SizedBox(width: 4),
+            Icon(Icons.call, size: 16, color: AppColors.primary),
+          ],
         ],
       ),
     );
-    return onTap == null ? row : GestureDetector(onTap: onTap, child: row);
+    if (onTap == null) return row;
+    // ≥44px tall tap target for the call row.
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Align(alignment: Alignment.centerLeft, child: row),
+      ),
+    );
   }
 
   Future<void> _callPhone(String phone) async {
@@ -542,6 +568,9 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
     final cardBorder = isScheduled
         ? const BorderSide(color: PezvoTokens.primary, width: 2)
         : null;
+
+    // One clear next action + where the rider is in the job.
+    final next = riderNextStep(job);
 
     return PezvoCard(
       margin: grid ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 0, 14, 10),
@@ -676,6 +705,110 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 ),
             ],
           ),
+          const SizedBox(height: 14),
+          RiderStepProgress(step: next, dense: true),
+          if (next.hasAction) ...[
+            const SizedBox(height: 12),
+            RiderNextStepButton(step: next),
+          ] else if (isAtFacility) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Nothing to do now. The shop is cleaning this order.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ── Today summary (pickups / deliveries / cash) ──────────────────────────
+  Widget _todaySummary(RiderJobsResponse? jobs) {
+    final async = ref.watch(riderTodaySummaryProvider);
+    final s = async.valueOrNull;
+    String money(double v) => '₹${v.toStringAsFixed(0)}';
+    final tiles = <(String, String, Color)>[
+      ('Pickups done', s == null ? '–' : '${s.pickupsDone}', PezvoTokens.primary),
+      ('Deliveries done', s == null ? '–' : '${s.deliveriesDone}', PezvoTokens.green),
+      ('Cash collected', s == null ? '–' : money(s.cashCollected), PezvoTokens.amber),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Today',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            tiles[i].$2,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: tiles[i].$3,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tiles[i].$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (s != null && s.upiCollected > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Plus ${money(s.upiCollected)} by UPI',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+            ),
+          if (async.hasError && s == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                // Older API without the summary endpoint: fall back to the
+                // completed count the jobs feed already carries.
+                'Jobs finished today: ${jobs?.completedToday ?? 0}',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+            ),
         ],
       ),
     );

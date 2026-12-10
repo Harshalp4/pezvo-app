@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
@@ -10,6 +9,8 @@ import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/collect_payment_sheet.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/rider_map.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
+import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
 
 class JobDetailScreen extends ConsumerStatefulWidget {
   final String assignmentId;
@@ -88,6 +89,24 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         ),
         data: (job) => _buildContent(job),
       ),
+      // The one next action stays pinned at the bottom — no scrolling to find it.
+      bottomNavigationBar: jobAsync.maybeWhen(
+        data: (job) {
+          final next = riderNextStep(job);
+          if (!next.hasAction) return null;
+          return SafeArea(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
+              child: RiderNextStepButton(step: next),
+            ),
+          );
+        },
+        orElse: () => null,
+      ),
     );
   }
 
@@ -98,6 +117,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildProgressCard(job),
+          const SizedBox(height: 16),
           _buildMapPlaceholder(job),
           const SizedBox(height: 16),
           _buildScheduleCard(job),
@@ -128,8 +149,32 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             _buildShoeItemsCard(job.order!.shoeItems),
           ],
           const SizedBox(height: 24),
-          _buildAcceptPickupButton(),
-          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressCard(AssignmentModel job) {
+    final next = riderNextStep(job);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RiderStepProgress(step: next),
+          if (next.isDone) ...[
+            const SizedBox(height: 8),
+            Text(
+              'The bag is with the shop. Nothing more to do on this job.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+            ),
+          ],
         ],
       ),
     );
@@ -704,33 +749,6 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                 ),
               )),
         ],
-      ),
-    );
-  }
-
-  // Screen 3: "Accept Pickup" just advances to the navigation screen — the
-  // assignment is already Accepted server-side via the offer flow. The
-  // markArrived API call happens on the NavigateScreen's "I've Arrived" button.
-  Widget _buildAcceptPickupButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton.icon(
-        onPressed: () {
-          context.push('/rider/job/${widget.assignmentId}/navigate');
-        },
-        icon: const Icon(Icons.check_circle_outline, size: 22),
-        label: const Text(
-          'Accept Pickup',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
       ),
     );
   }
