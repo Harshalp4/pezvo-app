@@ -5,6 +5,7 @@ using Pezvo.API.API.Filters;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.User;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services;
 
 public static class UserEndpoints
 {
@@ -49,16 +50,26 @@ public static class UserEndpoints
             if (file.Length > 5 * 1024 * 1024)
                 return Results.BadRequest(ApiResponse.Fail("File exceeds the 5MB limit."));
 
-            var contentType = file.ContentType?.ToLowerInvariant();
-            if (contentType is not ("image/jpeg" or "image/jpg" or "image/png" or "image/webp"))
+            // Check the real bytes: the app's upload arrives as
+            // application/octet-stream, which used to be rejected outright.
+            await using var stream = file.OpenReadStream();
+            var contentType = await ImageSniff.DetectAsync(stream);
+            if (contentType == null)
                 return Results.BadRequest(ApiResponse.Fail("Invalid file type. Allowed: JPG, PNG, WEBP."));
+
+            // Don't store a photo we'd only turn away.
+            var current = await userService.GetStudentVerificationStatusAsync(userId);
+            if (current.Value?.IsVerified == true)
+                return Results.BadRequest(ApiResponse.Fail("You're already verified as a student."));
+            if (current.Value?.Status == "Pending")
+                return Results.BadRequest(ApiResponse.Fail("A verification request is already pending"));
 
             string url;
             try
             {
-                using var stream = file.OpenReadStream();
+                var ext = contentType switch { "image/png" => ".png", "image/webp" => ".webp", _ => ".jpg" };
                 url = await blobService.UploadPhotoAsync(
-                    stream, file.FileName, contentType ?? "image/jpeg", $"student-ids/{userId}/");
+                    stream, "college_id" + ext, contentType, $"student-ids/{userId}/");
             }
             catch (Exception)
             {
@@ -70,6 +81,14 @@ public static class UserEndpoints
             var result = await userService.SubmitStudentVerificationAsync(userId, new StudentVerifyRequest(url));
             return result.ToResult();
         }).DisableAntiforgery();
+
+        // Where the customer's student verification stands, so the app can show
+        // "under review" / "rejected: reason" / "verified" after a restart.
+        group.MapGet("/student-verify", async (ClaimsPrincipal user, IUserService userService) =>
+        {
+            var result = await userService.GetStudentVerificationStatusAsync(user.GetUserId());
+            return result.ToResult();
+        });
 
         group.MapGet("/savings", async (ClaimsPrincipal user, IUserService userService) =>
         {

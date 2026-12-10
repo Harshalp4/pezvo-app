@@ -76,6 +76,10 @@ public class UserService : IUserService
 
     public async Task<Result<bool>> SubmitStudentVerificationAsync(Guid userId, StudentVerifyRequest request)
     {
+        var user = await _userRepo.GetByIdAsync(userId);
+        if (user == null) return Result<bool>.NotFound("User not found");
+        if (user.IsStudentVerified) return Result<bool>.Failure("You're already verified as a student.");
+
         var existing = await _verificationRepo.FirstOrDefaultAsync(v => v.UserId == userId && v.Status == Domain.Enums.VerificationStatus.Pending);
         if (existing != null) return Result<bool>.Failure("A verification request is already pending");
 
@@ -87,6 +91,21 @@ public class UserService : IUserService
         });
         await _verificationRepo.SaveChangesAsync();
         return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<StudentVerificationStatusDto>> GetStudentVerificationStatusAsync(Guid userId)
+    {
+        var user = await _userRepo.GetByIdAsync(userId);
+        if (user == null) return Result<StudentVerificationStatusDto>.NotFound("User not found");
+        var latest = await _verificationRepo.Query()
+            .Where(v => v.UserId == userId)
+            .OrderByDescending(v => v.CreatedAt)
+            .FirstOrDefaultAsync();
+        return Result<StudentVerificationStatusDto>.Success(new StudentVerificationStatusDto(
+            user.IsStudentVerified,
+            latest?.Status.ToString() ?? "None",
+            latest?.ReviewNote,
+            latest?.CreatedAt));
     }
 
     public async Task<Result<SavingsDto>> GetSavingsAsync(Guid userId)

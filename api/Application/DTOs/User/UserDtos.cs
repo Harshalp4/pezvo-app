@@ -38,3 +38,7 @@ public record SavingsDto(
     int OrderCount);
 
 public record StudentVerifyRequest(string IdPhotoUrl);
+
+/// <summary>Status: "None" (never applied), "Pending", "Approved" or "Rejected"
+/// (latest request). IsVerified is what pricing uses.</summary>
+public record StudentVerificationStatusDto(bool IsVerified, string Status, string? ReviewNote, DateTime? SubmittedAt);

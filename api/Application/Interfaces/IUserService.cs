@@ -9,6 +9,7 @@ public interface IUserService
     Task<Result<UserProfileDto>> GetProfileAsync(Guid userId);
     Task<Result<UserProfileDto>> UpdateProfileAsync(Guid userId, UpdateProfileRequest request);
     Task<Result<bool>> SubmitStudentVerificationAsync(Guid userId, StudentVerifyRequest request);
+    Task<Result<StudentVerificationStatusDto>> GetStudentVerificationStatusAsync(Guid userId);
     Task<Result<SavingsDto>> GetSavingsAsync(Guid userId);
     Task<Result<List<AddressDto>>> GetAddressesAsync(Guid userId);
     Task<Result<AddressDto>> CreateAddressAsync(Guid userId, CreateAddressRequest request);
