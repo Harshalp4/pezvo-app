@@ -110,13 +110,13 @@ export class CareLevelsComponent implements OnInit {
   readonly reminderOptions: { value: NoIroningReminder; title: string; help: string }[] = [
     {
       value: 'on',
-      title: 'Remind them (default)',
-      help: 'If a booking has no ironing, the order summary says so and a pop-up on Confirm pickup asks "Book without ironing?", so nobody is surprised at delivery.',
+      title: 'Show the message (default)',
+      help: 'If a booking has no ironing, the order summary shows "Ironing is not included in this order", so nobody is surprised at delivery.',
     },
     {
       value: 'off',
-      title: 'Don\'t remind',
-      help: 'No note and no pop-up: bookings without ironing go straight through.',
+      title: 'Don\'t show it',
+      help: 'Hide that message on the order summary.',
     },
   ];
   private savedSnapshot = '';
