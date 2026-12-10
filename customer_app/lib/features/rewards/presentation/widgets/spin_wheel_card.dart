@@ -201,10 +201,8 @@ class _SpinWheelCardState extends ConsumerState<SpinWheelCard>
       subtitle = 'added to your balance';
     }
 
-    String? validityText;
-    if (_result!.couponCode != null) {
-      validityText = 'Valid for 48 hours \u{2022} Min order \u{20B9}199';
-    }
+    // Expiry and min order come from the coupon the server issued.
+    final validityText = _result!.validityText;
 
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -336,7 +334,7 @@ class _SpinWheelCardState extends ConsumerState<SpinWheelCard>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Win up to \u{20B9}100 off, free delivery, or bonus coins every day',
+                        'Spin once a day to win up to ${_WheelPainter.maxPercentOff}% off your next order',
                         style: TextStyle(
                           color: Colors.white.withOpacity(0.7),
                           fontSize: 12,
@@ -621,6 +619,12 @@ class _WheelPainter extends CustomPainter {
     ('20% OFF', Color(0xFF3B82F6)),
     ('Try Again', Color(0xFF6B7280)),
   ];
+
+  /// Biggest % prize on the wheel (the wheel mirrors RewardsService's
+  /// spin table, so the headline can't promise more than the server gives).
+  static int get maxPercentOff => _segments
+      .map((s) => int.tryParse(s.$1.split('%').first) ?? 0)
+      .reduce((a, b) => a > b ? a : b);
 
   // Draws [text] curved along an arc of [radius], centered on [midAngle].
   static void _drawCurvedText(

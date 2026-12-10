@@ -127,15 +127,16 @@ class CreateOrderFlowState {
   /// Kept for backward compat — uses default rate.
   double get coinDiscountAmount => coinDiscountFor();
 
-  /// Express charge from AppConfig (default ₹30).
-  double expressChargeFor({double expressCharge = 30.0}) {
+  /// Express charge in ₹ — pass AppConfigState.expressChargeFor(subtotal)
+  /// (admin express_charge_percent). No made-up default.
+  double expressChargeFor({double expressCharge = 0}) {
     return isExpressDelivery ? expressCharge : 0.0;
   }
 
   double get expressDeliveryCharge => expressChargeFor();
 
   /// Total using config values. Screens should prefer [totalFor].
-  double totalFor({double coinValueRupees = 0.1, double expressCharge = 30.0}) {
+  double totalFor({double coinValueRupees = 0.1, double expressCharge = 0}) {
     return (subtotal -
             coinDiscountFor(coinValueRupees: coinValueRupees) +
             expressChargeFor(expressCharge: expressCharge))

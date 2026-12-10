@@ -9,7 +9,9 @@ public record SpinResultDto(
     decimal RewardValue,
     string? CouponCode,
     DateTime? CouponExpiresAt,
-    string Message
+    string Message,
+    // Min order of the won coupon, so the app shows the real rule (null = no coupon).
+    decimal? CouponMinOrderAmount = null
 );
 
 public record SpinStatusDto(
@@ -40,7 +42,9 @@ public record ScratchRevealDto(
     decimal RewardValue,
     string? CouponCode,
     DateTime? CouponExpiresAt,
-    string Message
+    string Message,
+    // Min order of the won coupon, so the app shows the real rule (null = no coupon).
+    decimal? CouponMinOrderAmount = null
 );
 
 // ── Streak ───────────────────────────────────────────────────────────────────

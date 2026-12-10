@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/constants/app_text_styles.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
@@ -308,12 +309,19 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                         ),
                                       ),
                                       SizedBox(height: 2),
-                                      Text(
-                                        'Get 20% off \u2014 verify college email',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: context.colors.textSecondary,
-                                        ),
+                                      // % from admin Settings (student_discount_percent).
+                                      Consumer(
+                                        builder:
+                                            (context, ref, _) => Text(
+                                              'Get ${ref.watch(appConfigProvider).studentDiscountPercent}% off \u2014 verify your college ID in Profile',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color:
+                                                    context
+                                                        .colors
+                                                        .textSecondary,
+                                              ),
+                                            ),
                                       ),
                                     ],
                                   ),

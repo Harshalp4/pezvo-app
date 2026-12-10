@@ -138,11 +138,8 @@ class AppStrings {
   static const String referralApplied = 'Referral code applied successfully!';
   static const String invalidReferralCode = 'Invalid referral code';
   static const String howCoinsWork = 'How Pezvo Coins Work';
-  static const String earnCoinsDesc = 'Earn 1 coin for every ₹10 spent';
   static const String redeemCoinsDesc =
       'Use coins to get discounts on future orders';
-  static const String referralBonus =
-      'Get 50 coins for every successful referral';
 
   // Profile
   static const String myProfile = 'My Profile';
@@ -222,7 +219,6 @@ class AppStrings {
   static const String notificationsEmpty = 'You\'re all caught up!';
 
   // Student
-  static const String studentDiscountBadge = '15% Student Discount';
   static const String verifyToUnlock =
       'Verify your student ID to unlock discount';
   static const String verificationPending = 'Verification Pending';

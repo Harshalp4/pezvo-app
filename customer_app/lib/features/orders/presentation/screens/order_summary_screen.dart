@@ -179,10 +179,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       paymentMethod: 'cash',
       totalAmount: flowState.totalFor(
         coinValueRupees: config.coinValueRupees,
-        expressCharge: 0,
+        expressCharge: config.expressChargeFor(flowState.subtotal),
       ),
       subtotal: flowState.subtotal,
-      expressCharge: 0,
+      expressCharge:
+          flowState.isExpressDelivery
+              ? config.expressChargeFor(flowState.subtotal)
+              : 0,
       coinsRedeemed: flowState.coinsToRedeem,
       selectedServices: flowState.selectedServices,
     );
@@ -567,7 +570,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
     final config = ref.watch(appConfigProvider);
     final studentDiscountPct = config.studentDiscountPercent / 100.0;
-    final expressChargeAmount = config.expressCharge;
     final coinEarnPct = config.coinEarnPercent;
 
     // Care & Service Terms consent. The user must (re)accept whenever their
@@ -600,10 +602,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final coinDiscount = flowState.coinDiscountFor(
       coinValueRupees: config.coinValueRupees,
     );
-    // Delivery (incl. express) is FREE — we show the would-be charge struck
-    // through for the psychological "you saved this" effect, but it adds ₹0.
+    // Express: % of the items total from admin Settings (express_charge_percent),
+    // same rule as OrderService. 0 = free.
     final expressSelected = flowState.isExpressDelivery;
-    const expressCharge = 0.0;
+    final expressCharge =
+        expressSelected && !flowState.isSkippingItems
+            ? config.expressChargeFor(subtotal)
+            : 0.0;
 
     // Coupon preview. When the order already has items the backend applies the
     // coupon at creation (the bill is known), so we show the exact discount here
@@ -1062,10 +1067,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                             if (expressSelected) ...[
                               const SizedBox(height: 6),
                               _PriceRow(
-                                label:
-                                    'Express delivery \u{26A1} (\u{20B9}${expressChargeAmount.toStringAsFixed(0)} waived)',
-                                value: 'FREE',
-                                valueColor: context.colors.green,
+                                label: 'Express delivery \u{26A1}',
+                                value:
+                                    expressCharge > 0
+                                        ? '+\u{20B9}${expressCharge.toStringAsFixed(0)}'
+                                        : config.expressPriceLabel,
+                                valueColor:
+                                    expressCharge > 0
+                                        ? null
+                                        : context.colors.green,
                               ),
                             ],
                             const SizedBox(height: 8),

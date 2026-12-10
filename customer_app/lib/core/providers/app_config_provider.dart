@@ -57,10 +57,41 @@ class AppConfigState {
   String get homeRibbonScratchText =>
       _text('home_ribbon_scratch_text', 'You have {n} scratch card(s) waiting');
   String get homeRibbonSpinText =>
-      _text('home_ribbon_spin_text', 'Your free spin is ready · win coins');
+      _text('home_ribbon_spin_text', 'Your daily spin is ready');
   // Blank in admin = no ribbon when there's no spin or scratch card.
-  String get homeRibbonText =>
-      getString('home_ribbon_text') ?? 'Games, coins and your free 6th order';
+  // {free_order} becomes e.g. "6th" from the stamp-card settings, so the
+  // ribbon can't promise a different order number than the real rule.
+  String get homeRibbonText {
+    var t =
+        getString('home_ribbon_text') ?? 'Games, coins and your free {free_order} order';
+    // Older saved default had the number typed in.
+    if (t.trim() == 'Games, coins and your free 6th order') {
+      t = 'Games, coins and your free {free_order} order';
+    }
+    if (!t.contains('{free_order}')) return t;
+    if (!loyaltyFreeOrderEnabled) return 'Games, coins and rewards';
+    return t.replaceAll('{free_order}', _ordinal(loyaltyOrdersNeeded + 1));
+  }
+
+  // Stamp card (admin Settings → Free order card). Same keys as RewardsService.
+  bool get loyaltyFreeOrderEnabled =>
+      getBool('loyalty_free_order_enabled', fallback: true);
+  int get loyaltyOrdersNeeded => getInt('loyalty_orders_needed', fallback: 5);
+
+  static String _ordinal(int n) {
+    final mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return '${n}th';
+    switch (n % 10) {
+      case 1:
+        return '${n}st';
+      case 2:
+        return '${n}nd';
+      case 3:
+        return '${n}rd';
+      default:
+        return '${n}th';
+    }
+  }
   bool get carePromiseEnabled =>
       getBool('care_promise_enabled', fallback: true);
   String get carePromiseTitle =>
@@ -135,7 +166,17 @@ class AppConfigState {
       getInt('max_coin_redemption_percent', fallback: 10);
   int get studentDiscountPercent =>
       getInt('student_discount_percent', fallback: 20);
-  double get expressCharge => getDouble('express_charge', fallback: 30.0);
+  /// Express charge as % of the items total (admin Settings → Charges & GST).
+  /// Same key and rule OrderService uses; 0 = express is free.
+  double get expressChargePercent =>
+      getDouble('express_charge_percent', fallback: 0);
+  double expressChargeFor(double itemsTotal) =>
+      itemsTotal * expressChargePercent / 100;
+  /// Short price tag for the express option, e.g. "FREE" or "+10%".
+  String get expressPriceLabel =>
+      expressChargePercent > 0
+          ? '+${expressChargePercent.toStringAsFixed(expressChargePercent % 1 == 0 ? 0 : 1)}%'
+          : 'FREE';
   int get deliveryHoursStandard =>
       getInt('delivery_hours_standard', fallback: 48);
   int get deliveryHoursSpecialty =>
@@ -143,7 +184,6 @@ class AppConfigState {
   int get deliveryHoursExpress =>
       getInt('delivery_hours_express', fallback: 24);
   int get referralBonusCoins => getInt('referral_bonus_coins', fallback: 500);
-  int get coinsEarnedPercent => getInt('coins_earned_percent', fallback: 5);
   int get minOrderItems => getInt('min_order_items', fallback: 3);
   // Minimum order value (rupees) surfaced at booking for skip-count orders.
   // Nullable-by-convention: returns 0 when the backend hasn't set it, and
@@ -201,23 +241,9 @@ class AppConfigState {
     }
   }
 
-  List<dynamic> get trustStrip => getJsonList('trust_strip');
   List<dynamic> get howItWorks => getJsonList('how_it_works');
 
-  /// Rupee value of the referral bonus (coins × coin value), e.g. 500 → 50.
-  String get referralBonusRupees =>
-      (referralBonusCoins * coinValueRupees).toStringAsFixed(0);
-  String get referTitle =>
-      getString('refer_title') ?? 'Refer & Earn \u{20B9}$referralBonusRupees';
-  String get referSubtitle =>
-      getString('refer_subtitle') ??
-      'You and your friend each get \u{20B9}$referralBonusRupees in coins after their first delivery';
-  String get referShareText => getString('refer_share_text') ?? '';
-  List<dynamic> get spinSegments => getJsonList('spin_segments');
-  List<dynamic> get orderMilestones => getJsonList('order_milestones');
   List<dynamic> get beforeAfterShowcase => getJsonList('before_after_showcase');
-  List<dynamic> get testimonials => getJsonList('testimonials');
-  List<dynamic> get flashDeals => getJsonList('flash_deals');
   String get announcementText => getString('announcement_text') ?? '';
   String get announcementType => getString('announcement_type') ?? 'info';
   String get contactPhone =>

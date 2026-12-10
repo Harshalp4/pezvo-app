@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import 'package:pezvo_app/core/widgets/pezvo_button.dart';
@@ -36,7 +38,7 @@ const _slides = [
     icon: Icons.auto_awesome_outlined,
     title: 'Fresh delivery + earn coins',
     body:
-        'Delivered within 48 hours. Every order earns Pezvo Coins you can redeem later.',
+        'Back within {hours} hours. Every order earns Pezvo Coins you can redeem later.',
   ),
 ];
 
@@ -162,13 +164,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-class _SlideWidget extends StatelessWidget {
+class _SlideWidget extends ConsumerWidget {
   final _OnboardingSlide slide;
 
   const _SlideWidget({required this.slide});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // {hours} = standard turnaround from admin config (delivery_hours_standard).
+    final body = slide.body.replaceAll(
+      '{hours}',
+      '${ref.watch(appConfigProvider).deliveryHoursStandard}',
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
       child: Column(
@@ -205,7 +212,7 @@ class _SlideWidget extends StatelessWidget {
 
           // Body
           Text(
-            slide.body,
+            body,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: context.colors.textSecondary,

@@ -207,7 +207,7 @@ class _StudentVerifyScreenState extends ConsumerState<StudentVerifyScreen> {
                   const SizedBox(height: 8),
                   _BenefitRow(text: 'Applied automatically at checkout'),
                   const SizedBox(height: 8),
-                  _BenefitRow(text: 'Saves ≈ ₹15-30 per order'),
+                  _BenefitRow(text: 'Can’t be combined with a coupon'),
                 ],
               ),
             ),

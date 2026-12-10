@@ -94,12 +94,16 @@ class SpinResultModel {
   final DateTime? couponExpiresAt;
   final String message;
 
+  /// Min order of the won coupon, from the server (null = no coupon).
+  final double? couponMinOrderAmount;
+
   const SpinResultModel({
     required this.rewardType,
     required this.rewardValue,
     this.couponCode,
     this.couponExpiresAt,
     required this.message,
+    this.couponMinOrderAmount,
   });
 
   factory SpinResultModel.fromJson(Map<String, dynamic> json) {
@@ -112,8 +116,15 @@ class SpinResultModel {
               ? DateTime.tryParse(json['couponExpiresAt'] as String)
               : null,
       message: json['message'] as String? ?? '',
+      couponMinOrderAmount:
+          (json['couponMinOrderAmount'] as num?)?.toDouble(),
     );
   }
+
+  /// e.g. "Valid till 24 Dec • Min order ₹199", from the coupon the server
+  /// actually issued. Null when no coupon was won.
+  String? get validityText =>
+      couponValidityText(couponCode, couponExpiresAt, couponMinOrderAmount);
 }
 
 class ScratchCardModel {
@@ -166,12 +177,16 @@ class ScratchRevealModel {
   final DateTime? couponExpiresAt;
   final String message;
 
+  /// Min order of the won coupon, from the server (null = no coupon).
+  final double? couponMinOrderAmount;
+
   const ScratchRevealModel({
     required this.rewardType,
     required this.rewardValue,
     this.couponCode,
     this.couponExpiresAt,
     required this.message,
+    this.couponMinOrderAmount,
   });
 
   factory ScratchRevealModel.fromJson(Map<String, dynamic> json) {
@@ -184,8 +199,15 @@ class ScratchRevealModel {
               ? DateTime.tryParse(json['couponExpiresAt'] as String)
               : null,
       message: json['message'] as String? ?? '',
+      couponMinOrderAmount:
+          (json['couponMinOrderAmount'] as num?)?.toDouble(),
     );
   }
+
+  /// e.g. "Valid till 24 Dec • Min order ₹199", from the coupon the server
+  /// actually issued. Null when no coupon was won.
+  String? get validityText =>
+      couponValidityText(couponCode, couponExpiresAt, couponMinOrderAmount);
 }
 
 class StreakModel {
@@ -326,4 +348,27 @@ class RewardsHubModel {
       activeCoupons: json['activeCoupons'] as int? ?? 0,
     );
   }
+}
+
+/// Validity line for a won coupon, built only from server data.
+String? couponValidityText(
+  String? code,
+  DateTime? expiresAt,
+  double? minOrderAmount,
+) {
+  if (code == null) return null;
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final parts = <String>[
+    if (expiresAt != null)
+      () {
+        final d = expiresAt.toLocal();
+        return 'Valid till ${d.day} ${months[d.month - 1]}';
+      }(),
+    if (minOrderAmount != null && minOrderAmount > 0)
+      'Min order \u{20B9}${minOrderAmount.toStringAsFixed(0)}',
+  ];
+  return parts.isEmpty ? null : parts.join(' \u{2022} ');
 }

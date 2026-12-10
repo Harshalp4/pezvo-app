@@ -108,34 +108,38 @@ class HelpSupportScreen extends ConsumerWidget {
                   context,
                 ).copyWith(dividerColor: Colors.transparent),
                 child: Column(
-                  children: const [
+                  children: [
+                    // Hours and turnaround come from admin config.
                     _FaqTile(
                       question: 'When will my laundry be picked up?',
                       answer:
                           'Pickups run daily within your chosen slot. Our '
-                          'operating hours are typically 8:00 AM to 9:00 PM. '
+                          'operating hours are ${_clock(config.operatingStart)} '
+                          'to ${_clock(config.operatingEnd)}. '
                           'You will get a notification when your rider is on '
                           'the way.',
                     ),
-                    _FaqDivider(),
+                    const _FaqDivider(),
                     _FaqTile(
                       question: 'How long does an order take?',
                       answer:
-                          'Standard wash & fold is delivered in about 48 '
-                          'hours. Specialty items take up to 72 hours, and '
-                          'Express service returns your order within 24 hours '
-                          'for a small extra charge.',
+                          'Standard orders come back in about '
+                          '${config.deliveryHoursStandard} hours. Specialty '
+                          'items take up to ${config.deliveryHoursSpecialty} '
+                          'hours, and Express returns your order within '
+                          '${config.deliveryHoursExpress} hours'
+                          '${config.expressChargePercent > 0 ? ' for ${config.expressPriceLabel} on the bill' : ' at no extra charge'}.',
                     ),
-                    _FaqDivider(),
-                    _FaqTile(
+                    const _FaqDivider(),
+                    const _FaqTile(
                       question: 'How is pricing calculated?',
                       answer:
                           'Pricing is per item or per kg depending on the '
                           'service. You can see the full price breakdown on the '
                           'order summary before you confirm — no hidden fees.',
                     ),
-                    _FaqDivider(),
-                    _FaqTile(
+                    const _FaqDivider(),
+                    const _FaqTile(
                       question: 'Can I cancel or reschedule an order?',
                       answer:
                           'Yes. You can cancel or reschedule any time before '
@@ -143,8 +147,8 @@ class HelpSupportScreen extends ConsumerWidget {
                           'screen. Once items are collected, contact support '
                           'and we will help.',
                     ),
-                    _FaqDivider(),
-                    _FaqTile(
+                    const _FaqDivider(),
+                    const _FaqTile(
                       question: 'What if an item is damaged or missing?',
                       answer:
                           'We handle every garment with care, but if something '
@@ -152,8 +156,8 @@ class HelpSupportScreen extends ConsumerWidget {
                           'delivery with your order details and we will make it '
                           'right.',
                     ),
-                    _FaqDivider(),
-                    _FaqTile(
+                    const _FaqDivider(),
+                    const _FaqTile(
                       question: 'How do Pezvo Coins and rewards work?',
                       answer:
                           'You earn Pezvo Coins on every order and through '
@@ -171,6 +175,15 @@ class HelpSupportScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// "08:00" → "8:00 AM".
+  static String _clock(String hhmm) {
+    final p = hhmm.split(':');
+    final h = int.tryParse(p.first) ?? 0;
+    final m = p.length > 1 ? p[1].padLeft(2, '0') : '00';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:$m ${h < 12 ? 'AM' : 'PM'}';
   }
 
   Future<void> _launch(BuildContext context, Uri uri) async {

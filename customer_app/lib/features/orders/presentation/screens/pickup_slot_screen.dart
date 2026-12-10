@@ -512,7 +512,7 @@ class _PickupSlotScreenState extends ConsumerState<PickupSlotScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '24-hr Express',
+                                  '${config.deliveryHoursExpress}-hr Express',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -521,7 +521,7 @@ class _PickupSlotScreenState extends ConsumerState<PickupSlotScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Get clothes back in 24 hours',
+                                  'Get clothes back in ${config.deliveryHoursExpress} hours',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: context.colors.textSecondary,
@@ -531,11 +531,14 @@ class _PickupSlotScreenState extends ConsumerState<PickupSlotScreen> {
                             ),
                           ),
                           Text(
-                            'FREE',
-                            style: const TextStyle(
+                            config.expressPriceLabel,
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.green,
+                              color:
+                                  config.expressChargePercent > 0
+                                      ? context.colors.textPrimary
+                                      : AppColors.green,
                             ),
                           ),
                         ],

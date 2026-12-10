@@ -139,7 +139,7 @@ public class RewardsService : IRewardsService
         await _db.SaveChangesAsync();
 
         return Result<SpinResultDto>.Success(new SpinResultDto(
-            reward.type, reward.value, coupon?.Code, coupon?.ExpiresAt, reward.msg));
+            reward.type, reward.value, coupon?.Code, coupon?.ExpiresAt, reward.msg, coupon?.MinOrderAmount));
     }
 
     // ── Scratch Cards ────────────────────────────────────────────────────────
@@ -250,7 +250,7 @@ public class RewardsService : IRewardsService
         await _db.SaveChangesAsync();
 
         return Result<ScratchRevealDto>.Success(new ScratchRevealDto(
-            card.RewardType, card.RewardValue, coupon?.Code, coupon?.ExpiresAt, message));
+            card.RewardType, card.RewardValue, coupon?.Code, coupon?.ExpiresAt, message, coupon?.MinOrderAmount));
     }
 
     // Delivery scratch card reward table (weighted, total 100).

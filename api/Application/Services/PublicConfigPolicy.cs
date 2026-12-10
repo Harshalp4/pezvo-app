@@ -26,6 +26,7 @@ public static class PublicConfigPolicy
         "delivery_hours_specialty",
         "delivery_hours_standard",
         "express_charge",
+        "express_charge_percent",
         "flash_deals",
         "festival_date",
         "festival_headline",

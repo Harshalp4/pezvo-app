@@ -56,6 +56,9 @@ class _ScratchCardsStripState extends ConsumerState<ScratchCardsStrip> {
         } else if (rt == '3' || rt == 'BonusCoins') {
           rewardText = '${rv.toInt()} Coins';
           subtitle = 'added to your balance';
+        } else if (rt == '5' || rt == 'WalletCredit') {
+          rewardText = '\u{20B9}${rv.toStringAsFixed(0)}';
+          subtitle = 'added to your Pezvo wallet';
         }
 
         Navigator.of(context).push(
@@ -65,10 +68,8 @@ class _ScratchCardsStripState extends ConsumerState<ScratchCardsStrip> {
                   rewardText: rewardText,
                   subtitle: subtitle,
                   couponCode: data.couponCode,
-                  validityText:
-                      data.couponCode != null
-                          ? 'Valid for 3 days \u{2022} Min order \u{20B9}199'
-                          : null,
+                  // Expiry and min order from the coupon the server issued.
+                  validityText: data.validityText,
                   source: 'scratch',
                 ),
           ),
