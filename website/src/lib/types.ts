@@ -104,18 +104,3 @@ export type Testimonial = {
 };
 
 export type TestimonialSummary = { count: number; averageRating: number };
-
-/** The payload the callback modal submits. */
-export type LeadPayload = {
-  name: string;
-  phone: string;
-  pincode?: string;
-  area?: string;
-  service?: string;
-  preferredSlot?: string;
-  notes?: string;
-  source?: string;
-  utm?: string;
-  /** Honeypot — must stay empty. */
-  hp?: string;
-};

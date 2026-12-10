@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "Find your garment in PEZVO’s visual care catalogue. Explore prices for dry cleaning, steam pressing, shoes, leather and household fabrics.",
   alternates: { canonical: "/pricing" },
 };
-export const revalidate = 3600;
+export const revalidate = 300;
 
 export default async function Pricing({ searchParams }: { searchParams: Promise<{ service?: string }> }) {
   const [{ service }, { services, live }] = await Promise.all([searchParams, getServices()]);

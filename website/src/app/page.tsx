@@ -7,7 +7,7 @@ import CareJourney from "@/components/pezvo/CareJourney";
 import CareStory from "@/components/pezvo/CareStory";
 import PincodeCheck from "@/components/home/PincodeCheck";
 import { getServices, getZones, getTestimonials, fromPrice } from "@/lib/api";
-export const revalidate=3600;
+export const revalidate = 300;
 export default async function Home(){const [{services,live},{zones},reviews]=await Promise.all([getServices(),getZones(),getTestimonials()]);return <>
 <CinematicHero/>
 <div className="pz-promise-strip"><span>Considered garment care</span><i><BrandDrop /></i><span>Pickup at your doorstep</span><i><BrandDrop /></i><span>Priced by the piece</span><i><BrandDrop /></i><span>Freshness, Delivered.</span></div>

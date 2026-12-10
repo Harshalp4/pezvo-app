@@ -36,11 +36,11 @@ Do not run development and a production build against the same `.next` directory
 
 Copy `.env.example` to `.env.local` and set only approved PEZVO destinations. There is deliberately no default production API or invented brand domain.
 
-- `NEXT_PUBLIC_PEZVO_API_BASE_URL`: brand-approved API origin implementing the existing public API contract. Blank displays the existing catalogue snapshot; pickup submission and live coverage checks return truthful unavailable responses.
+- `NEXT_PUBLIC_PEZVO_API_BASE_URL`: the PEZVO API (`https://api.pezvo.in`), the single source of truth. Prices/services (`/api/services`), zones (`/api/service-zones/*`), contact phone/email, opening hours, turnaround hours and express charge (`/api/config`), offers (`/api/festival`, `/api/banners?surface=web`, `announcement_text`) are fetched server-side with 5-minute ISR. Blank or unreachable shows the mirror in `src/lib/fallback.ts` (the only fallback); lead submission and live coverage checks then return truthful unavailable responses.
 - `NEXT_PUBLIC_SITE_URL`: verified canonical origin. Blank keeps the preview out of search engines.
-- `PEZVO_LEAD_WEBHOOK_URL`: optional server-only fallback for lead delivery.
+- Enquiries: the callback modal, `/enquire` and the bulk/commercial form all post to `/api/lead`, which relays the exact `CreateLeadRequest` to `POST /api/leads` (PEZVO admin → Website enquiries) and reports success only when the API confirms it.
 - Contact email, social and app-store links are optional. Legacy brand profiles are not shown. Phone numbers and street address were retained from the source business configuration.
-- Revora variables retain their existing contracts and remain unconfigured in this isolated project.
+- `REVORA_CONTENT_FEED_URL` optionally feeds `/insights` articles. There is no Revora enquiry route any more.
 
 Before launch: confirm the operator/legal policies, phone/address ownership for PEZVO, rates/coverage, production domain and separate backend routing. If sharing the existing backend, implement brand/tenant isolation server-side first. The preserved lead API does not itself enforce brand tenancy; its `source` field is attribution, not isolation. No customer accounts, orders, payment configuration, production database or live deployment were changed.
 
@@ -56,7 +56,7 @@ See `docs/AUDIT.md` and `docs/VERIFICATION.md` for the audit and checks.
 
 On `/contact`, the original contact details and personal-pickup callback panel appear first. The bulk enquiry form sits in a separate section below them, with single-column fields on small phones.
 
-`BusinessEnquiryForm` on `/contact` and `/business` prepares a structured WhatsApp draft to the existing PEZVO number in `src/lib/site.ts`. Visitors validate their details, review them and choose **Continue to WhatsApp**, then send in WhatsApp. This flow does not use the pickup lead endpoint, email delivery or browser storage, and does not report delivery before the customer sends the draft. `/business` selects commercial care and requires an organisation name. Validation and message-preservation checks run with `npm test`.
+`BusinessEnquiryForm` on `/contact` and `/business` sends the enquiry to PEZVO's lead API through `/api/lead` (source `website-business` or `website-bulk`; organisation, email and requirements travel in `notes`). It shows a confirmation only after the API saves the lead, then offers an optional WhatsApp follow-up. `/business` selects commercial care and requires an organisation name. Validation and message-preservation checks run with `npm test`.
 
 ### Photographic care journey
 

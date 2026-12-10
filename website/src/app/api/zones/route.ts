@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getZones } from "@/lib/api";
 
 /** Small helper for the callback modal's pincode datalist. */
-export const revalidate = 3600;
+export const revalidate = 300;
 
 export async function GET() {
   const { zones } = await getZones();
