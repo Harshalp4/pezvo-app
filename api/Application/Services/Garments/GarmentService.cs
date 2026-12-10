@@ -52,6 +52,15 @@ public class GarmentService : IGarmentService
 
     public GarmentService(AppDbContext db) => _db = db;
 
+    /// <summary>Source of new human piece codes. Replaceable in tests to
+    /// force clashes.</summary>
+    public Func<string> CodeGenerator { get; init; } = PieceCodes.NewPieceCode;
+
+    /// <summary>Fresh codes tried per clashing piece before giving up.</summary>
+    internal const int MaxCodeAttempts = 20;
+    internal const string CodeClashMessage =
+        "Could not make unique tag codes right now. Nothing was created; please try again.";
+
     // ── Config ──────────────────────────────────────────────────────────────
     public async Task<string> GetModeAsync()
     {
@@ -251,7 +260,7 @@ public class GarmentService : IGarmentService
                 created.Add(new GarmentPiece
                 {
                     Id = Guid.NewGuid(), OrderId = order.Id, OrderItemId = item.Id, Seq = ++seq,
-                    PieceCode = PieceCodes.NewPieceCode(),
+                    PieceCode = CodeGenerator(),
                     ServiceName = item.ServiceName, GarmentTypeName = item.GarmentTypeName, Route = route,
                     Description = item.GarmentTypeName ?? item.ServiceName,
                     Stage = PieceStage.Registered, Location = "Facility intake",
@@ -263,7 +272,8 @@ public class GarmentService : IGarmentService
         if (created.Count == 0 && order.GarmentTrackingEnabled)
             return Result<GarmentOrderDto>.Success(await BuildOrderDtoAsync(order)); // nothing to do: idempotent
 
-        await EnsureUniqueCodesAsync(created);
+        if (!await EnsureUniqueCodesAsync(created))
+            return Result<GarmentOrderDto>.Failure(CodeClashMessage, 409);
         order.GarmentTrackingEnabled = true;
         order.UpdatedAt = now;
         foreach (var p in created)
@@ -279,25 +289,39 @@ public class GarmentService : IGarmentService
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
-            // A concurrent/retried request created these pieces first. The
-            // unique (line, seq) index rejected ours; return what exists.
+            // Either a concurrent/retried request created these pieces first
+            // (unique line+seq index), or a code was taken between our check
+            // and the insert (unique code index). Success only if every line
+            // really has its tags now; never report tags that don't exist.
             _db.ChangeTracker.Clear();
-            return await GetOrderAsync(orderId);
+            var now2 = await GetOrderAsync(orderId);
+            if (now2.IsSuccess && now2.Value!.Enrolled && now2.Value.Lines.All(l => l.ActivePieces >= l.Quantity))
+                return now2;
+            return Result<GarmentOrderDto>.Failure(CodeClashMessage, 409);
         }
         return await GetOrderAsync(orderId);
     }
 
-    private async Task EnsureUniqueCodesAsync(List<GarmentPiece> pieces)
+    /// <summary>
+    /// Gives every new piece a code that is unused in the DB and unique in
+    /// the batch. False if clashes remain after <see cref="MaxCodeAttempts"/>
+    /// rounds — the caller must fail rather than save (the unique index would
+    /// reject it anyway).
+    /// </summary>
+    private async Task<bool> EnsureUniqueCodesAsync(List<GarmentPiece> pieces)
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (var attempt = 0; attempt < MaxCodeAttempts; attempt++)
         {
             var codes = pieces.Select(p => p.PieceCode).ToList();
             var taken = await _db.GarmentPieces.Where(p => codes.Contains(p.PieceCode)).Select(p => p.PieceCode).ToListAsync();
-            var dupInBatch = codes.GroupBy(c => c).Where(g => g.Count() > 1).Select(g => g.Key);
-            var clash = taken.Concat(dupInBatch).ToHashSet();
-            if (clash.Count == 0) return;
-            foreach (var p in pieces.Where(p => clash.Contains(p.PieceCode))) p.PieceCode = PieceCodes.NewPieceCode();
+            var clash = taken.ToHashSet();
+            // Keep the first of any in-batch duplicate, regenerate the rest.
+            var seen = new HashSet<string>();
+            var toFix = pieces.Where(p => clash.Contains(p.PieceCode) || !seen.Add(p.PieceCode)).ToList();
+            if (toFix.Count == 0) return true;
+            foreach (var p in toFix) p.PieceCode = CodeGenerator();
         }
+        return false;
     }
 
     // ── Piece edits ─────────────────────────────────────────────────────────
@@ -359,13 +383,14 @@ public class GarmentService : IGarmentService
         var child = new GarmentPiece
         {
             Id = Guid.NewGuid(), OrderId = parent.OrderId, OrderItemId = parent.OrderItemId, ParentPieceId = parent.Id,
-            Seq = maxSeq + 1, PieceCode = PieceCodes.NewPieceCode(),
+            Seq = maxSeq + 1, PieceCode = CodeGenerator(),
             ServiceName = parent.ServiceName, GarmentTypeName = parent.GarmentTypeName, Route = parent.Route,
             Description = $"{parent.Description} – {label}", ComponentLabel = label, Colour = parent.Colour,
             Stage = PieceStage.Registered, Location = parent.Location,
             CreatedAt = now, CreatedBy = actor, UpdatedAt = now, LastEventAt = now, LastActorId = actor,
         };
-        await EnsureUniqueCodesAsync(new List<GarmentPiece> { child });
+        if (!await EnsureUniqueCodesAsync(new List<GarmentPiece> { child }))
+            return Result<PieceDto>.Failure(CodeClashMessage, 409);
         _db.GarmentPieces.Add(child);
         _db.PieceEvents.Add(NewEvent(child, "Created", actor, now, null, PieceStage.Registered, details: $"Part of {parent.PieceCode}: {label}"));
         _db.PieceEvents.Add(NewEvent(parent, "ComponentAdded", actor, now, null, null, details: $"{child.PieceCode} {label}"));

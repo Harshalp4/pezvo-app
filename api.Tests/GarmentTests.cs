@@ -76,6 +76,8 @@ public class PieceCodeTests
     [InlineData("pezvo:v1:spaceship:abc", ScanKind.Unsupported)]
     [InlineData("https://evil.example/x?y", ScanKind.Invalid)]
     [InlineData("g-7kq2m", ScanKind.Piece)]
+    [InlineData("G-7KQ2MX", ScanKind.Piece)]   // new 6-char codes
+    [InlineData("g7kq2mx", ScanKind.Piece)]
     [InlineData("PZV-20261206-0088", ScanKind.Order)]
     public void Parse_classifies_codes(string code, ScanKind kind) => Assert.Equal(kind, PieceCodes.Parse(code).Kind);
 
@@ -83,7 +85,15 @@ public class PieceCodeTests
     public void Piece_codes_use_unambiguous_alphabet()
     {
         for (var i = 0; i < 500; i++)
-            Assert.Matches("^G-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$", PieceCodes.NewPieceCode());
+            Assert.Matches("^G-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$", PieceCodes.NewPieceCode());
+    }
+
+    [Fact]
+    public void Old_five_char_and_new_six_char_codes_both_parse_to_their_code()
+    {
+        Assert.Equal("G-7KQ2M", PieceCodes.Parse("g-7kq2m").PieceCode);
+        Assert.Equal("G-7KQ2MX", PieceCodes.Parse("G7KQ2MX").PieceCode);
+        Assert.NotEqual(ScanKind.Piece, PieceCodes.Parse("G-7KQ2MXY").Kind); // 7 chars: not a tag
     }
 }
 
@@ -157,6 +167,47 @@ public class GarmentServiceTests
         await using var db = _pg.NewContext();
         Assert.Equal(3, await db.GarmentPieces.CountAsync(p => p.OrderId == o.OrderId));
         Assert.Equal(3, await db.PieceEvents.CountAsync(e => e.OrderId == o.OrderId && e.Type == "Created"));
+    }
+
+    // Code clashes: a generator that keeps returning a taken code must make
+    // GenerateAsync fail clearly, not report success with no tags.
+    [Fact]
+    public async Task Generate_fails_clearly_when_codes_keep_clashing()
+    {
+        var first = await ThreeShirtsCountedAsync();
+        var taken = (await GenerateAsync(first)).Pieces.First().PieceCode;
+
+        var o = await ThreeShirtsCountedAsync();
+        await using var db = _pg.NewContext();
+        var r = await new GarmentService(db) { CodeGenerator = () => taken }.GenerateAsync(o.OrderId, o.StaffId);
+        Assert.False(r.IsSuccess);
+        Assert.Equal(409, r.StatusCode);
+        Assert.Contains("unique tag codes", r.Error);
+        await using var check = _pg.NewContext();
+        Assert.Equal(0, await check.GarmentPieces.CountAsync(p => p.OrderId == o.OrderId));
+        Assert.False((await check.Orders.SingleAsync(x => x.Id == o.OrderId)).GarmentTrackingEnabled);
+    }
+
+    [Fact]
+    public async Task Generate_recovers_from_a_few_clashes_and_duplicates_in_the_batch()
+    {
+        var first = await ThreeShirtsCountedAsync();
+        var taken = (await GenerateAsync(first)).Pieces.First().PieceCode;
+
+        var o = await ThreeShirtsCountedAsync();
+        // Taken code twice, then the same fresh code for the whole batch, then real codes.
+        var queue = new Queue<string>(new[] { taken, taken, "G-SAME22", "G-SAME22", "G-SAME22" });
+        await using var db = _pg.NewContext();
+        var svc = new GarmentService(db)
+        {
+            CodeGenerator = () => queue.Count > 0 ? queue.Dequeue() : PieceCodes.NewPieceCode(),
+        };
+        var r = await svc.GenerateAsync(o.OrderId, o.StaffId);
+        Assert.True(r.IsSuccess, r.Error);
+        var codes = r.Value!.Pieces.Select(p => p.PieceCode).ToList();
+        Assert.Equal(3, codes.Count);
+        Assert.Equal(3, codes.Distinct().Count());
+        Assert.DoesNotContain(taken, codes);
     }
 
     // 15 (generation side): two devices tap Generate at the same instant.

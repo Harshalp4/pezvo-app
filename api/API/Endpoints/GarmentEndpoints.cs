@@ -23,6 +23,11 @@ public static class GarmentEndpoints
     {
         var g = routes.MapGroup("/api/facility").WithTags("Garments").RequireAuthorization("FacilityStaffOnly").RequireFacilityDesk();
 
+        // Current tagging mode (off | optional | required), so the shop board
+        // can offer "Create tags" only when tagging is on. Read-only.
+        g.MapGet("/garments/mode", async (IGarmentService svc) =>
+            Result<GarmentModeDto>.Success(new GarmentModeDto(await svc.GetModeAsync())).ToResult());
+
         // Everything the Garment tags screen needs for one order.
         g.MapGet("/orders/{id:guid}/garments", async (Guid id, IGarmentService svc, IAzureBlobService blob) =>
             Sas(await svc.GetOrderAsync(id), blob).ToResult());
@@ -162,3 +167,5 @@ public static class GarmentEndpoints
             ? Result<GarmentOrderDto>.Success(r.Value! with { Pieces = r.Value.Pieces.Select(p => Sas(p, blob)).ToList() })
             : r;
 }
+
+public sealed record GarmentModeDto(string Mode);

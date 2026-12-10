@@ -12,7 +12,8 @@ public sealed record ScanTarget(ScanKind Kind, Guid? PieceId = null, string? Pie
 /// <summary>
 /// Tag identifiers.
 ///   Machine payload (QR):  pezvo:v1:piece:&lt;32 hex&gt;   — type + opaque id only.
-///   Human code (printed):  G-7KQ2M                     — 5 chars, no 0/O/1/I.
+///   Human code (printed):  G-7KQ2MX                    — 6 chars, no 0/O/1/I.
+///                          (tags made before Dec 2026 have 5: G-7KQ2M; both scan.)
 /// Neither carries customer data or processing status, so the same tag stays
 /// valid for the whole journey. Knowing a code grants nothing: every lookup
 /// goes through the authenticated facility API.
@@ -26,16 +27,20 @@ public static partial class PieceCodes
     private static readonly HashSet<string> ReservedTypes = new(StringComparer.OrdinalIgnoreCase)
         { "bag", "batch", "package", "location" };
 
+    /// <summary>Length of NEW codes. 32^6 ≈ 1.07 billion, so random clashes
+    /// stay negligible for years; older 5-char codes remain valid.</summary>
+    public const int NewCodeLength = 6;
+
     public static string NewPieceCode()
     {
-        Span<char> c = stackalloc char[5];
+        Span<char> c = stackalloc char[NewCodeLength];
         for (var i = 0; i < c.Length; i++) c[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
         return "G-" + new string(c);
     }
 
     public static string Payload(Guid pieceId) => $"{Prefix}:{Version}:piece:{pieceId:N}";
 
-    [GeneratedRegex("^G-?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("^G-?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5,6})$", RegexOptions.IgnoreCase)]
     private static partial Regex PieceCodeRx();
 
     public static ScanTarget Parse(string? raw)
