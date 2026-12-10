@@ -151,7 +151,7 @@
               <td>
                 <span class="chip"
                       [style.background]="statusColor(o.status) + '22'"
-                      [style.color]="statusColor(o.status)">
+                      [style.color]="statusColor(o.status)" [style.--chip]="statusColor(o.status)">
                   {{ statusLabel(o.status) }}
                 </span>
               </td>

@@ -258,7 +258,7 @@ interface WelcomePopupModel {
     `
       .page { padding: 24px; max-width: 1100px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
       .sub code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
       .card {
         background: #fff; color: #1f2937; border: 1px solid #e6e6e6; border-radius: 12px;
@@ -276,7 +276,7 @@ interface WelcomePopupModel {
       }
       textarea { resize: vertical; }
       input.ro { background: #f8fafc; color: #374151; }
-      .hint { font-size: 11px; color: #999; }
+      .hint { font-size: 11px; color: #6b7280; }
       .actions { margin-top: 8px; display: flex; align-items: center; gap: 12px; }
       button.primary {
         background: #044f60; color: #fff; border: none; border-radius: 8px;

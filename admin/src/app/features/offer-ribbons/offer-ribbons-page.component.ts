@@ -477,7 +477,7 @@ interface RibbonForm {
       .page { padding: 24px; max-width: 1200px; }
       .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
       .card {
         background: #fff; color: #1f2937; border: 1px solid #e6e6e6; border-radius: 12px;
         padding: 20px; margin-bottom: 20px;
@@ -509,12 +509,12 @@ interface RibbonForm {
         font-family: inherit; color: #1f2937; background: #fff;
       }
       input[type="checkbox"] { width: 16px; height: 16px; padding: 0; }
-      .hint { font-size: 11px; color: #999; }
+      .hint { font-size: 11px; color: #6b7280; }
       .center { text-align: center; }
       .warn { font-size: 12px; color: #b45309; }
       .ok { color: #1f6f43; font-size: 13px; }
       .err { color: #c0392b; font-size: 13px; }
-      .muted { color: #999; }
+      .muted { color: #6b7280; }
       .small { font-size: 11px; }
       .nowrap { white-space: nowrap; }
       .actions { margin-top: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

@@ -138,8 +138,8 @@ interface Stats {
   styles: [
     `
       .page { padding: 24px; max-width: 1100px; }
-      h1 { margin: 0 0 4px; font-size: 22px; color: #1f2937; }
-      .sub { color: #6b6b6b; margin: 0 0 18px; }
+      h1 { margin: 0 0 4px; font-size: 22px; color: var(--text); }
+      .sub { color: var(--text-muted); margin: 0 0 18px; }
       .stats { display: flex; gap: 12px; margin-bottom: 18px; }
       .stat {
         background: #fff; border: 1px solid #e6e6e6; border-radius: 12px;
@@ -155,7 +155,7 @@ interface Stats {
         background: #044f60; color: #fff; border: none; border-radius: 8px;
         padding: 8px 16px; font-weight: 600; cursor: pointer;
       }
-      .count { color: #6b6b6b; font-size: 13px; margin-left: auto; }
+      .count { color: var(--text-muted); font-size: 13px; margin-left: auto; }
       .card { background: #fff; border: 1px solid #e6e6e6; border-radius: 12px; overflow: auto; }
       table { width: 100%; border-collapse: collapse; font-size: 13px; color: #1f2937; }
       th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
@@ -168,7 +168,7 @@ interface Stats {
       .sev.warning { background: #fef3cd; color: #8a6d00; }
       .sev.fatal { background: #c0392b; color: #fff; }
       .err { color: #c0392b; }
-      .empty { color: #1f7a43; font-size: 15px; padding: 24px 0; }
+      .empty { color: var(--success-text); font-size: 15px; padding: 24px 0; }
       tr.clickable { cursor: pointer; }
       tr.clickable:hover td { background: #f7f9ff; }
       /* detail overlay */

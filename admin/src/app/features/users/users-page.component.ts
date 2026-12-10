@@ -79,16 +79,16 @@ interface UserRow { email: string; role: string; }
     </div>
   `,
   styles: [`
-    .wrap { padding: 20px; max-width: 860px; color: #cdd6e6; }
+    .wrap { padding: 20px; max-width: 860px; color: var(--text-soft); }
     .head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
-    h1 { margin: 0 0 4px; font-size: 22px; color: #eaf1ff; }
-    .muted { color: #7c8aa3; }
+    h1 { margin: 0 0 4px; font-size: 22px; color: var(--text); }
+    .muted { color: var(--text-muted); }
     .small { font-size: 12.5px; }
-    .ok { color: #4ade80; }
-    .err { background: #3a1620; border: 1px solid #7f2436; color: #ffb4c0; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; }
-    .card { background: #10192a; border: 1px solid #22314b; border-radius: 12px; margin-bottom: 14px; }
+    .ok { color: var(--success-text); }
+    .err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--danger-text); padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; }
     .add { display: flex; gap: 10px; padding: 14px; align-items: center; flex-wrap: wrap; }
-    .in { background: #0b1322; border: 1px solid #2a3a58; color: #eaf1ff; border-radius: 8px; padding: 9px 11px; font-size: 14px; }
+    .in { background: var(--input-bg); border: 1px solid var(--border-strong); color: var(--text); border-radius: 8px; padding: 9px 11px; font-size: 14px; }
     .in:focus { outline: none; border-color: #3b82f6; }
     .add .in[type=email] { flex: 1; min-width: 220px; }
     .sel { min-width: 150px; }
@@ -97,13 +97,13 @@ interface UserRow { email: string; role: string; }
     .btn:hover { background: #2f6fe0; }
     .pad { padding: 18px; }
     .tbl { width: 100%; border-collapse: collapse; }
-    .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: #6b7a94; padding: 12px 14px; border-bottom: 1px solid #22314b; }
-    .tbl td { padding: 11px 14px; border-bottom: 1px solid #182337; font-size: 14px; }
+    .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .tbl td { padding: 11px 14px; border-bottom: 1px solid var(--card); font-size: 14px; }
     .tbl tr:last-child td { border-bottom: none; }
-    .email { color: #eaf1ff; font-weight: 500; }
+    .email { color: var(--text); font-weight: 500; }
     .right { text-align: right; }
     .link { background: none; border: none; cursor: pointer; font-weight: 600; font-size: 13px; }
-    .link.danger { color: #f87171; }
+    .link.danger { color: var(--danger-text); }
     .link.danger:hover { text-decoration: underline; }
     .foot { margin-top: 6px; }
   `],

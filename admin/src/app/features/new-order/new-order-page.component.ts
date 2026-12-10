@@ -168,15 +168,15 @@ import {
     `
       .page { padding: 24px; max-width: 1040px; }
       .crumb { font-size: 12px; color: #6b7280; }
-      h1 { margin: 2px 0 2px; font-size: 22px; color: #1f2937; }
+      h1 { margin: 2px 0 2px; font-size: 22px; color: var(--text); }
       h1 .tag { font-size: 11px; font-weight: 800; background: #eef3ff; color: #044f60; border-radius: 999px; padding: 2px 9px; vertical-align: middle; }
-      .sub { color: #6b7280; margin: 0 0 18px; }
+      .sub { color: var(--text-muted); margin: 0 0 18px; }
       .cols { display: grid; grid-template-columns: 1fr 288px; gap: 18px; align-items: start; }
       @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
       .card { background: #fff; border: 1px solid #e6e6e6; border-radius: 12px; padding: 15px 16px; margin-bottom: 14px; }
       .step { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; color: #1f2937; margin-bottom: 11px; }
       .step .n { width: 22px; height: 22px; border-radius: 7px; background: #044f60; color: #fff; font-size: 11px; display: grid; place-items: center; }
-      .opt { font-weight: 500; font-size: 11px; color: #9096a0; }
+      .opt { font-weight: 500; font-size: 11px; color: #6b7280; }
       .lbl { display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; margin: 0 0 5px; }
       .lbl.mt { margin-top: 12px; }
       input, textarea, select { width: 100%; padding: 9px 11px; border: 1px solid #d4d4d4; border-radius: 8px; font-size: 14px; color: #1f2937; box-sizing: border-box; }
@@ -204,12 +204,12 @@ import {
       .row input[type="date"] { width: auto; }
       .asap { border: 1px dashed #E3B341; color: #8a6d00; background: #fff; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
       .asap.sel { background: #E3B341; color: #3a2b00; border-style: solid; }
-      .or { font-size: 12px; color: #9096a0; }
+      .or { font-size: 12px; color: #6b7280; }
       .slots { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
       .slot { font-size: 12.5px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 6px 10px; background: #fff; color: #1f2937; cursor: pointer; }
       .slot.sel { background: #044f60; color: #fff; border-color: #044f60; }
       .slot:disabled { opacity: .4; cursor: default; }
-      .slot .left-c { color: #9096a0; font-size: 11px; }
+      .slot .left-c { color: #6b7280; font-size: 11px; }
       .slot.sel .left-c { color: #cdd8f5; }
       .sum { position: sticky; top: 12px; background: #fff; border: 1px solid #e6e6e6; border-radius: 12px; padding: 16px; }
       .sum h4 { margin: 0 0 10px; font-size: 14px; color: #1f2937; }

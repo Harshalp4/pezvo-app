@@ -15,7 +15,7 @@
   }
   .sub {
     margin: 6px 0 0;
-    color: #4a5a78;
+    color: var(--text-muted);
     font-size: 0.9rem;
   }
 }
@@ -90,7 +90,7 @@
 }
 
 .empty {
-  color: #8492ac;
+  color: #6b7a90;
   padding: 40px 0;
   text-align: center;
 }
@@ -113,7 +113,7 @@ th {
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #8492ac;
+  color: #6b7a90;
   padding: 12px 14px;
   border-bottom: 1px solid #eef2f9;
   white-space: nowrap;
@@ -210,7 +210,7 @@ tr.overdue td {
     color: #1e6e14;
   }
   &[data-status='Rejected'] {
-    color: #8492ac;
+    color: #6b7a90;
   }
 }
 

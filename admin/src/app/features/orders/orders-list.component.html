@@ -120,7 +120,7 @@
             <td>{{ o.itemCount }}</td>
             <td class="amount">₹{{ o.totalAmount | number:'1.0-0' }}</td>
             <td>
-              <span class="chip" [style.background]="statusColor(o.status) + '22'" [style.color]="statusColor(o.status)">
+              <span class="chip" [style.background]="statusColor(o.status) + '22'" [style.color]="statusColor(o.status)" [style.--chip]="statusColor(o.status)">
                 {{ statusLabel(o.status) }}
               </span>
             </td>

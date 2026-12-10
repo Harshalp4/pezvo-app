@@ -13,8 +13,8 @@ export const DESK_STYLES = `
   :host { display: block; color: #10282d; }
   .page { padding: 20px 24px 40px; max-width: 1240px; }
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-  h1 { margin: 0; font-size: 26px; color: #fff; }
-  .sub { margin: 4px 0 0; color: #a9c6cc; }
+  h1 { margin: 0; font-size: 26px; color: var(--text-strong); }
+  .sub { margin: 4px 0 0; color: var(--text-muted); }
   .card { background: #fff; border: 1px solid #dbe5e6; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
   h2 { margin: 0 0 6px; font-size: 18px; }
   .hint { color: #5a6d71; margin: 0 0 12px; font-size: 14px; }
@@ -62,8 +62,8 @@ export const DESK_STYLES = `
     </div>
   `,
   styles: [`
-    .lang { display: inline-flex; background: rgba(255,255,255,.1); border-radius: 999px; padding: 4px; gap: 2px; }
-    button { font: inherit; font-size: 14px; font-weight: 700; border: 0; background: transparent; color: #d7ecef; padding: 8px 14px; border-radius: 999px; cursor: pointer; min-height: 40px; }
+    .lang { display: inline-flex; background: rgba(var(--line-rgb), .14); border-radius: 999px; padding: 4px; gap: 2px; }
+    button { font: inherit; font-size: 14px; font-weight: 700; border: 0; background: transparent; color: var(--text-soft); padding: 8px 14px; border-radius: 999px; cursor: pointer; min-height: 40px; }
     button.on { background: #fff; color: #044f60; }
   `],
 })

@@ -100,7 +100,7 @@ This is a sample — replace with your legal-approved wording.`;
     `
       .page { padding: 24px; max-width: 1100px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
       .card {
         background: #fff; color: #1f2937; border: 1px solid #e6e6e6; border-radius: 12px;
         padding: 20px; margin-bottom: 20px;
@@ -120,7 +120,7 @@ This is a sample — replace with your legal-approved wording.`;
       }
       input.small { max-width: 120px; }
       textarea { resize: vertical; width: 100%; box-sizing: border-box; }
-      .muted { font-size: 11px; color: #999; }
+      .muted { font-size: 11px; color: #6b7280; }
       .warn {
         background: #fff4e5; border: 1px solid #f0c98a; color: #a15c07;
         border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.4;

@@ -114,7 +114,7 @@ type GiftCardStatus = 'Active' | 'Redeemed' | 'Expired' | 'Disabled';
     `
       .page { padding: 24px; max-width: 1100px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
       .card {
         background: #fff; border: 1px solid #e6e6e6; border-radius: 12px;
         padding: 20px; margin-bottom: 20px; color: #1f2937;
@@ -140,7 +140,7 @@ type GiftCardStatus = 'Active' | 'Redeemed' | 'Expired' | 'Disabled';
       .tbl th, .tbl td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
       .code { font-weight: 700; font-family: monospace; white-space: nowrap; }
       .note { font-family: system-ui; font-weight: 400; font-size: 11px; color: #777; margin-top: 2px; white-space: normal; }
-      .muted { color: #999; }
+      .muted { color: #6b7280; }
       .pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
       .pill.active { background: #e6f4ec; color: #1f6f43; }
       .pill.redeemed { background: #e0edff; color: #0a46b4; }

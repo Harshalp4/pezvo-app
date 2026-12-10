@@ -24,7 +24,7 @@
  */
 :root,
 :root[data-theme='dark'] {
-  color-scheme: dark;
+  /* No color-scheme: dark here: many pages put native inputs on white cards. */
   --bg: #022a33;
   --bg-deep: #01161b;
   --sidebar: #033b48;
@@ -39,7 +39,7 @@
   --text: #e2e8f0;
   --text-soft: #cbd5e1;
   --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  --text-dim: #7d8ea5;
 
   --accent: #29b6c4;
   --accent-strong: #1e9aa8;
@@ -73,7 +73,7 @@
   --nav-hint: #7a8fa8;
   --nav-active-hint: #b9e4ea;
   --nav-heading: #94a3b8;
-  --nav-about: #64748b;
+  --nav-about: #8394aa;
   --toast-bg: #044f60;
 }
 
@@ -151,4 +151,10 @@ a {
 :root[data-theme='light'] {
   .logo-on-dark { display: none !important; }
   .logo-on-light { display: block !important; }
+}
+
+/* Status chips colour their text with the status colour. On a light screen,
+   bright yellows and greens are too faint, so darken the text a little. */
+:root[data-theme='light'] .chip[style*='--chip'] {
+  color: color-mix(in srgb, var(--chip) 62%, #000) !important;
 }

@@ -77,7 +77,8 @@ import { BroadcastService, BroadcastHistory } from './broadcast.service';
     `
       .page { padding: 24px; max-width: 640px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
+      .card .sub { color: #6b6b6b; }
       .card {
         background: #fff; color: #1f2937; border: 1px solid #e6e6e6; border-radius: 12px;
         padding: 20px; display: flex; flex-direction: column; gap: 16px;

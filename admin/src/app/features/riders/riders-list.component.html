@@ -72,7 +72,7 @@
             <td>
               <span class="chip"
                     [style.background]="riderStatusColor(r.status) + '22'"
-                    [style.color]="riderStatusColor(r.status)">
+                    [style.color]="riderStatusColor(r.status)" [style.--chip]="riderStatusColor(r.status)">
                 {{ riderStatusLabel(r.status) }}
               </span>
             </td>

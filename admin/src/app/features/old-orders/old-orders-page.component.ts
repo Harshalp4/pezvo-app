@@ -357,9 +357,9 @@ const COLUMN_HELP: Record<string, string> = {
     `
       .page { padding: 24px; max-width: 1100px; }
       .crumb { font-size: 12px; color: #6b7280; }
-      h1 { margin: 2px 0 2px; font-size: 22px; color: #1f2937; }
+      h1 { margin: 2px 0 2px; font-size: 22px; color: var(--text); }
       h1 .tag { font-size: 11px; font-weight: 800; background: #eef3ff; color: #044f60; border-radius: 999px; padding: 2px 9px; vertical-align: middle; }
-      .sub { color: #6b7280; margin: 0 0 18px; }
+      .sub { color: var(--text-muted); margin: 0 0 18px; }
       .sub.tight { margin: 0 0 12px; font-size: 13px; }
       .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
       .tab { border: 1px solid #e0e0e0; background: #fff; color: #1f2937; border-radius: 999px; padding: 8px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
@@ -374,7 +374,7 @@ const COLUMN_HELP: Record<string, string> = {
       .span2 { grid-column: span 2; }
       .span3 { grid-column: 1 / -1; }
       label { display: flex; flex-direction: column; font-size: 12px; color: #555; gap: 4px; }
-      .opt { color: #9096a0; font-weight: 500; }
+      .opt { color: #6b7280; font-weight: 500; }
       .help { font-size: 11px; color: #777; }
       input, select, textarea { padding: 8px 10px; border: 1px solid #d4d4d4; border-radius: 8px; font-size: 14px; color: #1f2937; box-sizing: border-box; width: 100%; background: #fff; }
       textarea { resize: vertical; }
@@ -408,7 +408,7 @@ const COLUMN_HELP: Record<string, string> = {
       .tbl.cols td { font-size: 12.5px; }
       .scroll { overflow-x: auto; }
       .code { font-weight: 700; font-family: monospace; }
-      .muted { color: #999; }
+      .muted { color: #6b7280; }
       .summary { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
       .pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
       .pill.on { background: #e6f4ec; color: #1f6f43; }

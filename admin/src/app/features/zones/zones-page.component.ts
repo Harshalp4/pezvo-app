@@ -146,7 +146,7 @@ import {
     `
       .page { padding: 24px; max-width: 1100px; }
       h1 { margin: 0 0 4px; font-size: 22px; }
-      .sub { color: #6b6b6b; margin: 0 0 20px; }
+      .sub { color: var(--text-muted); margin: 0 0 20px; }
       .card {
         background: #fff; border: 1px solid #e6e6e6; border-radius: 12px;
         padding: 20px; margin-bottom: 20px;
@@ -173,7 +173,7 @@ import {
       .err { color: #c0392b; font-size: 13px; }
       .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
       .tbl th, .tbl td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #eee; }
-      .muted { color: #999; }
+      .muted { color: #6b7280; }
       .pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
       .pill.on { background: #e6f4ec; color: #1f6f43; }
       .pill.off { background: #f0f0f0; color: #888; }
