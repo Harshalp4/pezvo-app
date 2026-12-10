@@ -109,7 +109,7 @@ export default function RateCard({ services, initialService, initialCareLevel: r
               <div className="pz-item-photo">{photo
                 ? <Image src={photo} alt="" fill sizes="(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 300px" />
                 : <Shirt size={64} strokeWidth={1} aria-hidden="true" />}</div>
-              <div className="pz-item-details"><h3>{row.name}</h3><p className="pz-item-price"><span>₹{rupees.format(row.price)}</span><small>/ {pricingUnit(row.name)}</small></p><button type="button" onClick={() => open({ source: "pricing", service: service.name })} aria-label={`Request ${serviceTitle(service)} pickup for ${row.name}`}>Book pickup <ArrowUpRight size={18} aria-hidden="true" /></button></div>
+              <div className="pz-item-details"><h3>{row.name}</h3><p className="pz-item-price"><span>₹{rupees.format(row.price)}</span><small>/ {pricingUnit(row.name)}</small></p><button type="button" onClick={() => open({ source: "pricing", service: service.name, careLevel: level ?? undefined })} aria-label={`Request ${serviceTitle(service)} pickup for ${row.name}`}>Book pickup <ArrowUpRight size={18} aria-hidden="true" /></button></div>
             </li>;
           })}
         </ul>

@@ -12,7 +12,10 @@ export type CallbackSeed = {
   /** Where the click came from — stored on the Lead row for attribution. */
   source?: string;
   pincode?: string;
+  /** Service key name or title; the chip is pre-selected. */
   service?: string;
+  /** Care level code ("regular" | "premium" | "express") for that service. */
+  careLevel?: string;
   /** Opens straight into the "we don't reach you yet" copy. */
   outOfArea?: boolean;
 };

@@ -8,17 +8,29 @@ import { VerifiedSeal } from "./motion/Motifs";
 import { displayPhone, hoursDisplay, whatsappHref } from "@/lib/site-config";
 import { useSiteData } from "./SiteConfigProvider";
 import type { CallbackSeed } from "./CallbackProvider";
+import { findLeadService, leadServiceLabel } from "@/lib/care-levels";
 
 const SLOTS = ["Morning", "Afternoon", "Evening"] as const;
 
 export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; onClose: () => void }) {
-  const { config, serviceNames } = useSiteData();
-  // Live service names from GET /api/services, plus an honest "not sure".
-  const SERVICES = [...serviceNames, "Not sure"];
+  const { config, services } = useSiteData();
+  // Live services from GET /api/services (titled with displayName), plus an honest "not sure".
+  const NOT_SURE = "Not sure";
   const teamPhone = config.phones[0];
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [service, setService] = useState<string>(seed.service ?? SERVICES[0]);
+  const [service, setService] = useState<string>(() => (findLeadService(services, seed.service) ?? services[0])?.name ?? NOT_SURE);
+  const [careLevel, setCareLevel] = useState<string | null>(() => {
+    const option = findLeadService(services, seed.service) ?? services[0];
+    return option?.levels.some((l) => l.code === seed.careLevel) ? seed.careLevel! : option?.defaultLevel ?? null;
+  });
+  const chosen = services.find((s) => s.name === service);
+  const serviceText = chosen ? leadServiceLabel(chosen, careLevel) : NOT_SURE;
+
+  function chooseService(name: string) {
+    setService(name);
+    setCareLevel(services.find((s) => s.name === name)?.defaultLevel ?? null);
+  }
   const [pincode, setPincode] = useState(seed.pincode ?? "");
   const [slot, setSlot] = useState<string>(SLOTS[0]);
   const [notes, setNotes] = useState("");
@@ -56,7 +68,7 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
           name: name.trim(),
           phone,
           pincode: pincode || undefined,
-          service,
+          service: serviceText,
           preferredSlot: slot,
           notes: notes || undefined,
           source: seed.source || "website",
@@ -67,7 +79,7 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
       const result = await res.json().catch(() => ({}));
       if (!res.ok || !result.ok) throw new Error(result.message || "Couldn’t send your request. Please call our team.");
       setDone(true);
-      if (!hp) trackWebsiteEvent("generate_lead", { service });
+      if (!hp) trackWebsiteEvent("generate_lead", { service: serviceText });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn’t send your request. Please call our team.");
     } finally {
@@ -166,21 +178,42 @@ export default function CallbackModal({ seed, onClose }: { seed: CallbackSeed; o
         <fieldset>
           <legend className="mb-1.5 text-[0.8125rem] font-semibold text-ink-muted">What needs care?</legend>
           <div className="flex flex-wrap gap-2">
-            {SERVICES.map((s) => (
+            {[...services.map((s) => ({ key: s.name, label: s.title })), { key: NOT_SURE, label: NOT_SURE }].map((s) => (
               <button
-                key={s}
+                key={s.key}
                 type="button"
-                onClick={() => setService(s)}
-                aria-pressed={service === s}
+                onClick={() => chooseService(s.key)}
+                aria-pressed={service === s.key}
                 className={`rounded-pill px-4 py-2 text-[0.875rem] font-medium transition ${
-                  service === s ? "bg-blue-700 text-white" : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                  service === s.key ? "bg-blue-700 text-white" : "bg-blue-50 text-blue-700 hover:bg-blue-100"
                 }`}
               >
-                {s}
+                {s.label}
               </button>
             ))}
           </div>
         </fieldset>
+
+        {chosen && chosen.levels.length > 0 && (
+          <fieldset>
+            <legend className="mb-1.5 text-[0.8125rem] font-semibold text-ink-muted">Care level</legend>
+            <div className="flex flex-wrap gap-2">
+              {chosen.levels.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  onClick={() => setCareLevel(l.code)}
+                  aria-pressed={careLevel === l.code}
+                  className={`rounded-pill border px-3.5 py-1.5 text-[0.8125rem] font-medium transition ${
+                    careLevel === l.code ? "border-blue-700 bg-blue-700 text-white" : "border-line bg-white text-ink hover:border-blue-400"
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
