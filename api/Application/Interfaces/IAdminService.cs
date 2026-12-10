@@ -12,6 +12,7 @@ public interface IAdminService
     Task<Result<bool>> DeleteOrderAsync(Guid orderId);
     Task<Result<CustomerDetailDto>> GetCustomerDetailAsync(Guid customerId);
     Task<Result<bool>> ReviewStudentVerificationAsync(Guid verificationId, ReviewStudentVerificationRequest request);
+    Task<Result<List<AdminStudentVerificationDto>>> GetStudentVerificationsAsync(string? status);
     Task<Result<List<AdminSlotDto>>> GetSlotsAsync();
     Task<Result<AdminSlotDto>> CreateSlotAsync(CreateSlotRequest request);
     Task<Result<AdminSlotDto>> UpdateSlotAsync(Guid slotId, UpdateSlotRequest request);

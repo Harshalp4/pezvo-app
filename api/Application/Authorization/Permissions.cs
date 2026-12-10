@@ -112,7 +112,7 @@ public static class Permissions
             return "orders.edit"; // POST/PUT status changes etc.
         }
         if (path.Contains("/admin/dashboard")) return "dashboard.view";
-        if (path.Contains("/admin/customers"))
+        if (path.Contains("/admin/customers") || path.Contains("/admin/student-verifications"))
             return isGet ? "customers.view" : "customers.manage";
         if (path.Contains("/admin/riders"))
             return isGet ? "riders.view" : "riders.manage";

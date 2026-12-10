@@ -104,6 +104,19 @@ public static class AdminEndpoints
             return Results.Ok(ApiResponse<object>.Ok(new { u.Id, u.IsActive, u.IsDeleted }));
         });
 
+        // Review queue for college-ID uploads. status: Pending (default), Approved,
+        // Rejected or all. Storage is private, so photos come back as signed links.
+        group.MapGet("/student-verifications", async (string? status, IAdminService adminService, IAzureBlobService blob) =>
+        {
+            var result = await adminService.GetStudentVerificationsAsync(status ?? "Pending");
+            if (!result.IsSuccess) return result.ToResult();
+            var signed = result.Value!.Select(v => v with
+            {
+                PhotoUrl = blob.IsOwnBlobUrl(v.PhotoUrl) ? blob.GenerateSasUrl(v.PhotoUrl, 60) : v.PhotoUrl
+            }).ToList();
+            return Results.Ok(ApiResponse<List<AdminStudentVerificationDto>>.Ok(signed));
+        });
+
         group.MapPatch("/student-verifications/{id:guid}", async (Guid id, ReviewStudentVerificationRequest request, IAdminService adminService) =>
         {
             var result = await adminService.ReviewStudentVerificationAsync(id, request);

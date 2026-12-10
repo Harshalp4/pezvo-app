@@ -253,30 +253,55 @@ public class AdminService : IAdminService
             user.WalletBalance));
     }
 
+    public async Task<Result<List<AdminStudentVerificationDto>>> GetStudentVerificationsAsync(string? status)
+    {
+        var query = _verificationRepo.Query().Include(v => v.User).AsQueryable();
+        if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<VerificationStatus>(status, true, out var st))
+                return Result<List<AdminStudentVerificationDto>>.Failure("status must be Pending, Approved, Rejected or all");
+            query = query.Where(v => v.Status == st);
+        }
+        // Pending: oldest first (queue). Others: newest first.
+        var pendingOnly = status != null && status.Equals("pending", StringComparison.OrdinalIgnoreCase);
+        query = pendingOnly ? query.OrderBy(v => v.CreatedAt) : query.OrderByDescending(v => v.CreatedAt);
+
+        var rows = await query.Take(200).ToListAsync();
+        return Result<List<AdminStudentVerificationDto>>.Success(rows.Select(v => new AdminStudentVerificationDto(
+            v.Id, v.UserId, v.User?.Name, v.User?.Phone, v.User?.Email, v.IdPhotoUrl,
+            v.Status.ToString(), v.ReviewNote, v.CreatedAt, v.UpdatedAt,
+            v.User?.IsStudentVerified ?? false)).ToList());
+    }
+
     public async Task<Result<bool>> ReviewStudentVerificationAsync(Guid verificationId, ReviewStudentVerificationRequest request)
     {
         var verification = await _verificationRepo.GetByIdAsync(verificationId);
         if (verification == null) return Result<bool>.NotFound("Verification not found");
 
+        var wasApproved = verification.Status == VerificationStatus.Approved;
+        var note = string.IsNullOrWhiteSpace(request.ReviewNote) ? null : request.ReviewNote.Trim();
         verification.Status = request.Approved ? VerificationStatus.Approved : VerificationStatus.Rejected;
-        verification.ReviewNote = request.ReviewNote;
+        verification.ReviewNote = note;
+        verification.UpdatedAt = DateTime.UtcNow;
         _verificationRepo.Update(verification);
 
-        if (request.Approved)
+        // Approving turns the discount on; rejecting an approved request (e.g. the
+        // student graduated or the ID was fake) turns it off again.
+        var user = await _userRepo.GetByIdAsync(verification.UserId);
+        if (user != null && (request.Approved || wasApproved))
         {
-            var user = await _userRepo.GetByIdAsync(verification.UserId);
-            if (user != null)
-            {
-                user.IsStudentVerified = true;
-                _userRepo.Update(user);
-            }
+            user.IsStudentVerified = request.Approved;
+            user.UpdatedAt = DateTime.UtcNow;
+            _userRepo.Update(user);
         }
 
         await _verificationRepo.SaveChangesAsync();
 
         var message = request.Approved
             ? "Your student verification has been approved! You now get student discounts."
-            : $"Your student verification was rejected.{(request.ReviewNote != null ? $" Reason: {request.ReviewNote}" : "")}";
+            : wasApproved
+                ? $"Your student discount has been removed.{(note != null ? $" Reason: {note}" : "")}"
+                : $"Your student verification was rejected.{(note != null ? $" Reason: {note}" : "")} You can upload a clearer college ID from Profile.";
         // Awaited: it uses the request-scoped DbContext (swallows its own errors).
         await _notificationService.SendNotificationAsync(verification.UserId, "Student Verification Update", message, NotificationType.General);
 

@@ -50,6 +50,13 @@ public record AdminSlotDto(
 
 public record ReviewStudentVerificationRequest(bool Approved, string? ReviewNote);
 
+/// <summary>One college-ID request for the admin review queue. PhotoUrl is the
+/// stored blob URL (the endpoint swaps in a short-lived signed link).</summary>
+public record AdminStudentVerificationDto(
+    Guid Id, Guid UserId, string? CustomerName, string? Phone, string? Email,
+    string PhotoUrl, string Status, string? ReviewNote,
+    DateTime CreatedAt, DateTime UpdatedAt, bool IsStudentVerified);
+
 public record PaymentListDto(
     Guid OrderId, string OrderNumber, decimal Amount,
     string PaymentStatus, string? RazorpayPaymentId, DateTime CreatedAt);
