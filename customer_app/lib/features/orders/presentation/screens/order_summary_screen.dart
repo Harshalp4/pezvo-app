@@ -175,6 +175,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         'subtotal': f.subtotal,
         'skip_items': f.isSkippingItems,
       });
+      // Ask about ironing as soon as the summary opens, not only on Confirm.
+      ref
+          .read(bookableServicesProvider.future)
+          .then((_) {
+            if (mounted) _confirmIroningChoice();
+          })
+          .catchError((_) {});
     });
   }
 
@@ -368,29 +375,8 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       }
     }
     // Ironing level: the customer must see and confirm it once per booking
-    // before anything is placed (quick-book and Book again land here too).
-    final careService = _pickupCareService();
-    final flow = ref.read(createOrderFlowProvider);
-    if (flow.needsCareLevelSheet(careService)) {
-      final ok = await _askIroningLevel(flow.ironingService(careService)!);
-      if (!ok || !mounted) return;
-    } else if (careService != null &&
-        careService.hasCareLevels &&
-        !flow.careLevelConfirmed &&
-        !flow.ironingDeclined &&
-        flow.ironingService(careService) == null) {
-      // No ironing in this order: say so plainly before booking.
-      final bookWithout = await showNoIroningDialog(
-        context,
-        service: careService,
-      );
-      if (!mounted) return;
-      if (!bookWithout) {
-        context.push('/home/services/${careService.id}');
-        return;
-      }
-      ref.read(createOrderFlowProvider.notifier).declineIroning();
-    }
+    // before anything is placed (it normally opened when this screen did).
+    if (!await _confirmIroningChoice()) return;
 
     if (needsConsent && !_termsAccepted) {
       // Flag the consent card in red inline — clearer than a toast, and it
@@ -423,6 +409,42 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         );
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  /// Centred modal for the ironing choice, shown once per booking: the level
+  /// when ironing is in the order, or "Ironing is not included" when it isn't.
+  /// Returns false when the customer closed it or went to add ironing.
+  bool _askingIroning = false;
+  Future<bool> _confirmIroningChoice() async {
+    if (_askingIroning) return false;
+    _askingIroning = true;
+    try {
+      final careService = _pickupCareService();
+      final flow = ref.read(createOrderFlowProvider);
+      if (flow.needsCareLevelSheet(careService)) {
+        final ok = await _askIroningLevel(flow.ironingService(careService)!);
+        if (!ok || !mounted) return false;
+      } else if (careService != null &&
+          careService.hasCareLevels &&
+          !flow.careLevelConfirmed &&
+          !flow.ironingDeclined &&
+          flow.ironingService(careService) == null) {
+        // No ironing in this order: say so plainly before booking.
+        final bookWithout = await showNoIroningDialog(
+          context,
+          service: careService,
+        );
+        if (!mounted) return false;
+        if (!bookWithout) {
+          context.push('/home/services/${careService.id}');
+          return false;
+        }
+        ref.read(createOrderFlowProvider.notifier).declineIroning();
+      }
+      return true;
+    } finally {
+      _askingIroning = false;
     }
   }
 

@@ -415,6 +415,11 @@ void main() {
   testWidgets('summary: no items → one level for the pickup', (tester) async {
     final c = await pumpSummary(tester);
     expect(tester.takeException(), isNull);
+    // The ironing modal opens with the summary; confirm the pre-selected level.
+    await tester.pumpAndSettle();
+    expect(find.text('How should we iron your clothes?'), findsOneWidget);
+    await tester.tap(find.text('Confirm Premium'));
+    await tester.pumpAndSettle();
     // Persistent, tappable ironing row instead of a wall of cards.
     expect(find.text('Ironing: Premium · ₹22/shirt'), findsOneWidget);
     expect(find.text('Confirm pickup · Premium'), findsOneWidget);
@@ -630,9 +635,8 @@ void main() {
   ) async {
     final c = await pumpSummary(tester, lastTime: 'regular');
     expect(find.text('Ironing: Regular · ₹15/shirt'), findsOneWidget);
-    expect(find.text('Same as last time: Regular'), findsOneWidget);
     expect(c.read(createOrderFlowProvider).careLevelConfirmed, isFalse);
-    await tester.tap(find.text('Confirm pickup · Regular'));
+    // The modal opens with the summary (Book again lands here too).
     await tester.pumpAndSettle();
     expect(find.text('How should we iron your clothes?'), findsOneWidget);
     expect(find.text('Same as last time: Regular'), findsNWidgets(2));
