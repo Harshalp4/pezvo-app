@@ -1225,6 +1225,11 @@ public class OrderService : IOrderService
             studentDiscount = order.StudentDiscount;
             adminDiscount = order.AdminDiscount;
             coinDiscount = order.CoinDiscount;
+            // The student discount is a percentage of the bill, not a fixed sum:
+            // follow the new count (fewer items must not keep the old rupee
+            // amount, more items earn more). Only orders that got it at booking.
+            if (studentDiscount > 0 && !order.CouponId.HasValue && !order.PromoCodeId.HasValue)
+                studentDiscount = subTotal * pricing.StudentDiscountPercent / 100m;
             var excess = couponDiscount + studentDiscount + adminDiscount + coinDiscount - chargeable;
             if (excess > 0)
             {
@@ -1272,10 +1277,10 @@ public class OrderService : IOrderService
                 }
 
                 order.CouponDiscount = couponDiscount;
-                order.StudentDiscount = studentDiscount;
                 order.AdminDiscount = adminDiscount;
                 order.CoinDiscount = coinDiscount;
             }
+            order.StudentDiscount = studentDiscount;
 
             totalAmount = chargeable
                 - coinDiscount
