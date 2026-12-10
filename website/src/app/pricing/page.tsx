@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 };
 export const revalidate = 300;
 
-export default async function Pricing({ searchParams }: { searchParams: Promise<{ service?: string }> }) {
-  const [{ service }, { services, live }] = await Promise.all([searchParams, getServices()]);
+export default async function Pricing({ searchParams }: { searchParams: Promise<{ service?: string; care?: string }> }) {
+  const [{ service, care }, { services, live }] = await Promise.all([searchParams, getServices()]);
   return <>
     <section className="pz-price-intro">
       <div className="pz-container pz-price-intro-grid">
@@ -32,7 +32,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
     <div className="pz-price-assurances"><div className="pz-container"><p><Check size={16} aria-hidden="true" /> Clear prices, by the piece</p><p><ShieldCheck size={16} aria-hidden="true" /> Confirmed before cleaning</p><p><Check size={16} aria-hidden="true" /> No online payment to book</p></div></div>
     <section className="pz-price-collection"><div className="pz-container">
       {!live && <p className="pz-pricing-notice">Indicative prices. Our team will confirm current rates and availability when you book.</p>}
-      <RateCard services={services} initialService={service} />
+      <RateCard services={services} initialService={service} initialCareLevel={care} />
       <p className="pz-pricing-units">Garments are priced per piece. Carpet and sofa-cover units are shown with each item.</p>
     </div></section>
     <Closing />

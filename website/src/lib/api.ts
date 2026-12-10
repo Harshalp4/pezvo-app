@@ -8,6 +8,7 @@ import type {
   ZoneCheck,
 } from "./types";
 import { FALLBACK_SERVICES, FALLBACK_ZONES, FALLBACK_STORES, FALLBACK_SITE_CONFIG } from "./fallback";
+import { legacyRateRows, serviceFromPrice } from "./care-levels";
 import { parseSiteConfig, type SiteConfig } from "./site-config";
 import type { Festival } from "./festival";
 import type { Banner } from "./banners";
@@ -144,19 +145,8 @@ export async function checkPincode(pincode: string): Promise<ZoneCheck> {
   return { serviceable: false, name: null, message: "Live availability is unavailable. Please call our team to confirm your area." };
 }
 
-/** Flatten a service into per-piece rate rows for the rate card. */
-export function rateRows(service: Service) {
-  if (!service.garmentTypes?.length) {
-    return [{ name: service.name, price: service.pricePerPiece }];
-  }
-  return service.garmentTypes
-    .slice()
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((g) => ({ name: g.name, price: g.priceOverride ?? service.pricePerPiece }));
-}
+/** Flatten a service into plain per-piece rate rows (no care level). */
+export const rateRows = legacyRateRows;
 
-/** Cheapest per-piece price across a service, for "from ₹X". */
-export function fromPrice(service: Service) {
-  const rows = rateRows(service);
-  return rows.reduce((min, r) => Math.min(min, r.price), Number.POSITIVE_INFINITY);
-}
+/** Cheapest per-piece price across a service, for "from ₹X" (lowest care level when levels exist). */
+export const fromPrice = serviceFromPrice;

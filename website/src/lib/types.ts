@@ -17,6 +17,26 @@ export type GarmentType = {
   emoji: string | null;
   priceOverride: number | null;
   sortOrder: number;
+  /** Final per-item price at each care level code ("regular" | "premium" | "express"); null/absent without levels. */
+  carePrices?: Record<string, number> | null;
+};
+
+/** ServiceCareLevelDto — Regular / Premium / Premium Express. Optional everywhere: older APIs omit it. */
+export type CareLevel = {
+  id: string;
+  code: string;
+  name: string;
+  benefits: string | null;
+  priceMultiplier: number;
+  turnaroundHours: number | null;
+  coinMultiplier: number;
+  isDefault: boolean;
+  badgeText: string | null;
+  sortOrder: number;
+  /** Service per-piece rate at this level (items without a garment type). */
+  pricePerPiece: number;
+  /** Cheapest item at this level. */
+  fromPrice: number;
 };
 
 export type ServiceTreatment = {
@@ -38,6 +58,10 @@ export type Service = {
   sortOrder: number;
   garmentTypes: GarmentType[];
   treatments: ServiceTreatment[];
+  /** Customer-facing title ("Ironing (Steam Press)"); show displayName ?? name. Keys and lookups stay on name. */
+  displayName?: string | null;
+  careLevelsEnabled?: boolean;
+  careLevels?: CareLevel[];
 };
 
 /** PEZVO.API/Application/DTOs/Admin — ServiceZoneDto */

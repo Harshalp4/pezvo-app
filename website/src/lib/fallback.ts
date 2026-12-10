@@ -28,7 +28,11 @@ export const FALLBACK_SITE_CONFIG: SiteConfig = {
   announcement: "",
 };
 
-/** Catalogue mirror, snapshotted from the real API on 2026-08-08. */
+/**
+ * Catalogue mirror, snapshotted from the real API on 2026-08-08. Steam Press care
+ * levels mirror the seeded defaults (migration AddCareLevels): item prices are
+ * round(price × multiplier), half away from zero, exactly as the API computes them.
+ */
 
 export const FALLBACK_SERVICES: Service[] = [
   {
@@ -157,94 +161,153 @@ export const FALLBACK_SERVICES: Service[] = [
         "name": "Shirt",
         "emoji": null,
         "priceOverride": 19.0,
-        "sortOrder": 1
+        "sortOrder": 1,
+        "carePrices": { "regular": 15, "premium": 22, "express": 32 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000002",
         "name": "Pant",
         "emoji": null,
         "priceOverride": 19.0,
-        "sortOrder": 2
+        "sortOrder": 2,
+        "carePrices": { "regular": 15, "premium": 22, "express": 32 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000003",
         "name": "Jeans",
         "emoji": null,
         "priceOverride": 29.0,
-        "sortOrder": 3
+        "sortOrder": 3,
+        "carePrices": { "regular": 23, "premium": 33, "express": 49 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000004",
         "name": "Blazer",
         "emoji": null,
         "priceOverride": 69.0,
-        "sortOrder": 4
+        "sortOrder": 4,
+        "carePrices": { "regular": 55, "premium": 79, "express": 117 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000005",
         "name": "Saree (Normal)",
         "emoji": null,
         "priceOverride": 59.0,
-        "sortOrder": 5
+        "sortOrder": 5,
+        "carePrices": { "regular": 47, "premium": 68, "express": 100 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000006",
         "name": "Saree (Heavy)",
         "emoji": null,
         "priceOverride": 79.0,
-        "sortOrder": 6
+        "sortOrder": 6,
+        "carePrices": { "regular": 63, "premium": 91, "express": 134 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000007",
         "name": "Saree (Diamond)",
         "emoji": null,
         "priceOverride": 109.0,
-        "sortOrder": 7
+        "sortOrder": 7,
+        "carePrices": { "regular": 87, "premium": 125, "express": 185 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000008",
         "name": "Saree (Navvari)",
         "emoji": null,
         "priceOverride": 109.0,
-        "sortOrder": 8
+        "sortOrder": 8,
+        "carePrices": { "regular": 87, "premium": 125, "express": 185 }
       },
       {
         "id": "70000000-0000-0002-0000-000000000009",
         "name": "Saree (Roll Press)",
         "emoji": null,
         "priceOverride": 109.0,
-        "sortOrder": 9
+        "sortOrder": 9,
+        "carePrices": { "regular": 87, "premium": 125, "express": 185 }
       },
       {
         "id": "70000000-0000-0002-0000-00000000000a",
         "name": "Blouse / Top",
         "emoji": null,
         "priceOverride": 19.0,
-        "sortOrder": 10
+        "sortOrder": 10,
+        "carePrices": { "regular": 15, "premium": 22, "express": 32 }
       },
       {
         "id": "70000000-0000-0002-0000-00000000000b",
         "name": "Kids Cloth (Below 12)",
         "emoji": null,
         "priceOverride": 19.0,
-        "sortOrder": 11
+        "sortOrder": 11,
+        "carePrices": { "regular": 15, "premium": 22, "express": 32 }
       },
       {
         "id": "70000000-0000-0002-0000-00000000000c",
         "name": "Lehenga/Gown/Anarkali",
         "emoji": null,
         "priceOverride": 149.0,
-        "sortOrder": 12
+        "sortOrder": 12,
+        "carePrices": { "regular": 119, "premium": 171, "express": 253 }
       },
       {
         "id": "70000000-0000-0002-0000-00000000000d",
         "name": "Sherwani",
         "emoji": null,
         "priceOverride": 229.0,
-        "sortOrder": 13
+        "sortOrder": 13,
+        "carePrices": { "regular": 183, "premium": 263, "express": 389 }
       }
     ],
-    "treatments": []
+    "treatments": [],
+    "displayName": "Ironing (Steam Press)",
+    "careLevelsEnabled": true,
+    "careLevels": [
+      {
+        "id": "31000000-0000-0000-0000-000000000001",
+        "code": "regular",
+        "name": "Regular",
+        "benefits": "Dry iron, folded",
+        "priceMultiplier": 0.8,
+        "turnaroundHours": 48,
+        "coinMultiplier": 1,
+        "isDefault": false,
+        "badgeText": null,
+        "sortOrder": 1,
+        "pricePerPiece": 15,
+        "fromPrice": 15
+      },
+      {
+        "id": "31000000-0000-0000-0000-000000000002",
+        "code": "premium",
+        "name": "Premium",
+        "benefits": "Steam press, crisp collar & cuffs, stain spot-check, on hangers or folded",
+        "priceMultiplier": 1.15,
+        "turnaroundHours": 48,
+        "coinMultiplier": 2,
+        "isDefault": true,
+        "badgeText": "Most chosen",
+        "sortOrder": 2,
+        "pricePerPiece": 22,
+        "fromPrice": 22
+      },
+      {
+        "id": "31000000-0000-0000-0000-000000000003",
+        "code": "express",
+        "name": "Premium Express",
+        "benefits": "Everything in Premium, ready in 24 hrs",
+        "priceMultiplier": 1.7,
+        "turnaroundHours": 24,
+        "coinMultiplier": 2,
+        "isDefault": false,
+        "badgeText": null,
+        "sortOrder": 3,
+        "pricePerPiece": 32,
+        "fromPrice": 32
+      }
+    ]
   },
   {
     "id": "60000000-0000-0000-0000-000000000003",
