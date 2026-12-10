@@ -167,6 +167,13 @@ class GarmentRepository {
     _data(await _dio.post('/api/facility/orders/$orderId/garments/release')),
   );
 
+  /// Tagging mode: off | optional | required.
+  Future<String> getMode() async {
+    final r = await _dio.get('/api/facility/garments/mode');
+    final m = (_data(r)['mode'] as String? ?? 'off').toLowerCase();
+    return m == 'optional' || m == 'required' ? m : 'off';
+  }
+
   Future<ScanResult> scan(String code) async => ScanResult.fromJson(
     _data(await _dio.post('/api/facility/scan', data: {'code': code})),
   );
@@ -185,3 +192,13 @@ final pieceDetailProvider = FutureProvider.autoDispose
     .family<PieceDetail, String>(
       (ref, pieceId) => ref.watch(garmentRepositoryProvider).getPiece(pieceId),
     );
+
+/// Tagging mode for the shop board. 'off' if it can't be read, so the board
+/// never offers an action the server would refuse.
+final garmentModeProvider = FutureProvider.autoDispose<String>((ref) async {
+  try {
+    return await ref.watch(garmentRepositoryProvider).getMode();
+  } catch (_) {
+    return 'off';
+  }
+});

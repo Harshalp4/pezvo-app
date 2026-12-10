@@ -20,6 +20,9 @@ import 'package:pezvo_operations/features/facility/domain/models/facility_order_
 import 'package:pezvo_operations/features/facility/domain/shop_flow.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
 import 'package:pezvo_operations/features/facility/presentation/widgets/shop_action_sheet.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
+import 'package:pezvo_operations/features/garments/data/tag_backfill.dart';
 
 class FacilityDashboardScreen extends ConsumerStatefulWidget {
   const FacilityDashboardScreen({super.key});
@@ -44,6 +47,9 @@ class _FacilityDashboardScreenState
     extends ConsumerState<FacilityDashboardScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  // Orders whose "Create tags" is running.
+  final Set<String> _creatingTags = {};
+  bool _bulkCreating = false;
 
   @override
   void initState() {
@@ -95,8 +101,193 @@ class _FacilityDashboardScreenState
   Future<void> _refresh() async {
     ref.invalidate(facilityStatsProvider);
     ref.invalidate(turnaroundHoursProvider);
+    ref.invalidate(garmentModeProvider);
     await _notifier.loadOrders();
   }
+
+  // ── Tags for orders already at the shop ───────────────────────────────────
+
+  /// Checked in (at the shop, not past intake) but no garment tags yet.
+  bool _needsTags(_BoardItem i, String mode) =>
+      i.o.status != 'PickedUp' &&
+      canBackfillTags(
+        enrolled: i.o.garmentTrackingEnabled,
+        wireStatus: i.o.status,
+        handedOver: i.handedOver,
+        mode: mode,
+      );
+
+  Future<void> _createTags(FacilityOrderModel o) async {
+    if (_creatingTags.contains(o.id)) return;
+    setState(() => _creatingTags.add(o.id));
+    final r = await createMissingTags(ref.read(garmentRepositoryProvider), o.id);
+    if (!mounted) return;
+    setState(() => _creatingTags.remove(o.id));
+    _notifier.loadOrders();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('#${o.orderNumber}: ${r.message}'),
+        backgroundColor: r.ok ? PezvoTokens.green : PezvoTokens.red,
+      ),
+    );
+    if (r.ok) context.push('/facility/order/${o.id}/garments');
+  }
+
+  Future<void> _createAllMissing(List<_BoardItem> items) async {
+    if (_bulkCreating || items.isEmpty) return;
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: PezvoTokens.surface,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Create tags for ${items.length} order${items.length == 1 ? '' : 's'}?',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: PezvoTokens.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Makes one tag for each item on the bill that has none yet. '
+                'Existing tags are not changed. You print them afterwards.',
+                style: TextStyle(color: PezvoTokens.textSecondary, fontSize: 14),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: PezvoTokens.primary,
+                  ),
+                  child: const Text('Create tags'),
+                ),
+              ),
+              SizedBox(
+                height: 48,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Not now'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (go != true || !mounted) return;
+    setState(() => _bulkCreating = true);
+    final repo = ref.read(garmentRepositoryProvider);
+    final results = <(FacilityOrderModel, BackfillResult)>[];
+    for (final i in items) {
+      results.add((i.o, await createMissingTags(repo, i.o.id)));
+    }
+    if (!mounted) return;
+    setState(() => _bulkCreating = false);
+    _notifier.loadOrders();
+    final ok = results.where((r) => r.$2.ok).length;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: PezvoTokens.surface,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * .7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            children: [
+              Text(
+                ok == results.length
+                    ? 'Tags created for all ${results.length}'
+                    : 'Tags created for $ok of ${results.length}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: PezvoTokens.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Open each order to print its tags, then scan to check.',
+                style: TextStyle(color: PezvoTokens.textSecondary, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              for (final (o, r) in results)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 52,
+                  leading: Icon(
+                    r.ok ? Icons.check_circle : Icons.error_outline,
+                    color: r.ok ? PezvoTokens.green : PezvoTokens.red,
+                  ),
+                  title: Text('#${o.orderNumber} · ${o.customerName}'),
+                  subtitle: Text(r.message),
+                  trailing: r.ok ? const Icon(Icons.chevron_right) : null,
+                  onTap: r.ok
+                      ? () {
+                          Navigator.pop(ctx);
+                          context.push('/facility/order/${o.id}/garments');
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _missingTagsBanner(List<_BoardItem> items) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: PezvoTokens.amber.withValues(alpha: .08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: PezvoTokens.amber.withValues(alpha: .4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${items.length} order${items.length == 1 ? '' : 's'} at the shop '
+              '${items.length == 1 ? 'has' : 'have'} no garment tags yet',
+              style: const TextStyle(
+                color: PezvoTokens.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _bulkCreating ? null : () => _createAllMissing(items),
+                icon: _bulkCreating
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.qr_code_2, size: 20),
+                label: Text(
+                  _bulkCreating ? 'Creating tags…' : 'Create missing tags',
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 
   // ── Board data ────────────────────────────────────────────────────────────
 
@@ -203,6 +394,8 @@ class _FacilityDashboardScreenState
         all.where((i) => _passesQuick(i, ShopQuickFilter.dueToday)).length;
     final lateCount =
         all.where((i) => _passesQuick(i, ShopQuickFilter.late)).length;
+    final mode = ref.watch(garmentModeProvider).valueOrNull ?? 'off';
+    final missingTags = all.where((i) => _needsTags(i, mode)).toList();
 
     return Scaffold(
       backgroundColor: PezvoTokens.bg,
@@ -256,6 +449,10 @@ class _FacilityDashboardScreenState
               const SizedBox(height: 12),
               _searchField(),
               const SizedBox(height: 16),
+              if (missingTags.isNotEmpty) ...[
+                _missingTagsBanner(missingTags),
+                const SizedBox(height: 16),
+              ],
               ..._body(state, visible),
             ],
           ),
@@ -771,6 +968,31 @@ class _FacilityDashboardScreenState
             ),
           ],
           ..._badges(o),
+          if (_needsTags(i, ref.watch(garmentModeProvider).valueOrNull ?? 'off')) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Expanded(
+                  child: _InfoLine(
+                    icon: Icons.qr_code_2,
+                    text: 'No tags yet',
+                    color: PezvoTokens.amber,
+                  ),
+                ),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _creatingTags.contains(o.id)
+                        ? null
+                        : () => _createTags(o),
+                    child: Text(
+                      _creatingTags.contains(o.id) ? 'Creating…' : 'Create tags',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (action.hasAction) ...[
             const SizedBox(height: 14),
             SizedBox(
