@@ -94,7 +94,8 @@ public record AdminCareLevelsDto(
     bool CareLevelsEnabled,
     decimal PricePerPiece,
     List<AdminCareLevelDto> Levels,
-    List<AdminCareItemDto> Items);
+    List<AdminCareItemDto> Items,
+    string BadgeStyle = "ribbon");
 
 /// <summary>Id is null for a level that isn't saved yet (defaults shown).</summary>
 public record AdminCareLevelDto(
@@ -129,7 +130,9 @@ public record AdminCareItemPriceDto(
 public record UpdateCareLevelsRequest(
     bool CareLevelsEnabled,
     string? DisplayName,
-    List<UpdateCareLevelRequest> Levels);
+    List<UpdateCareLevelRequest> Levels,
+    // "ribbon" | "label" | "none"; null keeps the saved style (older admin builds).
+    string? BadgeStyle = null);
 
 public record UpdateCareLevelRequest(
     string Code,

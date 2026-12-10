@@ -13,6 +13,9 @@ public static class PublicConfigPolicy
         "announcement_text",
         "announcement_type",
         "before_after_showcase",
+        // Care levels → Booking questions (customer app ironing modal)
+        "care_level_prompt",          // always | if_not_chosen | off (default always)
+        "care_no_ironing_reminder",   // on | off (default on)
         "care_terms_text",
         "care_terms_title",
         "care_terms_version",

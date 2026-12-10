@@ -53,6 +53,6 @@ public static class ServiceCatalogMapper
             service.PricePerPiece, service.IconUrl, service.Emoji, service.SortOrder,
             garmentDtos, treatments,
             string.IsNullOrWhiteSpace(service.DisplayName) ? null : service.DisplayName,
-            levels.Count > 0, levelDtos);
+            levels.Count > 0, levelDtos, CareLevelBadgeStyle.Normalize(service.BadgeStyle) ?? CareLevelBadgeStyle.Ribbon);
     }
 }

@@ -14,7 +14,9 @@ public record ServiceDto(
     // True when the service is sold in care levels (see CareLevels).
     bool CareLevelsEnabled = false,
     // Regular / Premium / Premium Express, in display order. Empty when off.
-    List<CareLevelDto>? CareLevels = null);
+    List<CareLevelDto>? CareLevels = null,
+    // How level badges are drawn: "ribbon" | "label" | "none".
+    string BadgeStyle = "ribbon");
 
 // CarePrices: price of this item per care level code ("regular" → 15, …),
 // already rounded and with admin overrides applied. Null when the service has

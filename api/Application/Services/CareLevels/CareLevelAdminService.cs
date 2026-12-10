@@ -38,6 +38,13 @@ public class CareLevelAdminService
             .FirstOrDefaultAsync(s => s.Id == serviceId);
         if (service == null) return Result<AdminCareLevelsDto>.NotFound("Service not found");
 
+        string? badgeStyle = null;
+        if (request.BadgeStyle != null)
+        {
+            badgeStyle = CareLevelBadgeStyle.Normalize(request.BadgeStyle);
+            if (badgeStyle == null) return Fail("Badge style must be ribbon, label or none.");
+        }
+
         var incoming = request.Levels ?? new List<UpdateCareLevelRequest>();
         var seen = new HashSet<string>();
         foreach (var l in incoming)
@@ -107,6 +114,7 @@ public class CareLevelAdminService
 
         service.CareLevelsEnabled = request.CareLevelsEnabled;
         service.DisplayName = Trim(request.DisplayName, 100);
+        if (badgeStyle != null) service.BadgeStyle = badgeStyle;
         service.UpdatedAt = now;
         await _db.SaveChangesAsync();
         _cache.Remove(ServicesCacheKey);
@@ -158,8 +166,9 @@ public class CareLevelAdminService
                     row.AutoMostChosen);
             var d = CareLevelCodes.Defaults(code);
             var isPremium = code == CareLevelCodes.Premium;
+            var badge = CareLevelBadge.DefaultFor(code);
             return new AdminCareLevelDto(null, code, d.Name, d.Benefits, d.Multiplier, d.Hours, d.Coins,
-                isPremium, isPremium ? CareLevelBadge.Recommended : null, isPremium, true, d.Sort,
+                isPremium, badge, badge != null, true, d.Sort,
                 CareLevelFeatures.Defaults(code), null, false);
         }).OrderBy(l => l.SortOrder).ToList();
 
@@ -177,7 +186,8 @@ public class CareLevelAdminService
         }).ToList();
 
         return new AdminCareLevelsDto(service.Id, service.Name, service.DisplayName, service.CareLevelsEnabled,
-            service.PricePerPiece, levels, items);
+            service.PricePerPiece, levels, items,
+            CareLevelBadgeStyle.Normalize(service.BadgeStyle) ?? CareLevelBadgeStyle.Ribbon);
     }
 
     private static string? Trim(string? s, int max)

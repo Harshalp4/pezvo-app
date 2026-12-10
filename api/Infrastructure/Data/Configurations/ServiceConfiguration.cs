@@ -31,6 +31,7 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
         builder.Property(s => s.PricePerPiece).HasPrecision(10, 2);
         builder.Property(s => s.IconUrl).HasMaxLength(512);
         builder.Property(s => s.Emoji).HasMaxLength(10);
+        builder.Property(s => s.BadgeStyle).HasMaxLength(10).IsRequired().HasDefaultValue("ribbon");
 
         builder.HasData(
             // ── Clothes ─────────────────────────────────────────────────────

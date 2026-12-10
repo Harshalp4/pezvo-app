@@ -145,6 +145,29 @@ public class CareLevelBadgeTests
     public void Effective_badge(bool show, string? text, bool auto, double? share, string? expected) =>
         Assert.Equal(expected, CareLevelBadge.Effective(show, text, auto, share));
 
+    [Theory]
+    [InlineData("ribbon", "ribbon")]
+    [InlineData(" Label ", "label")]
+    [InlineData("NONE", "none")]
+    [InlineData("banner", null)]
+    [InlineData(null, null)]
+    public void Badge_style_is_normalised(string? raw, string? expected) =>
+        Assert.Equal(expected, CareLevelBadgeStyle.Normalize(raw));
+
+    [Fact]
+    public void Default_badges_regular_none_premium_recommended_express_fastest()
+    {
+        Assert.Null(CareLevelBadge.DefaultFor("regular"));
+        Assert.Equal("Recommended", CareLevelBadge.DefaultFor("premium"));
+        Assert.Equal("Fastest · 24 hrs", CareLevelBadge.DefaultFor("express"));
+    }
+
+    [Theory]
+    [InlineData("care_level_prompt")]
+    [InlineData("care_no_ironing_reminder")]
+    public void Booking_question_settings_are_public(string key) =>
+        Assert.Contains(key, PublicConfigPolicy.Keys);
+
     [Fact]
     public void Features_round_trip_and_bad_json_is_empty()
     {
@@ -192,6 +215,10 @@ public class CareLevelDbTests
         Assert.Equal(new[] { false, true, false }, levels.Select(l => l.IsDefault));
         Assert.Equal("Recommended", levels[1].BadgeText); // a claim only data may make
         Assert.True(levels[1].ShowBadge);
+        Assert.Null(levels[0].BadgeText);                  // Regular: no badge
+        Assert.Equal("Fastest · 24 hrs", levels[2].BadgeText);
+        Assert.True(levels[2].ShowBadge);
+        Assert.Equal("ribbon", iron.BadgeStyle);
         Assert.Equal("Dry iron, folded", levels[0].Benefits);
         Assert.Equal(
             new[] { ("Dry iron", true), ("Folded", true), ("Steam press", false), ("Hangers", false) },
@@ -229,6 +256,9 @@ public class CareLevelDbTests
         var premium = dto.CareLevels.Single(l => l.Code == "premium");
         Assert.True(premium.IsDefault);
         Assert.Equal("Recommended", premium.BadgeText);
+        Assert.Equal("Fastest · 24 hrs", dto.CareLevels.Single(l => l.Code == "express").BadgeText);
+        Assert.Null(dto.CareLevels.Single(l => l.Code == "regular").BadgeText);
+        Assert.Equal("ribbon", dto.BadgeStyle);
         Assert.Equal(15m, dto.CareLevels.Single(l => l.Code == "regular").FromPrice);
         var regular = dto.CareLevels.Single(l => l.Code == "regular");
         Assert.Contains(regular.Features!, f => f.Label == "Steam press" && !f.Included);
@@ -370,6 +400,33 @@ public class CareLevelDbTests
         var bad = EnableRequest();
         bad.Levels[0] = bad.Levels[0] with { ImageUrl = "javascript:alert(1)" };
         Assert.False((await admin.UpdateAsync(serviceId, bad)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Admin_sets_badge_style_and_older_admin_keeps_it()
+    {
+        var (serviceId, _, _) = await NewServiceAsync();
+        await using var db = _pg.NewContext();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var admin = new CareLevelAdminService(db, cache);
+
+        var before = (await admin.GetAsync(serviceId)).Value!;
+        Assert.Equal("ribbon", before.BadgeStyle);
+        Assert.Equal("Fastest · 24 hrs", before.Levels.Single(l => l.Code == "express").BadgeText);
+        Assert.True(before.Levels.Single(l => l.Code == "express").ShowBadge);
+        Assert.Null(before.Levels.Single(l => l.Code == "regular").BadgeText);
+
+        var label = (await admin.UpdateAsync(serviceId, EnableRequest() with { BadgeStyle = "Label" })).Value!;
+        Assert.Equal("label", label.BadgeStyle);
+        // An older admin build sends no style: the saved one stays.
+        Assert.Equal("label", (await admin.UpdateAsync(serviceId, EnableRequest())).Value!.BadgeStyle);
+        Assert.Equal("none", (await admin.UpdateAsync(serviceId, EnableRequest() with { BadgeStyle = "none" })).Value!.BadgeStyle);
+        Assert.False((await admin.UpdateAsync(serviceId, EnableRequest() with { BadgeStyle = "banner" })).IsSuccess);
+
+        await using var db2 = _pg.NewContext();
+        var svc = await db2.Services.AsNoTracking().Include(s => s.GarmentTypes)
+            .Include(s => s.Treatments).ThenInclude(t => t.ItemPrices).FirstAsync(s => s.Id == serviceId);
+        Assert.Equal("none", ServiceCatalogMapper.ToDto(svc).BadgeStyle);
     }
 
     [Fact]

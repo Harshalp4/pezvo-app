@@ -79,6 +79,15 @@ public static class CareLevelBadge
 {
     public const string MostChosen = "Most chosen";
     public const string Recommended = "Recommended";
+    public const string Fastest = "Fastest · 24 hrs";
+
+    /// <summary>Badge offered for a level that isn't saved yet: Premium "Recommended", Express "Fastest · 24 hrs", Regular none.</summary>
+    public static string? DefaultFor(string code) => code switch
+    {
+        CareLevelCodes.Premium => Recommended,
+        CareLevelCodes.Express => Fastest,
+        _ => null,
+    };
     public const int WindowDays = 30;
 
     /// <param name="share">This level's share (0–1) of the service's care-level orders in the window; null = no data.</param>
@@ -138,5 +147,21 @@ public static class CareLevelBadge
             rows.AddRange(noLines.Select(o => (o.Id, sid, o.Code)));
         }
         return Shares(rows);
+    }
+}
+
+/// <summary>How a service's level badges are drawn: corner ribbon, small label chip, or hidden.</summary>
+public static class CareLevelBadgeStyle
+{
+    public const string Ribbon = "ribbon";
+    public const string Label = "label";
+    public const string None = "none";
+    public static readonly string[] All = { Ribbon, Label, None };
+
+    /// <returns>The style in lower case, or null when it isn't one of ribbon / label / none.</returns>
+    public static string? Normalize(string? raw)
+    {
+        var s = raw?.Trim().ToLowerInvariant();
+        return s != null && All.Contains(s) ? s : null;
     }
 }

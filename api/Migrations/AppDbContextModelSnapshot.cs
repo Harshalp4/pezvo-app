@@ -3372,6 +3372,13 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BadgeStyle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("ribbon");
+
                     b.Property<bool>("CareLevelsEnabled")
                         .HasColumnType("boolean");
 
@@ -3425,6 +3432,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000001"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3439,6 +3447,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000002"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3453,6 +3462,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000003"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3467,6 +3477,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000004"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3481,6 +3492,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000005"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "clothes",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3495,6 +3507,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000006"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "home_linen",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3509,6 +3522,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000007"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "home_linen",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3523,6 +3537,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000008"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3537,6 +3552,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000009"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3551,6 +3567,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-00000000000a"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -3565,6 +3582,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-00000000000b"),
+                            BadgeStyle = "ribbon",
                             CareLevelsEnabled = false,
                             Category = "specialty",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
