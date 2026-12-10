@@ -85,6 +85,7 @@ public static class WelcomePopupEndpoints
                 Str(cfg, "welcome_popup_coupon_code", ""), credited);
 
             var media = ResolveMedia(cfg);
+            var link = WelcomePopupMedia.CleanLink(Str(cfg, "welcome_popup_media_link", ""));
 
             return Results.Ok(ApiResponse<object>.Ok(new
             {
@@ -101,6 +102,9 @@ public static class WelcomePopupEndpoints
                 youtubeUrl = media.YoutubeUrl,
                 youtubeId = media.YoutubeId,
                 youtubeThumbnailUrl = media.YoutubeThumbnailUrl,
+                // Optional separate link under the media (https or in-app path).
+                mediaLink = link,
+                mediaLinkLabel = WelcomePopupMedia.CleanLinkLabel(Str(cfg, "welcome_popup_media_link_label", ""), link),
                 celebration = Str(cfg, "welcome_popup_celebration", "confetti"),
                 rewardText = content.RewardText,
                 couponCode = content.CouponCode,
@@ -137,6 +141,7 @@ public static class WelcomePopupEndpoints
         group.MapPost("/preview", async (WelcomePopupPreviewRequest req, AppDbContext db, IWalletService wallet, IAzureBlobService blob) =>
         {
             var media = WelcomePopupMedia.Resolve(req.MediaType, req.ImageUrl, req.VideoUrl, req.YoutubeUrl);
+            var link = WelcomePopupMedia.CleanLink(req.MediaLink);
             var rules = await wallet.GetRulesAsync();
             var c = await WelcomePopupContent.BuildAsync(db, rules, "Riya",
                 req.Title ?? "", req.Message ?? "", req.CouponCode ?? "", null);
@@ -158,6 +163,9 @@ public static class WelcomePopupEndpoints
                 youtubeUrlProblem = !string.IsNullOrWhiteSpace(req.YoutubeUrl)
                     && WelcomePopupMedia.ParseYouTubeId(req.YoutubeUrl) == null
                     ? "This doesn't look like a YouTube video link." : null,
+                mediaLink = link,
+                mediaLinkLabel = WelcomePopupMedia.CleanLinkLabel(req.MediaLinkLabel, link),
+                mediaLinkProblem = WelcomePopupMedia.LinkProblem(req.MediaLink),
             }));
         });
 
@@ -172,7 +180,8 @@ public static class WelcomePopupEndpoints
 
     public record WelcomePopupPreviewRequest(
         string? Title, string? Message, string? CouponCode,
-        string? MediaType = null, string? ImageUrl = null, string? VideoUrl = null, string? YoutubeUrl = null);
+        string? MediaType = null, string? ImageUrl = null, string? VideoUrl = null, string? YoutubeUrl = null,
+        string? MediaLink = null, string? MediaLinkLabel = null);
 
     public static WelcomePopupMedia.Result ResolveMedia(IReadOnlyDictionary<string, string> cfg)
     {

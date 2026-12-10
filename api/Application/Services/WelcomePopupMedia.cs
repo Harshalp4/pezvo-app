@@ -10,6 +10,9 @@ using System.Text.RegularExpressions;
 ///   welcome_popup_image_url    picture (also the cover for video / YouTube)
 ///   welcome_popup_video_url    MP4 / WebM, played muted on a loop
 ///   welcome_popup_youtube_url  any YouTube link (watch?v=, youtu.be/, shorts/, embed/)
+///   welcome_popup_media_link        optional link shown UNDER the media
+///   welcome_popup_media_link_label  its text (e.g. "Watch on YouTube")
+/// The media itself never redirects; only this separate link does.
 /// A type whose media is missing or invalid falls back to the picture, then to
 /// none (emoji), so the popup never shows an empty box.
 /// </summary>
@@ -70,6 +73,46 @@ public static partial class WelcomePopupMedia
 
     public static string ThumbnailUrl(string youtubeId) =>
         youtubeId.Length == 0 ? "" : $"https://img.youtube.com/vi/{youtubeId}/hqdefault.jpg";
+
+    public const int MaxLinkLength = 500;
+    public const int MaxLinkLabelLength = 40;
+    public const string DefaultLinkLabel = "Learn more";
+
+    /// <summary>
+    /// The optional "link when tapped": an https URL or an in-app path such as
+    /// /home/services/123. Anything else (http, javascript:, //host, spaces)
+    /// gives "" so the app never shows a broken or unsafe link.
+    /// </summary>
+    public static string CleanLink(string? link)
+    {
+        var s = (link ?? "").Trim();
+        if (s.Length == 0 || s.Length > MaxLinkLength) return "";
+        if (s.StartsWith('/'))
+        {
+            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains('\\')) return "";
+            return s.All(c => c > ' ' && c < 127) ? s : "";
+        }
+        return Uri.TryCreate(s, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && uri.Host.Length > 0
+            && !s.Any(char.IsWhiteSpace)
+            ? s : "";
+    }
+
+    /// <summary>Plain-English problem with a non-empty link, or null when it's fine.</summary>
+    public static string? LinkProblem(string? link) =>
+        string.IsNullOrWhiteSpace(link) || CleanLink(link).Length > 0
+            ? null
+            : "Use a full https:// link, or an app page starting with / (e.g. /home/services).";
+
+    /// <summary>Label for the link; "" when there's no link.</summary>
+    public static string CleanLinkLabel(string? label, string cleanLink)
+    {
+        if (cleanLink.Length == 0) return "";
+        var s = (label ?? "").Trim();
+        if (s.Length == 0) return DefaultLinkLabel;
+        return s.Length > MaxLinkLabelLength ? s[..MaxLinkLabelLength].TrimEnd() : s;
+    }
 
     [GeneratedRegex("^[A-Za-z0-9_-]{11}$")]
     private static partial Regex IdPattern();

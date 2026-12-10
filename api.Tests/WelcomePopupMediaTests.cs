@@ -120,4 +120,34 @@ public class WelcomePopupMediaTests
         Assert.Equal("image", legacy.MediaType);
         Assert.Equal("https://x/old.jpg", legacy.LegacyImageUrl);
     }
+
+    [Theory]
+    [InlineData("https://pezvo.in/offers", "https://pezvo.in/offers")]
+    [InlineData("  https://www.youtube.com/watch?v=dQw4w9WgXcQ ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")]
+    [InlineData("/home/services/3f2b", "/home/services/3f2b")]
+    [InlineData("/home/rewards", "/home/rewards")]
+    [InlineData("http://pezvo.in", "")]
+    [InlineData("javascript:alert(1)", "")]
+    [InlineData("//evil.com/x", "")]
+    [InlineData("pezvo.in/offers", "")]
+    [InlineData("https://pezvo.in/a b", "")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void Media_link_must_be_https_or_app_path(string? input, string expected)
+    {
+        Assert.Equal(expected, WelcomePopupMedia.CleanLink(input));
+    }
+
+    [Fact]
+    public void Media_link_label_and_problem()
+    {
+        Assert.Equal("", WelcomePopupMedia.CleanLinkLabel("See offer", ""));
+        Assert.Equal("Learn more", WelcomePopupMedia.CleanLinkLabel("  ", "/home/rewards"));
+        Assert.Equal("Watch on YouTube", WelcomePopupMedia.CleanLinkLabel(" Watch on YouTube ", "https://youtu.be/x"));
+        Assert.Equal(40, WelcomePopupMedia.CleanLinkLabel(new string('a', 80), "/home").Length);
+
+        Assert.Null(WelcomePopupMedia.LinkProblem(""));
+        Assert.Null(WelcomePopupMedia.LinkProblem("/home/services"));
+        Assert.NotNull(WelcomePopupMedia.LinkProblem("http://pezvo.in"));
+    }
 }
