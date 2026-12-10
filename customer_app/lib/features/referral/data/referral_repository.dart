@@ -5,6 +5,22 @@ import '../../../core/network/api_response.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/models/referral_model.dart';
 
+/// Codes are 8 upper-case letters/digits; people paste them with spaces or
+/// type them in lower case.
+String normalizeReferralCode(String code) =>
+    code.replaceAll(RegExp(r'\s'), '').toUpperCase();
+
+/// The reason to show for a refused code: the validator's own words
+/// ("Referral code must be 8 characters") rather than "Validation failed".
+String? referralErrorMessage(Object? body) {
+  if (body is! Map) return null;
+  final errors = body['errors'];
+  if (errors is List && errors.isNotEmpty && errors.first is String) {
+    return errors.first as String;
+  }
+  return body['message'] as String?;
+}
+
 class ReferralRepository {
   final Dio _dio;
 
@@ -38,7 +54,9 @@ class ReferralRepository {
     try {
       final response = await _dio.post(
         ApiConstants.referralApply,
-        data: {'code': code},
+        // The API binds ApplyReferralRequest.ReferralCode; codes are stored
+        // upper-case, so send what the friend typed cleaned up.
+        data: {'referralCode': normalizeReferralCode(code)},
       );
 
       if (response.statusCode == 200 && response.data != null) {
@@ -53,11 +71,12 @@ class ReferralRepository {
         message: 'Failed to apply referral code',
       );
     } on DioException catch (e) {
-      final errData = e.response?.data;
-      final errMsg = errData is Map ? errData['message'] as String? : null;
       return ApiResponse(
         success: false,
-        message: errMsg ?? e.message ?? 'Network error',
+        message:
+            referralErrorMessage(e.response?.data) ??
+            e.message ??
+            'Network error',
       );
     } catch (e) {
       return ApiResponse(success: false, message: 'Unexpected error: $e');
