@@ -105,12 +105,11 @@ export class ShellComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
-    // Every new page opens at the top, wherever the last page was scrolled.
+    // Every new page opens at the top; the menu keeps its own scroll position.
     this.router.events
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.content?.nativeElement.scrollTo({ top: 0, left: 0 });
-        window.scrollTo({ top: 0, left: 0 });
       });
 
     // Refresh permissions when the shell loads (drives nav + guards), then
