@@ -12,7 +12,6 @@ public class RazorpayService : IPaymentService
 {
     private readonly AppDbContext _context;
     private readonly IConfiguration _config;
-    private readonly IReferralService _referralService;
     private readonly INotificationService _notificationService;
     private readonly IRealtimePusher _pusher;
     private readonly ILogger<RazorpayService> _logger;
@@ -20,14 +19,12 @@ public class RazorpayService : IPaymentService
     public RazorpayService(
         AppDbContext context,
         IConfiguration config,
-        IReferralService referralService,
         INotificationService notificationService,
         IRealtimePusher pusher,
         ILogger<RazorpayService> logger)
     {
         _context = context;
         _config = config;
-        _referralService = referralService;
         _notificationService = notificationService;
         _pusher = pusher;
         _logger = logger;
@@ -58,11 +55,9 @@ public class RazorpayService : IPaymentService
                     order.Status = OrderStatus.Confirmed;
                     await _context.SaveChangesAsync();
 
-                    // Check if first order for referral reward
-                    var orderCount = await _context.Orders.CountAsync(o =>
-                        o.UserId == order.UserId && o.PaymentStatus == PaymentStatus.Captured);
-                    if (orderCount == 1)
-                        await _referralService.RewardReferralAsync(order.UserId);
+                    // No referral reward here: share & earn pays when the friend's
+                    // first order is DELIVERED (RewardsService.OnOrderDeliveredAsync).
+                    // Paying on capture let a paid-then-cancelled order keep it.
 
                     await _notificationService.SendNotificationAsync(order.UserId,
                         "Payment Confirmed", $"Payment for order {order.OrderNumber} confirmed!",
