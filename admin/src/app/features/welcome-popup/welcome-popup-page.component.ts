@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEventType, HttpResponse } from '@angular/common/http';
 import { Subject, Subscription, debounceTime, switchMap, map, catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SettingsService, ConfigMap } from '../settings/settings.service';
@@ -15,7 +15,30 @@ interface WelcomePopupPreview {
   couponProblem: string | null;
   welcomeAmount: number;
   welcomeExpiryDays: number;
+  mediaType: MediaType;
+  imageUrl: string | null;
+  videoUrl: string | null;
+  youtubeId: string;
+  youtubeThumbnailUrl: string;
+  youtubeUrlProblem: string | null;
 }
+
+type MediaType = 'image' | 'video' | 'youtube' | 'none';
+
+interface UploadResult {
+  url: string;
+  previewUrl?: string | null;
+}
+
+interface UploadState {
+  busy: boolean;
+  pct: number;
+  error: string;
+}
+
+/** Same limits as banner uploads (BannerPolicy on the server). */
+const MAX_IMAGE_MB = 2;
+const MAX_VIDEO_MB = 8;
 
 interface WelcomePopupModel {
   enabled: string; // 'true' | 'false'
@@ -24,7 +47,10 @@ interface WelcomePopupModel {
   title: string;
   message: string;
   emoji: string;
+  mediaType: MediaType;
   imageUrl: string;
+  videoUrl: string;
+  youtubeUrl: string;
   celebration: string; // 'confetti' | 'balloons' | 'none'
   couponCode: string;
   buttonLabel: string;
@@ -136,15 +162,82 @@ interface WelcomePopupModel {
             <span class="hint">Keep it short and plain. Don't type amounts — use the placeholders above.</span>
           </label>
 
+          <!-- Picture or video -->
+          <div class="block media">
+            <div class="media-head">Picture or video</div>
+            <span class="hint">Shown at the top of the popup. Choose one.</span>
+            <div class="seg">
+              <button type="button" [class.on]="model.mediaType === 'image'" (click)="setMediaType('image')">Picture</button>
+              <button type="button" [class.on]="model.mediaType === 'video'" (click)="setMediaType('video')">Video</button>
+              <button type="button" [class.on]="model.mediaType === 'youtube'" (click)="setMediaType('youtube')">YouTube</button>
+              <button type="button" [class.on]="model.mediaType === 'none'" (click)="setMediaType('none')">None (emoji)</button>
+            </div>
+
+            <!-- Picture -->
+            <ng-container *ngIf="model.mediaType === 'image'">
+              <label class="block">
+                Upload a picture
+                <div class="upload-row">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="up.image.busy" (change)="onFile($event, 'image')" />
+                  <span class="spin" *ngIf="up.image.busy">Uploading… {{ up.image.pct }}%</span>
+                </div>
+                <span class="err" *ngIf="up.image.error">{{ up.image.error }}</span>
+                <span class="hint">JPG, PNG or WebP, up to {{ maxImageMb }} MB. A wide picture (about 2:1) looks best.</span>
+              </label>
+              <label class="block">
+                …or paste a picture link
+                <input [(ngModel)]="model.imageUrl" (ngModelChange)="refreshPreview()" placeholder="https://…" />
+                <span class="hint">Uploading fills this in for you.</span>
+              </label>
+            </ng-container>
+
+            <!-- Video -->
+            <ng-container *ngIf="model.mediaType === 'video'">
+              <label class="block">
+                Upload a video
+                <div class="upload-row">
+                  <input type="file" accept="video/mp4,video/webm" [disabled]="up.video.busy" (change)="onFile($event, 'video')" />
+                  <span class="spin" *ngIf="up.video.busy">Uploading… {{ up.video.pct }}%</span>
+                </div>
+                <span class="err" *ngIf="up.video.error">{{ up.video.error }}</span>
+                <span class="hint">MP4 or WebM, up to {{ maxVideoMb }} MB. Keep it short (about 6 seconds). It plays on a loop with the sound off; customers can tap to turn sound on.</span>
+              </label>
+              <label class="block">
+                …or paste a video link
+                <input [(ngModel)]="model.videoUrl" (ngModelChange)="refreshPreview()" placeholder="https://…/clip.mp4" />
+                <span class="hint">A direct link to an .mp4 or .webm file. For YouTube, choose YouTube above.</span>
+              </label>
+              <label class="block">
+                Cover picture (optional)
+                <div class="upload-row">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="up.image.busy" (change)="onFile($event, 'image')" />
+                  <span class="spin" *ngIf="up.image.busy">Uploading… {{ up.image.pct }}%</span>
+                </div>
+                <input [(ngModel)]="model.imageUrl" (ngModelChange)="refreshPreview()" placeholder="https://… (or upload)" />
+                <span class="err" *ngIf="up.image.error">{{ up.image.error }}</span>
+                <span class="hint">Shown while the video loads, if it can't play, and in older app versions.</span>
+              </label>
+            </ng-container>
+
+            <!-- YouTube -->
+            <ng-container *ngIf="model.mediaType === 'youtube'">
+              <label class="block">
+                YouTube link
+                <input [(ngModel)]="model.youtubeUrl" (ngModelChange)="refreshPreview()" placeholder="https://youtu.be/… or https://www.youtube.com/watch?v=…" />
+                <span class="err" *ngIf="preview?.youtubeUrlProblem">{{ preview?.youtubeUrlProblem }}</span>
+                <span class="ok" *ngIf="model.youtubeUrl && preview?.youtubeId">Found video {{ preview?.youtubeId }}.</span>
+                <span class="hint">Paste any YouTube link: normal, short (youtu.be), Shorts or embed. The popup shows the video's picture with a play button; tapping it opens the video.</span>
+              </label>
+            </ng-container>
+
+            <span class="warn" *ngIf="mediaWarning">{{ mediaWarning }}</span>
+          </div>
+
           <div class="grid">
             <label>
               Icon (emoji)
               <input [(ngModel)]="model.emoji" placeholder="🎉" />
-            </label>
-            <label>
-              Image URL
-              <input [(ngModel)]="model.imageUrl" placeholder="https://…" />
-              <span class="hint">Optional — overrides the emoji.</span>
+              <span class="hint">Shown when there's no picture or video, or if it fails to load.</span>
             </label>
           </div>
 
@@ -232,10 +325,32 @@ interface WelcomePopupModel {
           <div class="card">
             <h2>Live preview</h2>
             <div class="preview" [class.dim]="model.enabled !== 'true'">
-              <div class="p-banner" *ngIf="model.imageUrl">
-                <img [src]="model.imageUrl" alt="banner" />
-              </div>
-              <div class="p-emoji" *ngIf="!model.imageUrl">{{ model.emoji || '🎉' }}</div>
+              <ng-container [ngSwitch]="previewMedia">
+                <div class="p-banner" *ngSwitchCase="'image'">
+                  <img [src]="previewImage" alt="Popup picture" />
+                </div>
+                <div class="p-banner" *ngSwitchCase="'video'">
+                  <video
+                    [src]="previewVideo"
+                    [poster]="previewImage || ''"
+                    muted
+                    autoplay
+                    loop
+                    playsinline
+                  ></video>
+                </div>
+                <a
+                  class="p-banner p-yt"
+                  *ngSwitchCase="'youtube'"
+                  [href]="'https://www.youtube.com/watch?v=' + preview?.youtubeId"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img [src]="previewImage || preview?.youtubeThumbnailUrl" alt="YouTube video" />
+                  <span class="p-play" aria-hidden="true">▶</span>
+                </a>
+                <div class="p-emoji" *ngSwitchDefault>{{ model.emoji || '🎉' }}</div>
+              </ng-container>
               <div class="p-title">{{ preview?.title }}</div>
               <div class="p-message">{{ preview?.message }}</div>
               <div class="p-reward" *ngIf="preview?.rewardText">
@@ -304,7 +419,22 @@ interface WelcomePopupModel {
         text-align: center; background: linear-gradient(180deg, #f9fbfa 0%, #fff 100%);
       }
       .preview.dim { opacity: 0.5; }
-      .p-banner img { width: 100%; border-radius: 12px; margin-bottom: 12px; display: block; }
+      .p-banner img, .p-banner video {
+        width: 100%; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 12px;
+        margin-bottom: 12px; display: block; background: #f1f1f1;
+      }
+      .p-yt { position: relative; display: block; }
+      .p-play {
+        position: absolute; left: 50%; top: calc(50% - 6px); transform: translate(-50%, -50%);
+        width: 52px; height: 36px; border-radius: 10px; background: #ff0000; color: #fff;
+        display: flex; align-items: center; justify-content: center; font-size: 16px;
+      }
+      .media { border: 1px solid #eee; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+      .media .block { margin: 10px 0 0; }
+      .media-head { font-size: 13px; font-weight: 600; color: #374151; }
+      .upload-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .spin { font-size: 12px; color: #044f60; }
+      .warn { font-size: 12px; color: #b45309; }
       .p-emoji { font-size: 44px; line-height: 1; margin-bottom: 12px; }
       .p-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; color: #1a1a1a; }
       .p-message { font-size: 13px; color: #666; margin-bottom: 14px; line-height: 1.4; }
@@ -343,7 +473,10 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
     title: 'Welcome to Pezvo, {name}!',
     message: "We pick up, clean and bring back your clothes. Here's a welcome gift for your first order.",
     emoji: '🎉',
+    mediaType: 'none',
     imageUrl: '',
+    videoUrl: '',
+    youtubeUrl: '',
     celebration: 'confetti',
     couponCode: '',
     buttonLabel: 'Book my first pickup',
@@ -353,6 +486,13 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
   };
 
   model: WelcomePopupModel = { ...this.defaults };
+
+  readonly maxImageMb = MAX_IMAGE_MB;
+  readonly maxVideoMb = MAX_VIDEO_MB;
+  up: { image: UploadState; video: UploadState } = {
+    image: this.blankUpload(),
+    video: this.blankUpload(),
+  };
 
   constructor(private settings: SettingsService, private http: HttpClient) {}
 
@@ -364,7 +504,15 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
           this.http
             .post<{ data: WelcomePopupPreview }>(
               `${environment.apiBaseUrl}/api/admin/welcome-popup/preview`,
-              { title: this.model.title, message: this.model.message, couponCode: this.model.couponCode },
+              {
+                title: this.model.title,
+                message: this.model.message,
+                couponCode: this.model.couponCode,
+                mediaType: this.model.mediaType,
+                imageUrl: this.model.imageUrl,
+                videoUrl: this.model.videoUrl,
+                youtubeUrl: this.model.youtubeUrl,
+              },
             )
             .pipe(
               map((r) => ({ ok: true as const, data: r.data })),
@@ -387,6 +535,10 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
           message: this.pick(cfg, 'welcome_popup_message', this.defaults.message),
           emoji: this.pick(cfg, 'welcome_popup_emoji', this.defaults.emoji),
           imageUrl: this.pick(cfg, 'welcome_popup_image_url', this.defaults.imageUrl),
+          // Before this setting existed, a picture link meant "show the picture".
+          mediaType: this.pickMediaType(cfg),
+          videoUrl: this.pick(cfg, 'welcome_popup_video_url', this.defaults.videoUrl),
+          youtubeUrl: this.pick(cfg, 'welcome_popup_youtube_url', this.defaults.youtubeUrl),
           celebration: this.pick(cfg, 'welcome_popup_celebration', this.defaults.celebration),
           couponCode: this.pick(cfg, 'welcome_popup_coupon_code', this.defaults.couponCode),
           buttonLabel: this.pick(cfg, 'welcome_popup_button_label', this.defaults.buttonLabel),
@@ -422,6 +574,108 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
     return v === undefined || v === null || v === '' ? fallback : v;
   }
 
+  private pickMediaType(cfg: ConfigMap): MediaType {
+    const v = (cfg?.['welcome_popup_media_type'] || '').trim().toLowerCase();
+    if (v === 'image' || v === 'video' || v === 'youtube' || v === 'none') return v;
+    return (cfg?.['welcome_popup_image_url'] || '').trim() ? 'image' : 'none';
+  }
+
+  setMediaType(t: MediaType): void {
+    this.model.mediaType = t;
+    this.refreshPreview();
+  }
+
+  /** What the app will actually show (server decides; falls back when media is missing). */
+  get previewMedia(): MediaType {
+    if (!this.preview) return 'none';
+    return this.preview.mediaType;
+  }
+
+  get previewImage(): string {
+    return this.preview?.imageUrl || '';
+  }
+
+  get previewVideo(): string {
+    return this.preview?.videoUrl || '';
+  }
+
+  /** Plain-English note when the chosen type has nothing to show yet. */
+  get mediaWarning(): string {
+    if (!this.preview || this.model.mediaType === 'none') return '';
+    if (this.preview.mediaType === this.model.mediaType) return '';
+    const missing =
+      this.model.mediaType === 'image'
+        ? 'Add a picture'
+        : this.model.mediaType === 'video'
+          ? 'Add a video'
+          : 'Add a valid YouTube link';
+    const fallback = this.preview.mediaType === 'image' ? 'the picture' : 'the emoji';
+    return `${missing} — until then customers see ${fallback}.`;
+  }
+
+  private blankUpload(): UploadState {
+    return { busy: false, pct: 0, error: '' };
+  }
+
+  onFile(ev: Event, kind: 'image' | 'video'): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const state = this.blankUpload();
+    this.up[kind] = state;
+
+    const maxMb = kind === 'image' ? MAX_IMAGE_MB : MAX_VIDEO_MB;
+    const okTypes = kind === 'image' ? ['image/jpeg', 'image/png', 'image/webp'] : ['video/mp4', 'video/webm'];
+    if (!okTypes.includes(file.type)) {
+      state.error = kind === 'image' ? 'Picture must be JPG, PNG or WebP.' : 'Video must be MP4 or WebM.';
+      input.value = '';
+      return;
+    }
+    if (file.size > maxMb * 1024 * 1024) {
+      state.error = `File is too big — keep it under ${maxMb} MB.`;
+      input.value = '';
+      return;
+    }
+
+    state.busy = true;
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('kind', kind);
+    this.http
+      .post<{ data: UploadResult; message?: string }>(
+        `${environment.apiBaseUrl}/api/admin/welcome-popup/upload`,
+        form,
+        { reportProgress: true, observe: 'events' },
+      )
+      .subscribe({
+        next: (event) => {
+          if (event.type === HttpEventType.UploadProgress && event.total) {
+            state.pct = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          } else if (event instanceof HttpResponse) {
+            state.busy = false;
+            const res = event.body?.data;
+            if (!res?.url) {
+              state.error = event.body?.message || 'Upload failed.';
+              return;
+            }
+            state.pct = 100;
+            if (kind === 'image') this.model.imageUrl = res.url;
+            else this.model.videoUrl = res.url;
+            this.refreshPreview();
+          }
+        },
+        error: (e) => {
+          state.busy = false;
+          state.pct = 0;
+          state.error = e?.error?.message || 'Upload failed.';
+          input.value = '';
+        },
+        complete: () => {
+          input.value = '';
+        },
+      });
+  }
+
   save(): void {
     this.successMsg = '';
     this.errorMsg = '';
@@ -433,7 +687,10 @@ export class WelcomePopupPageComponent implements OnInit, OnDestroy {
       welcome_popup_title: this.model.title,
       welcome_popup_message: this.model.message,
       welcome_popup_emoji: this.model.emoji,
+      welcome_popup_media_type: this.model.mediaType,
       welcome_popup_image_url: this.model.imageUrl,
+      welcome_popup_video_url: this.model.videoUrl,
+      welcome_popup_youtube_url: this.model.youtubeUrl,
       welcome_popup_celebration: this.model.celebration,
       // Retired free-text field: the gift line is built by the server.
       welcome_popup_reward_text: '',
