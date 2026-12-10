@@ -208,9 +208,17 @@ class AuthRepository {
 
   /// Server-side logout: revokes refresh tokens + nulls FCM token. Best-effort
   /// — a network failure here shouldn't block the local logout.
-  Future<void> logoutOnServer() async {
+  ///
+  /// Sent with the session's own [token] (read before the local tokens were
+  /// cleared), never the stored one, and it never touches token storage, so
+  /// a slow logout can't affect a staff member who has signed in since.
+  Future<void> logoutOnServer(String? token) async {
+    if (token == null || token.isEmpty) return;
     try {
-      await _dioClient.post(ApiConstants.authLogout);
+      await _dioClient.post(
+        ApiConstants.authLogout,
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
     } catch (_) {
       // Ignore — local token clearing still proceeds.
     }

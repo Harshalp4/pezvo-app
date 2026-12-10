@@ -62,9 +62,17 @@ class DioClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          // A request that brings its own token (logout with the old
+          // session's token) keeps it.
+          final explicit = options.headers['Authorization'];
+          if (explicit is String && explicit.startsWith('Bearer ')) {
+            options.extra[sentTokenKey] = explicit.substring(7);
+            return handler.next(options);
+          }
           final token = await AuthTokenStorage.read();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
+            options.extra[sentTokenKey] = token;
           }
           return handler.next(options);
         },
@@ -93,10 +101,30 @@ class DioClient {
             return handler.next(error);
           }
 
+          // Only the session that sent this request may end. A 401 for an
+          // older token (logged out, or another staff member has signed in
+          // since) must never clear the current tokens.
+          final sentToken = error.requestOptions.extra[sentTokenKey] as String?;
+          final current = await AuthTokenStorage.read();
+          if (sentToken == null || current == null || current.isEmpty) {
+            return handler.next(error);
+          }
+          if (current != sentToken) {
+            // Already refreshed (an earlier queued 401) or a new login:
+            // replay once with the current token.
+            final opts = error.requestOptions;
+            opts.headers['Authorization'] = 'Bearer $current';
+            opts.extra['__retried'] = true;
+            try {
+              return handler.resolve(await _dio.fetch(opts));
+            } on DioException catch (e) {
+              return handler.next(e);
+            }
+          }
+
           final refreshToken = await AuthTokenStorage.readRefreshToken();
           if (refreshToken == null || refreshToken.isEmpty) {
-            await AuthTokenStorage.clear();
-            onSessionExpired?.call();
+            await _expireIfCurrent(sentToken);
             return handler.next(error);
           }
 
@@ -111,6 +139,7 @@ class DioClient {
                 },
               ),
             );
+            refreshDio.httpClientAdapter = _dio.httpClientAdapter;
             final resp = await refreshDio.post(
               ApiConstants.authRefresh,
               data: {'refreshToken': refreshToken},
@@ -126,11 +155,15 @@ class DioClient {
                 : null;
 
             if (newAccess == null || newAccess.isEmpty) {
-              await AuthTokenStorage.clear();
-              onSessionExpired?.call();
+              await _expireIfCurrent(sentToken);
               return handler.next(error);
             }
 
+            // The session changed while refreshing (logout / new login):
+            // don't overwrite the new tokens with this old session's.
+            if (await AuthTokenStorage.read() != sentToken) {
+              return handler.next(error);
+            }
             await AuthTokenStorage.write(newAccess);
             if (newRefresh != null && newRefresh.isNotEmpty) {
               await AuthTokenStorage.writeRefreshToken(newRefresh);
@@ -143,13 +176,24 @@ class DioClient {
             final clone = await _dio.fetch(opts);
             return handler.resolve(clone);
           } catch (_) {
-            await AuthTokenStorage.clear();
-            onSessionExpired?.call();
+            await _expireIfCurrent(sentToken);
             return handler.next(error);
           }
         },
       ),
     );
+  }
+
+  /// `RequestOptions.extra` key holding the access token a request was sent
+  /// with.
+  static const sentTokenKey = '__authToken';
+
+  /// Clears the stored session and reports it expired, but only if
+  /// [sentToken] is still the current access token.
+  static Future<void> _expireIfCurrent(String sentToken) async {
+    if (await AuthTokenStorage.read() != sentToken) return;
+    await AuthTokenStorage.clear();
+    onSessionExpired?.call();
   }
 
   Dio get dio => _dio;

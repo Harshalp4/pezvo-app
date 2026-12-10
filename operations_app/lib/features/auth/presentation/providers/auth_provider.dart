@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/services/signalr_service.dart';
@@ -170,14 +172,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    // 1. Best-effort server-side revoke (refresh tokens + FCM token) while the
-    //    access token is still valid.
-    await _repository.logoutOnServer();
-    // 2. Tear down client-side background work so nothing keeps firing from the
-    //    login screen after logout.
+    // 1. Remember this session's token, then end the session locally at
+    //    once: tear down background work and clear the stored tokens, so a
+    //    quick sign-in as someone else can't be undone by this logout.
+    final oldToken = await _repository.getToken();
     await _clearSession();
-    // 3. Reset auth state last so listeners (router guard) redirect to /login.
+    // 2. Reset auth state so listeners (router guard) redirect to /login.
     state = AuthState.initial;
+    // 3. Best-effort server-side revoke (refresh tokens + FCM token) with the
+    //    OLD token, in the background. It never touches local storage.
+    unawaited(_repository.logoutOnServer(oldToken));
   }
 
   /// Disconnect SignalR, stop the rider poll timer, reset rider/facility
