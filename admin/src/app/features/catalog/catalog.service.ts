@@ -93,6 +93,12 @@ export interface UpdateTreatmentRequest {
 // ============ Care levels (Regular / Premium / Premium Express) ============
 export type CareLevelCode = 'regular' | 'premium' | 'express';
 
+/** One tick (included) or cross (not included) on a level card. */
+export interface CareLevelFeature {
+  label: string;
+  included: boolean;
+}
+
 export interface AdminCareLevel {
   id: string | null; // null = not saved yet (defaults shown)
   code: CareLevelCode;
@@ -106,6 +112,9 @@ export interface AdminCareLevel {
   showBadge: boolean;
   isActive: boolean;
   sortOrder: number;
+  features: CareLevelFeature[] | null;
+  imageUrl: string | null;
+  autoMostChosen: boolean;
 }
 
 export interface AdminCareItemPrice {
@@ -143,6 +152,9 @@ export interface UpdateCareLevelRequest {
   badgeText: string | null;
   showBadge: boolean;
   isActive: boolean;
+  features: CareLevelFeature[];
+  imageUrl: string | null;
+  autoMostChosen: boolean;
 }
 
 export interface UpdateCareLevelsRequest {
@@ -236,7 +248,15 @@ export class CatalogService {
       .put<ApiEnvelope<AdminCareLevels>>(`${this.base}/services/${serviceId}/care-levels`, body)
       .pipe(map((r) => r.data));
   }
-  /** price null = go back to the computed price (clears the override). */
+  /** Upload a level's before/after picture; returns its URL. */
+  uploadCareLevelImage(serviceId: string, file: File): Observable<string> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http
+      .post<ApiEnvelope<{ url: string }>>(`${this.base}/services/${serviceId}/care-levels/image`, form)
+      .pipe(map((r) => r.data.url));
+  }
+    /** price null = go back to the computed price (clears the override). */
   setCareItemPrice(
     serviceId: string,
     code: CareLevelCode,

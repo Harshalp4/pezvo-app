@@ -117,12 +117,62 @@
         <div class="badge-row">
           <label class="field">
             <span>Badge text</span>
-            <input type="text" maxlength="40" [(ngModel)]="l.badgeText" placeholder="e.g. Most chosen" />
+            <input type="text" maxlength="40" [(ngModel)]="l.badgeText" placeholder="e.g. Recommended" />
           </label>
           <label class="check">
             <input type="checkbox" [(ngModel)]="l.showBadge" [disabled]="!l.badgeText.trim()" />
             Show badge
           </label>
+        </div>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="l.autoMostChosen" />
+          Show "Most chosen" automatically when this level is over half of the last 30 days' orders for
+          the service
+        </label>
+
+        <div class="features">
+          <span class="features-title">What's included (✓) and not included (✗)</span>
+          @for (f of l.features; track $index; let i = $index) {
+            <div class="feature-row">
+              <button
+                type="button"
+                class="tick"
+                [class.no]="!f.included"
+                (click)="f.included = !f.included"
+                [title]="f.included ? 'Included. Click to mark not included' : 'Not included. Click to mark included'"
+              >
+                {{ f.included ? '✓' : '✗' }}
+              </button>
+              <input type="text" maxlength="60" [(ngModel)]="f.label" placeholder="e.g. Steam press" />
+              <button type="button" class="link" (click)="moveFeature(l, i, -1)" [disabled]="i === 0" title="Move up">↑</button>
+              <button
+                type="button"
+                class="link"
+                (click)="moveFeature(l, i, 1)"
+                [disabled]="i === l.features.length - 1"
+                title="Move down"
+              >↓</button>
+              <button type="button" class="link danger" (click)="removeFeature(l, i)" title="Remove">✕</button>
+            </div>
+          }
+          @if (l.features.length < 12) {
+            <button type="button" class="link" (click)="addFeature(l)">+ Add line</button>
+          }
+        </div>
+
+        <div class="picture">
+          <label class="field">
+            <span>Before/after picture (optional, shown in Compare)</span>
+            <input type="url" maxlength="500" [(ngModel)]="l.imageUrl" placeholder="https://…" />
+          </label>
+          <label class="upload">
+            <input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadImage(l, $event)" hidden />
+            {{ uploading() === l.code ? 'Uploading…' : 'Upload picture' }}
+          </label>
+          @if (l.imageUrl.trim()) {
+            <img class="picture-preview" [src]="l.imageUrl" alt="" />
+            <button type="button" class="link danger" (click)="l.imageUrl = ''">Remove picture</button>
+          }
         </div>
       </div>
     }

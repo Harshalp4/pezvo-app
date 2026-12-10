@@ -8,6 +8,7 @@ import {
   AdminCareLevel,
   AdminCareLevels,
   CareLevelCode,
+  CareLevelFeature,
   CatalogService,
   UpdateCareLevelsRequest,
 } from './catalog.service';
@@ -25,6 +26,9 @@ interface LevelDraft {
   badgeText: string;
   showBadge: boolean;
   isActive: boolean;
+  features: CareLevelFeature[];
+  imageUrl: string;
+  autoMostChosen: boolean;
 }
 
 /**
@@ -104,7 +108,48 @@ export class CareLevelsComponent implements OnInit {
       badgeText: l.badgeText || '',
       showBadge: l.showBadge,
       isActive: l.isActive,
+      features: (l.features || []).map((f) => ({ ...f })),
+      imageUrl: l.imageUrl || '',
+      autoMostChosen: l.autoMostChosen,
     };
+  }
+
+  // ============ Included / not included list ============
+  addFeature(l: LevelDraft): void {
+    if (l.features.length >= 12) return;
+    l.features.push({ label: '', included: true });
+  }
+
+  removeFeature(l: LevelDraft, i: number): void {
+    l.features.splice(i, 1);
+  }
+
+  moveFeature(l: LevelDraft, i: number, dir: -1 | 1): void {
+    const j = i + dir;
+    if (j < 0 || j >= l.features.length) return;
+    [l.features[i], l.features[j]] = [l.features[j], l.features[i]];
+  }
+
+  // ============ Picture ============
+  uploading = signal<CareLevelCode | null>(null);
+
+  uploadImage(l: LevelDraft, ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.saveError.set(null);
+    this.uploading.set(l.code);
+    this.catalog.uploadCareLevelImage(this.serviceId, file).subscribe({
+      next: (url) => {
+        l.imageUrl = url;
+        this.uploading.set(null);
+      },
+      error: (err) => {
+        this.uploading.set(null);
+        this.saveError.set(err?.error?.message || 'Could not upload the picture.');
+      },
+    });
   }
 
   private snapshot(): string {
@@ -158,6 +203,11 @@ export class CareLevelsComponent implements OnInit {
         badgeText: l.badgeText.trim() || null,
         showBadge: l.showBadge,
         isActive: l.isActive,
+        features: l.features
+          .map((f) => ({ label: f.label.trim(), included: f.included }))
+          .filter((f) => !!f.label),
+        imageUrl: l.imageUrl.trim() || null,
+        autoMostChosen: l.autoMostChosen,
       })),
     };
     this.saving.set(true);

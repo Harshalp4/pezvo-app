@@ -515,3 +515,78 @@ $amber: #ffbd2e;
     grid-template-columns: 1fr;
   }
 }
+
+// ============ Included / not included ============
+.features {
+  margin: 4px 0 14px;
+  .features-title {
+    display: block;
+    font-size: 11px;
+    color: $muted;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .link {
+    font-size: 12px;
+  }
+  .danger {
+    color: #e5484d;
+  }
+}
+.feature-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    background: $bg;
+    border: 1px solid $border-soft;
+    color: $text;
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    &:focus {
+      border-color: $accent;
+    }
+  }
+  .tick {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #2e9e6b;
+    background: rgba(46, 158, 107, 0.12);
+    color: #2e9e6b;
+    font-weight: 800;
+    cursor: pointer;
+    &.no {
+      border-color: #e5484d;
+      background: rgba(229, 72, 77, 0.1);
+      color: #e5484d;
+    }
+  }
+}
+.picture {
+  .upload {
+    display: inline-block;
+    font-size: 12px;
+    color: $accent;
+    text-decoration: underline;
+    cursor: pointer;
+    margin-right: 10px;
+  }
+  .picture-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 140px;
+    border-radius: 8px;
+    margin: 8px 0 4px;
+  }
+  .danger {
+    color: #e5484d;
+    font-size: 12px;
+  }
+}
