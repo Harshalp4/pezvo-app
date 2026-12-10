@@ -66,3 +66,34 @@ html{scroll-padding-top:105px}body{background:var(--pz-ivory);font-size:16px;col
 .pz-service-detail .pz-care-levels{margin:0 0 18px}
 .pz-service-detail .pz-care-level-benefits{margin:0}
 @media(max-width:760px){.pz-care-levels-grid{grid-template-columns:1fr;gap:10px}.pz-care-level{padding:14px 14px 12px}.pz-care-level-price b{font-size:20px}}
+/* Home: care level picker, switching price list, next steps (wireframe "4 · Website home") */
+.pz-home-care{padding-top:70px}
+.pz-home-care .pz-care-levels{margin-bottom:22px}
+.pz-home-rates{border-top:1px solid #cddad6;padding-top:20px}
+.pz-home-rates-title{font-size:12px;letter-spacing:.04em;color:#60746e;margin:0 0 10px}
+.pz-home-rates-title b{font-family:Georgia,serif;font-weight:400;font-size:20px;color:#073d4b;letter-spacing:-.01em;margin-right:4px}
+.pz-home-rates ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:40px}
+.pz-home-rates li{display:flex;align-items:baseline;gap:10px;padding:12px 0;border-bottom:1px solid #e1e9e5;font-size:14px}
+.pz-home-rates li>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pz-home-rates li>i{flex:1;border-bottom:1px dotted #c3d2cc;transform:translateY(-4px)}
+.pz-home-rates li>b{font-weight:500;color:#073d4b;white-space:nowrap}
+.pz-home-rates li small{font-size:10px;font-weight:400;color:#7a8b88}
+.pz-home-rates .pz-note a{text-decoration:underline;text-underline-offset:2px}
+.pz-home-next{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:0;margin-top:40px;background:#eef2ef;border-radius:4px}
+.pz-home-next>div{padding:28px 30px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.pz-home-next>div+div{border-left:1px solid #d3ded9}
+.pz-home-next h3{display:flex;align-items:center;gap:9px;font-family:Georgia,serif;font-weight:400;font-size:21px;letter-spacing:-.025em;margin:0}
+.pz-home-next h3 svg{color:#147b80;flex:none}
+.pz-home-next>div>p:not(.pz-note){font-size:13px;line-height:1.7;color:#647577;margin:0}
+.pz-home-next .pz-button{margin-top:auto}
+.pz-home-next-pin>div{width:100%}
+.pz-home-next-pin .pz-note{margin-top:4px!important}
+.pz-button-quiet{background:transparent;color:#073d4b}
+.pz-button-quiet:hover{background:#073d4b;color:#fff}
+.pz-home-stores{display:flex;gap:16px;font-size:12px;margin:0}
+.pz-home-stores a{text-decoration:underline;text-underline-offset:2px;color:#073d4b}
+.pz-home-pin-only{border-left:0;padding-left:0;margin-top:35px;max-width:520px}
+@media(max-width:1000px){.pz-home-rates ul{grid-template-columns:repeat(2,minmax(0,1fr))}.pz-home-next{grid-template-columns:1fr 1fr}.pz-home-next-pin{grid-column:1/-1}.pz-home-next>div:nth-child(2){border-left:0}.pz-home-next>div+div{border-top:1px solid #d3ded9}}
+@media(max-width:640px){.pz-home-care{padding-top:45px}.pz-home-rates ul{grid-template-columns:1fr}.pz-home-rates li{padding:11px 0;font-size:13px}.pz-home-next{grid-template-columns:1fr;margin-top:30px}.pz-home-next>div{padding:24px 20px}.pz-home-next>div+div{border-left:0}.pz-home-next h3{font-size:19px}.pz-home-next .pz-button{width:100%}}
+/* The wireframe headline is longer than the old one: a little smaller and wider so the actions clear the control row. */
+@media(min-width:641px){.pz-hero-copy{width:min(54%,720px);max-width:720px;margin-top:clamp(105px,13vh,140px)}.pz-hero h1{font-size:clamp(40px,3.7vw,62px);max-width:720px}}
