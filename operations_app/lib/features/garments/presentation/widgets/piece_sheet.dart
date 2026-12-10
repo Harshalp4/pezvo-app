@@ -6,8 +6,8 @@ import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
-import 'package:pezvo_operations/features/garments/presentation/screens/tag_print_screen.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
 
 /// Edit one garment at intake: colour, care, condition, photo, set parts,
 /// reprint or void. Saved only when the server accepts it.
@@ -192,7 +192,7 @@ class _PieceSheetState extends ConsumerState<_PieceSheet> {
             // The app theme makes buttons full-width; keep these compact.
             OutlinedButtonTheme(
               data: OutlinedButtonThemeData(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               ),
               child: Wrap(
                 spacing: 8,
@@ -213,20 +213,20 @@ class _PieceSheetState extends ConsumerState<_PieceSheet> {
                       icon: const Icon(Icons.call_split),
                       label: const Text('Add part'),
                     ),
-                  if (p.isPrinted && !p.isVoided)
+                  if (!p.isVoided)
                     OutlinedButton.icon(
                       onPressed: _busy
                           ? null
                           : () async {
+                              setState(() => _busy = true);
                               final nav = Navigator.of(context);
-                              await context.push(
-                                '/facility/garments/print',
-                                extra: TagPrintArgs([p]),
-                              );
-                              nav.pop();
+                              final ok = await printTagsNow(context, ref, [p]);
+                              if (!mounted) return;
+                              setState(() => _busy = false);
+                              if (ok) nav.pop();
                             },
                       icon: const Icon(Icons.print_outlined),
-                      label: const Text('Reprint'),
+                      label: Text(p.isPrinted ? 'Reprint tag' : 'Print tag'),
                     ),
                   OutlinedButton.icon(
                     onPressed: () {

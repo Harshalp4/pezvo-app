@@ -84,11 +84,7 @@ class AccountScreen extends ConsumerWidget {
 
           // Info items
           if (auth.email != null && auth.email!.isNotEmpty)
-            _buildInfoTile(
-              Icons.email_outlined,
-              'Email',
-              auth.email!,
-            ),
+            _buildInfoTile(Icons.email_outlined, 'Email', auth.email!),
           if (auth.phone != null && auth.phone!.isNotEmpty)
             _buildInfoTile(
               Icons.phone_outlined,
@@ -136,6 +132,25 @@ class AccountScreen extends ConsumerWidget {
           ],
 
           const SizedBox(height: 24),
+
+          // Garment tag printer (per phone).
+          if (auth.isFacilityStaff || auth.isOperator || auth.isAdmin) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: _AdminMenuItem(
+                icon: Icons.print_outlined,
+                label: 'Label printer',
+                subtitle: 'Printer and label size for garment tags',
+                onTap: () => context.push('/facility/printer'),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // Change password (phone + password sign-in)
           Container(
@@ -363,7 +378,6 @@ class _AdminMenuItem extends StatelessWidget {
   }
 }
 
-
 /// Shown only to the all-access (Operator) login. One tap opens any work
 /// area: the operator desk (whole order flow), the shop console, or the
 /// rider job list. The router already lets this role into all of them.
@@ -373,10 +387,18 @@ class _WorkAreaSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final here = GoRouterState.of(context).uri.path;
-    Widget tile(IconData icon, String title, String subtitle, String path, String area) {
+    Widget tile(
+      IconData icon,
+      String title,
+      String subtitle,
+      String path,
+      String area,
+    ) {
       final current = here.startsWith(area);
       return Material(
-        color: current ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+        color: current
+            ? AppColors.primary.withValues(alpha: 0.08)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -399,23 +421,34 @@ class _WorkAreaSwitcher extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title,
-                          style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600)),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text(subtitle,
-                          style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 if (current)
-                  Text('Open',
-                      style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600))
+                  Text(
+                    'Open',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
                 else
                   Icon(Icons.chevron_right, color: AppColors.textHint),
               ],
@@ -437,19 +470,37 @@ class _WorkAreaSwitcher extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text('Switch work area',
-                style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600)),
+            child: Text(
+              'Switch work area',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           const SizedBox(height: 6),
-          tile(Icons.dashboard_outlined, 'Operator desk',
-              'Every order, start to finish', '/operator/dashboard', '/operator'),
-          tile(Icons.storefront_outlined, 'Shop console',
-              'Incoming, washing, ready, drop-offs', '/facility/dashboard', '/facility'),
-          tile(Icons.two_wheeler_outlined, 'Rider jobs',
-              'Pickups and deliveries', '/rider/dashboard', '/rider'),
+          tile(
+            Icons.dashboard_outlined,
+            'Operator desk',
+            'Every order, start to finish',
+            '/operator/dashboard',
+            '/operator',
+          ),
+          tile(
+            Icons.storefront_outlined,
+            'Shop console',
+            'Incoming, washing, ready, drop-offs',
+            '/facility/dashboard',
+            '/facility',
+          ),
+          tile(
+            Icons.two_wheeler_outlined,
+            'Rider jobs',
+            'Pickups and deliveries',
+            '/rider/dashboard',
+            '/rider',
+          ),
         ],
       ),
     );

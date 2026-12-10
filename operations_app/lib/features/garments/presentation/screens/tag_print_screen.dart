@@ -2,22 +2,27 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
-import 'package:pezvo_operations/core/network/api_response.dart';
-import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
-import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
-import 'package:pezvo_operations/features/garments/printing/tag_printer.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
+import 'package:pezvo_operations/features/garments/printing/printer_settings.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_print_service.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_printer.dart';
 
 class TagPrintArgs {
   final List<PieceModel> pieces;
   const TagPrintArgs(this.pieces);
 }
 
-/// Label preview + print. Records every attempt (submitted or failed) on the
-/// server. A printed label still has to be scanned on the garment.
+/// Label preview + print with a choice of printer and label size. The
+/// normal path is the one-tap "Print tags" button; this screen is for
+/// checking the layout, sharing the PDF or reprinting a few tags.
+/// Every attempt (printed or failed) is recorded on the server.
 class TagPrintScreen extends ConsumerStatefulWidget {
   final TagPrintArgs args;
   const TagPrintScreen({super.key, required this.args});
@@ -27,104 +32,101 @@ class TagPrintScreen extends ConsumerStatefulWidget {
 }
 
 class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
-  LabelSpec _spec = LabelSpec.fallback;
-  TagPrinter _printer = tagPrinters.first;
+  TagPrinter? _printer;
+  TagLabelContext _labelContext = TagLabelContext.empty;
   bool _busy = false;
-  // Kept until the server confirms, so a retry after a network error can't
-  // record the same print twice.
-  String? _pendingKey;
-  bool? _pendingSubmitted;
-  String? _pendingError;
-  String? _reason;
   String? _message;
 
   List<PieceModel> get _pieces => widget.args.pieces;
-  bool get _isReprint => _pieces.any((p) => p.printCount > 0);
+  bool get _isReprint => TagPrintService.needsReprintReason(_pieces);
 
   @override
   void initState() {
     super.initState();
-    LabelSpec.load().then((s) {
-      if (mounted) setState(() => _spec = s);
-    });
+    if (_pieces.isNotEmpty) {
+      loadTagLabelContext(ref, _pieces.first.orderId).then((c) {
+        if (mounted) setState(() => _labelContext = c);
+      });
+    }
   }
 
-  Future<Uint8List> _pdf() => buildTagPdf(_pieces, _spec);
+  List<TagPrinter> _choices(PrinterSettings s) => [
+    if (s.usesBluetooth) activePrinter(s),
+    const PdfTagPrinter(),
+    const PdfSharePrinter(),
+  ];
 
-  Future<void> _print() async {
-    if (_busy) return;
-    if (_isReprint && _reason == null) {
-      final r = await askReason(
+  List<TagLabelData> get _tags => [
+    for (final p in _pieces) TagLabelData.fromPiece(p, _labelContext),
+  ];
+
+  Future<Uint8List> _pdf(LabelSpec spec) => buildTagPdf(_tags, spec);
+
+  Future<void> _print(PrinterSettings s, TagPrinter printer) async {
+    if (_busy || _pieces.isEmpty) return;
+    if (!(ref.read(onlineProvider).valueOrNull ?? true)) {
+      setState(() => _message = 'Offline. Reconnect, then print.');
+      return;
+    }
+    String? reason;
+    if (_isReprint) {
+      reason = await askReason(
         context,
         title: 'Why reprint?',
-        presets: const ['Lost', 'Damaged', 'Unreadable', 'Fell off'],
+        presets: reprintReasons,
       );
-      if (r == null) return;
-      setState(() => _reason = r);
+      if (reason == null) return;
     }
     setState(() {
       _busy = true;
       _message = null;
     });
-    if (_pendingKey == null) {
-      final attempt = await _printer.printLabels(
-        await _pdf(),
-        _spec,
-        jobName: 'pezvo-tags-${_pieces.first.orderNumber}',
+    final r = await ref
+        .read(tagPrintServiceProvider)
+        .printPieces(
+          _pieces,
+          printer: printer,
+          spec: s.spec,
+          context: _labelContext,
+          reason: reason,
+        );
+    if (!mounted) return;
+    if (r.printed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(r.message), backgroundColor: AppColors.green),
       );
-      _pendingKey = GarmentRepository.newIdempotencyKey();
-      _pendingSubmitted = attempt.submitted;
-      _pendingError = attempt.error;
-    }
-    await _record();
-  }
-
-  Future<void> _record() async {
-    try {
-      await ref
-          .read(garmentRepositoryProvider)
-          .recordPrint(
-            pieceIds: _pieces.map((p) => p.id).toList(),
-            submitted: _pendingSubmitted!,
-            adapter: _printer.adapterId,
-            idempotencyKey: _pendingKey!,
-            reason: _reason,
-            error: _pendingError,
-          );
-      final submitted = _pendingSubmitted!;
-      final err = _pendingError;
-      _pendingKey = null;
-      if (!mounted) return;
-      if (submitted) {
-        Navigator.pop(context, true);
-      } else {
-        setState(() {
-          _busy = false;
-          _message = '${err ?? 'Not printed'}. Nothing changed; try again.';
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
+      Navigator.pop(context, true);
+    } else {
       setState(() {
         _busy = false;
-        _message =
-            '${apiErrorMessage(e, fallback: 'Could not save the print')}. Tap Retry saving.';
+        _message = r.message;
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pending = _pendingKey != null;
+    final settings = ref.watch(printerSettingsProvider);
+    final choices = _choices(settings);
+    final printer = choices.firstWhere(
+      (p) => p.adapterId == _printer?.adapterId,
+      orElse: () => choices.first,
+    );
+    final n = _pieces.length;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         title: Text(
-          _isReprint
-              ? 'Reprint ${_pieces.length} tag${_pieces.length == 1 ? '' : 's'}'
-              : 'Print ${_pieces.length} tag${_pieces.length == 1 ? '' : 's'}',
+          '${_isReprint ? 'Reprint' : 'Print'} $n tag${n == 1 ? '' : 's'}',
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Printer settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/facility/printer'),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -134,10 +136,10 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
             color: AppColors.amber.withValues(alpha: .12),
             padding: const EdgeInsets.all(12),
             child: Text(
-              'Preview output, not a tested label printer. A tag only counts once you attach it and scan it.',
+              'Check the layout, then print. A tag only counts once it is stuck on the garment and scanned.',
               style: TextStyle(
                 color: AppColors.textPrimary,
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -148,12 +150,11 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<LabelSpec>(
-                    initialValue: LabelSpec.presets.contains(_spec)
-                        ? _spec
+                    initialValue: LabelSpec.presets.contains(settings.spec)
+                        ? settings.spec
                         : LabelSpec.fallback,
                     decoration: const InputDecoration(
                       labelText: 'Label size',
-                      isDense: true,
                       border: OutlineInputBorder(),
                     ),
                     items: LabelSpec.presets
@@ -166,25 +167,25 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
                         ? null
                         : (s) {
                             if (s == null) return;
-                            setState(() => _spec = s);
-                            s.save();
+                            ref
+                                .read(printerSettingsProvider.notifier)
+                                .update(settings.copyWith(spec: s));
                           },
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: DropdownButtonFormField<TagPrinter>(
-                    initialValue: _printer,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: printer.adapterId,
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Send to',
-                      isDense: true,
                       border: OutlineInputBorder(),
                     ),
-                    items: tagPrinters
+                    items: choices
                         .map(
                           (p) => DropdownMenuItem(
-                            value: p,
+                            value: p.adapterId,
                             child: Text(
                               p.name,
                               overflow: TextOverflow.ellipsis,
@@ -192,9 +193,13 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: _busy || pending
+                    onChanged: _busy
                         ? null
-                        : (p) => setState(() => _printer = p ?? _printer),
+                        : (id) => setState(
+                            () => _printer = choices.firstWhere(
+                              (p) => p.adapterId == id,
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -202,8 +207,8 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
           ),
           Expanded(
             child: PdfPreview(
-              key: ValueKey(_spec),
-              build: (_) => _pdf(),
+              key: ValueKey(Object.hash(settings.spec, _labelContext)),
+              build: (_) => _pdf(settings.spec),
               allowPrinting: false,
               allowSharing: false,
               canChangePageFormat: false,
@@ -227,14 +232,7 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : (pending
-                            ? () {
-                                setState(() => _busy = true);
-                                _record();
-                              }
-                            : _print),
+                  onPressed: _busy ? null : () => _print(settings, printer),
                   icon: _busy
                       ? const SizedBox(
                           width: 18,
@@ -244,9 +242,9 @@ class _TagPrintScreenState extends ConsumerState<TagPrintScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : Icon(pending ? Icons.refresh : Icons.print),
+                      : const Icon(Icons.print),
                   label: Text(
-                    pending ? 'Retry saving' : 'Print',
+                    _busy ? 'Printing…' : 'Print',
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   style: ElevatedButton.styleFrom(

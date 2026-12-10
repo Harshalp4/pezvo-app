@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Label stock size. Real stock hasn't been chosen yet, so this is
@@ -69,20 +69,26 @@ String _plain(String s) => s
     .trim();
 
 /// One label per page:
-///   [QR]  PEZVO
+///   [QR]  PEZVO        Ravi · Due 12 Dec
 ///         G-7KQ2M          (unique piece code, large)
 ///         #PZV-…-0088      (order reference)
-///         Shirt · W+I      (short description + service)
+///         Shirt - W+I      (short description + service)
 /// The QR holds only `pezvo:v1:piece:<id>` — no customer data, no status.
-Future<Uint8List> buildTagPdf(List<PieceModel> pieces, LabelSpec spec) async {
+Future<Uint8List> buildTagPdf(List<TagLabelData> tags, LabelSpec spec) async {
   final doc = pw.Document(title: 'Pezvo garment tags', author: 'Pezvo');
   final f = spec.format;
   final innerH = f.availableHeight;
   final qr = innerH.clamp(0, f.availableWidth * .48).toDouble();
   final scale = (spec.heightMm / 25).clamp(.8, 1.4);
 
-  for (final p in pieces) {
-    final desc = _plain([p.title, if (p.colour != null) p.colour!].join(', '));
+  for (final t in tags) {
+    final desc = _plain(t.itemName);
+    final who = _plain(
+      [
+        if (t.customerFirstName != null) t.customerFirstName!,
+        if (t.dueAt != null) 'Due ${shortDueDate(t.dueAt!)}',
+      ].join(' - '),
+    );
     doc.addPage(
       pw.Page(
         pageFormat: f,
@@ -93,7 +99,7 @@ Future<Uint8List> buildTagPdf(List<PieceModel> pieces, LabelSpec spec) async {
               barcode: pw.Barcode.qrCode(
                 errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium,
               ),
-              data: p.payload,
+              data: t.payload.isEmpty ? t.pieceCode : t.payload,
               width: qr,
               height: qr,
               drawText: false,
@@ -105,16 +111,16 @@ Future<Uint8List> buildTagPdf(List<PieceModel> pieces, LabelSpec spec) async {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
                 children: [
                   pw.Text(
-                    'PEZVO',
+                    who.isEmpty ? 'PEZVO' : who,
+                    maxLines: 1,
                     style: pw.TextStyle(
                       fontSize: 6.5 * scale,
                       fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 1,
                     ),
                   ),
                   pw.FittedBox(
                     child: pw.Text(
-                      p.pieceCode,
+                      t.pieceCode,
                       style: pw.TextStyle(
                         fontSize: 15 * scale,
                         fontWeight: pw.FontWeight.bold,
@@ -122,12 +128,12 @@ Future<Uint8List> buildTagPdf(List<PieceModel> pieces, LabelSpec spec) async {
                     ),
                   ),
                   pw.Text(
-                    '#${_plain(p.orderNumber)}',
+                    '#${_plain(t.orderNumber)}',
                     maxLines: 1,
                     style: pw.TextStyle(fontSize: 6 * scale),
                   ),
                   pw.Text(
-                    '${desc.isEmpty ? 'Garment' : desc} - ${p.routeAbbrev}',
+                    desc.isEmpty ? 'Garment' : desc,
                     maxLines: 1,
                     overflow: pw.TextOverflow.clip,
                     style: pw.TextStyle(fontSize: 6 * scale),

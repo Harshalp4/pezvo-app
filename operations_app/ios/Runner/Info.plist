@@ -52,6 +52,10 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Pezvo Operations uses Bluetooth to print garment tags on your label printer.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Pezvo Operations uses Bluetooth to print garment tags on your label printer.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Pezvo Operations needs camera access to capture pickup and delivery photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

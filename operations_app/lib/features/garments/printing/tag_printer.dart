@@ -1,7 +1,9 @@
-import 'dart:typed_data';
-
 import 'package:printing/printing.dart';
+import 'package:pezvo_operations/features/garments/printing/bluetooth_transport.dart';
+import 'package:pezvo_operations/features/garments/printing/printer_settings.dart';
 import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
+import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart';
+import 'package:pezvo_operations/features/garments/printing/tspl.dart';
 
 /// What happened when labels were handed to a printer adapter. `submitted`
 /// only means the job left the app — it is NOT proof a label was printed.
@@ -12,10 +14,9 @@ class PrintAttempt {
   const PrintAttempt.failed(this.error) : submitted = false;
 }
 
-/// Printer boundary. Production label printers (Zebra / TSC / Brother over
-/// Bluetooth, Wi-Fi or USB) get their own adapter here once the hardware and
-/// label stock are chosen and tested. Nothing outside this file knows which
-/// printer is used.
+/// Printer boundary. Screens hand over [TagLabelData]; each adapter turns it
+/// into its own format (PDF pages, TSPL commands…). Nothing outside this
+/// folder knows which printer is used.
 abstract class TagPrinter {
   /// Recorded on the server with every print event.
   String get adapterId;
@@ -24,32 +25,33 @@ abstract class TagPrinter {
   /// False for development / preview paths. The UI says so plainly.
   bool get validatedForProduction;
 
-  Future<PrintAttempt> printLabels(
-    Uint8List pdf,
+  Future<PrintAttempt> printTags(
+    List<TagLabelData> tags,
     LabelSpec spec, {
     required String jobName,
   });
 }
 
-/// Development path: the phone's own print dialog (AirPrint on iOS, the
-/// Android print service). Works with office printers and PDF output; it has
-/// not been validated with any label printer or laundry-rated stock.
-class SystemDialogPrinter implements TagPrinter {
-  const SystemDialogPrinter();
+/// Fallback / default: the phone's own print dialog (AirPrint on iOS, the
+/// Android print service) with a PDF, one page per label. Works with office
+/// printers and PDF output; not validated with a label printer.
+class PdfTagPrinter implements TagPrinter {
+  const PdfTagPrinter();
   @override
   String get adapterId => 'system-print-dialog';
   @override
-  String get name => 'Phone print dialog (preview)';
+  String get name => 'Phone print dialog (PDF)';
   @override
   bool get validatedForProduction => false;
 
   @override
-  Future<PrintAttempt> printLabels(
-    Uint8List pdf,
+  Future<PrintAttempt> printTags(
+    List<TagLabelData> tags,
     LabelSpec spec, {
     required String jobName,
   }) async {
     try {
+      final pdf = await buildTagPdf(tags, spec);
       final ok = await Printing.layoutPdf(
         name: jobName,
         format: spec.format,
@@ -71,17 +73,18 @@ class PdfSharePrinter implements TagPrinter {
   @override
   String get adapterId => 'pdf-share';
   @override
-  String get name => 'Share label PDF (preview)';
+  String get name => 'Share label PDF';
   @override
   bool get validatedForProduction => false;
 
   @override
-  Future<PrintAttempt> printLabels(
-    Uint8List pdf,
+  Future<PrintAttempt> printTags(
+    List<TagLabelData> tags,
     LabelSpec spec, {
     required String jobName,
   }) async {
     try {
+      final pdf = await buildTagPdf(tags, spec);
       final ok = await Printing.sharePdf(bytes: pdf, filename: '$jobName.pdf');
       return ok
           ? const PrintAttempt.submitted()
@@ -92,4 +95,80 @@ class PdfSharePrinter implements TagPrinter {
   }
 }
 
-const tagPrinters = <TagPrinter>[SystemDialogPrinter(), PdfSharePrinter()];
+/// Direct Bluetooth thermal label printer speaking TSPL (TSC, Xprinter,
+/// iDPRT, Munbyn and most 203 dpi budget label printers). No dialog: one tap
+/// sends every tag of the order.
+class BluetoothTsplPrinter implements TagPrinter {
+  final String address;
+  final String printerName;
+  final RawPrinterTransport transport;
+
+  const BluetoothTsplPrinter({
+    required this.address,
+    required this.printerName,
+    this.transport = const PrintBluetoothThermalTransport(),
+  });
+
+  @override
+  String get adapterId => 'bluetooth-tspl';
+  @override
+  String get name => printerName;
+  @override
+  bool get validatedForProduction => false;
+
+  @override
+  Future<PrintAttempt> printTags(
+    List<TagLabelData> tags,
+    LabelSpec spec, {
+    required String jobName,
+  }) {
+    final b = TsplLabelBuilder(widthMm: spec.widthMm, heightMm: spec.heightMm);
+    return _send([b.header(), ...tags.map(b.label)], labels: tags.length);
+  }
+
+  /// One label for lining up the stock and checking darkness.
+  Future<PrintAttempt> printTest(LabelSpec spec) {
+    final b = TsplLabelBuilder(widthMm: spec.widthMm, heightMm: spec.heightMm);
+    return _send([b.testLabel()], labels: 1);
+  }
+
+  Future<PrintAttempt> _send(List<String> chunks, {required int labels}) async {
+    try {
+      if (!await transport.isConnected()) {
+        if (!await transport.connect(address)) {
+          return PrintAttempt.failed(
+            'Could not connect to $printerName. Check it is switched on and close to the phone',
+          );
+        }
+      }
+      // Header first, then one write per label, so a dropped connection
+      // part-way can say how many went out.
+      final headerChunks = chunks.length - labels;
+      for (var i = 0; i < chunks.length; i++) {
+        final ok = await transport.write(TsplLabelBuilder.toBytes(chunks[i]));
+        if (!ok) {
+          final sent = (i - headerChunks).clamp(0, labels);
+          return PrintAttempt.failed(
+            sent == 0
+                ? 'The printer did not accept the job'
+                : 'Connection dropped after $sent of $labels tags',
+          );
+        }
+      }
+      return const PrintAttempt.submitted();
+    } on BluetoothProblem catch (e) {
+      return PrintAttempt.failed(e.message);
+    } catch (e) {
+      return PrintAttempt.failed('Bluetooth error: $e');
+    }
+  }
+}
+
+/// The printer to use on this phone right now. PDF unless a Bluetooth
+/// printer was picked in Printer settings.
+TagPrinter activePrinter(PrinterSettings s) => s.usesBluetooth
+    ? BluetoothTsplPrinter(
+        address: s.bluetoothAddress!,
+        printerName: s.bluetoothName ?? 'Bluetooth printer',
+      )
+    : const PdfTagPrinter();

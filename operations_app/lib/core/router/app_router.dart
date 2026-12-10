@@ -48,6 +48,7 @@ import '../../features/rider/presentation/screens/incoming_alert_screen.dart';
 import '../../features/rider/domain/models/job_model.dart';
 import '../../features/garments/presentation/screens/garment_intake_screen.dart';
 import '../../features/garments/presentation/screens/piece_detail_screen.dart';
+import '../../features/garments/presentation/screens/printer_settings_screen.dart';
 import '../../features/garments/presentation/screens/tag_print_screen.dart';
 import '../../features/garments/presentation/screens/verify_tags_screen.dart';
 
@@ -91,7 +92,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // Temporary password from the admin: only "Choose your password" until changed.
       final atChangePw = loc == '/change-password';
-      if (auth.mustChangePassword) return atChangePw ? null : '/change-password';
+      if (auth.mustChangePassword)
+        return atChangePw ? null : '/change-password';
 
       // Authenticated but sitting on /login: send to the role home.
       if (atLogin) return _homeForRole(auth.role);
@@ -370,7 +372,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             FacilityIntakeScreen(orderId: state.pathParameters['orderId']!),
       ),
-      // Garment tags (pilot): count → tags → print → scan → release.
+      // Garment tags: count & tag → print tags → scan to check (auto-release).
       GoRoute(
         path: '/facility/order/:orderId/garments',
         builder: (context, state) =>
@@ -388,6 +390,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ? state.extra as TagPrintArgs
               : const TagPrintArgs([]),
         ),
+      ),
+      GoRoute(
+        path: '/facility/printer',
+        builder: (context, state) => const PrinterSettingsScreen(),
       ),
       GoRoute(
         path: '/facility/garment/:pieceId',

@@ -6,7 +6,7 @@ import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
-import 'package:pezvo_operations/features/garments/presentation/screens/tag_print_screen.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 
 /// What a scan opens: where the garment is, who last handled it, what can
@@ -206,10 +206,7 @@ class PieceDetailScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () async {
-                await context.push(
-                  '/facility/garments/print',
-                  extra: TagPrintArgs([p]),
-                );
+                await printTagsNow(context, ref, [p]);
                 ref.invalidate(pieceDetailProvider(pieceId));
               },
               icon: const Icon(Icons.print_outlined),
