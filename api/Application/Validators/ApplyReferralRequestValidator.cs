@@ -7,6 +7,11 @@ public class ApplyReferralRequestValidator : AbstractValidator<ApplyReferralRequ
 {
     public ApplyReferralRequestValidator()
     {
-        RuleFor(x => x.ReferralCode).NotEmpty().Length(8).WithMessage("Referral code must be 8 characters");
+        // Spaces around a pasted code are trimmed by the service, so the length
+        // check looks at the trimmed code.
+        RuleFor(x => (x.ReferralCode ?? string.Empty).Trim())
+            .NotEmpty().WithMessage("Enter a referral code")
+            .Length(8).WithMessage("Referral code must be 8 characters")
+            .OverridePropertyName("ReferralCode");
     }
 }

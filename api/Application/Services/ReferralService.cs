@@ -13,6 +13,7 @@ public class ReferralService : IReferralService
     private readonly IRepository<Referral> _referralRepo;
     private readonly IRepository<CoinsLedger> _coinsRepo;
     private readonly Infrastructure.Data.AppDbContext _dbContext;
+    private readonly INotificationService _notifications;
     private readonly ILogger<ReferralService> _logger;
 
     public ReferralService(
@@ -20,12 +21,14 @@ public class ReferralService : IReferralService
         IRepository<Referral> referralRepo,
         IRepository<CoinsLedger> coinsRepo,
         Infrastructure.Data.AppDbContext dbContext,
+        INotificationService notifications,
         ILogger<ReferralService> logger)
     {
         _userRepo = userRepo;
         _referralRepo = referralRepo;
         _coinsRepo = coinsRepo;
         _dbContext = dbContext;
+        _notifications = notifications;
         _logger = logger;
     }
 
@@ -44,10 +47,16 @@ public class ReferralService : IReferralService
             referralList.Sum(r => r.CoinsEarned)));
     }
 
+    /// <summary>Codes are stored upper-case; friends often type or paste them
+    /// in lower case or with spaces around them.</summary>
+    public static string NormalizeCode(string? code) =>
+        (code ?? string.Empty).Trim().ToUpperInvariant();
+
     public async Task<Result<bool>> ApplyReferralCodeAsync(Guid userId, string referralCode)
     {
+        referralCode = NormalizeCode(referralCode);
         var referrer = await _userRepo.FirstOrDefaultAsync(u => u.ReferralCode == referralCode);
-        if (referrer == null) return Result<bool>.Failure("Invalid referral code");
+        if (referrer == null || referrer.IsDeleted) return Result<bool>.Failure("Invalid referral code");
         if (referrer.Id == userId) return Result<bool>.Failure("Cannot use your own referral code");
 
         var existingReferral = await _referralRepo.AnyAsync(r => r.ReferredUserId == userId);
@@ -97,40 +106,88 @@ public class ReferralService : IReferralService
             r.ReferredUserId == referredUserId && r.Status == ReferralStatus.Pending);
         if (referral == null) return;
 
-        var configEntry = await _dbContext.AppConfigs
-            .FirstOrDefaultAsync(c => c.Key == "referral_bonus_coins");
-        var rewardCoins = int.TryParse(configEntry?.Value, out var parsed) ? parsed : 500;
-        referral.Status = ReferralStatus.Completed;
-        referral.CoinsEarned = rewardCoins;
-        _referralRepo.Update(referral);
+        var configs = await _dbContext.AppConfigs
+            .Where(c => c.Key == "referral_bonus_coins" || c.Key == "coins_per_rupee")
+            .ToDictionaryAsync(c => c.Key, c => c.Value);
+        var rewardCoins = configs.TryGetValue("referral_bonus_coins", out var rc) && int.TryParse(rc, out var parsed)
+            ? Math.Max(parsed, 0) : 500;
+        var coinsPerRupee = configs.TryGetValue("coins_per_rupee", out var cpr) && int.TryParse(cpr, out var c) && c > 0
+            ? c : 10;
+
+        // Claim the referral atomically (Pending -> Completed in one UPDATE) so two
+        // deliveries landing at the same time can't both pay it.
+        var claimed = await _dbContext.Referrals
+            .Where(r => r.Id == referral.Id && r.Status == ReferralStatus.Pending)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(r => r.Status, ReferralStatus.Completed)
+                .SetProperty(r => r.CoinsEarned, rewardCoins)
+                .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
+        if (claimed == 0) return;
+        // Keep the tracked copy in step with the row so SaveChanges below doesn't
+        // write the old status back.
+        _dbContext.Entry(referral).State = EntityState.Detached;
 
         var referrer = await _userRepo.GetByIdAsync(referral.ReferrerUserId);
         var referred = await _userRepo.GetByIdAsync(referredUserId);
+        if (rewardCoins == 0) return;
 
-        if (referrer != null)
+        try
         {
-            referrer.CoinBalance += rewardCoins;
-            _userRepo.Update(referrer);
-            await _coinsRepo.AddAsync(new CoinsLedger
+            if (referrer != null)
             {
-                Id = Guid.NewGuid(), UserId = referrer.Id, Amount = rewardCoins,
-                Type = CoinsType.Referral, Description = "Referral reward"
-            });
+                referrer.CoinBalance += rewardCoins;
+                _userRepo.Update(referrer);
+                await _coinsRepo.AddAsync(new CoinsLedger
+                {
+                    Id = Guid.NewGuid(), UserId = referrer.Id, Amount = rewardCoins,
+                    Type = CoinsType.Referral,
+                    Description = $"Referral reward · {FirstName(referred?.Name) ?? "your friend"}'s first order"
+                });
+            }
+
+            if (referred != null)
+            {
+                referred.CoinBalance += rewardCoins;
+                _userRepo.Update(referred);
+                await _coinsRepo.AddAsync(new CoinsLedger
+                {
+                    Id = Guid.NewGuid(), UserId = referred.Id, Amount = rewardCoins,
+                    Type = CoinsType.Referral, Description = "Referral welcome bonus"
+                });
+            }
+
+            await _referralRepo.SaveChangesAsync();
+        }
+        catch
+        {
+            // Coins didn't land: put the referral back to Pending so the next
+            // delivery retries it instead of silently losing the reward.
+            await _dbContext.Referrals
+                .Where(r => r.Id == referral.Id)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(r => r.Status, ReferralStatus.Pending)
+                    .SetProperty(r => r.CoinsEarned, 0));
+            throw;
         }
 
-        if (referred != null)
-        {
-            referred.CoinBalance += rewardCoins;
-            _userRepo.Update(referred);
-            await _coinsRepo.AddAsync(new CoinsLedger
-            {
-                Id = Guid.NewGuid(), UserId = referred.Id, Amount = rewardCoins,
-                Type = CoinsType.Referral, Description = "Referral welcome bonus"
-            });
-        }
-
-        await _referralRepo.SaveChangesAsync();
         _logger.LogInformation("Referral reward processed for referrer {ReferrerId} and referred {ReferredId}",
             referral.ReferrerUserId, referredUserId);
+
+        var rupees = rewardCoins / coinsPerRupee;
+        var worth = rupees > 0 ? $" (worth \u20B9{rupees})" : "";
+        if (referrer != null)
+            await _notifications.SendNotificationAsync(referrer.Id, "You earned a referral reward",
+                $"{FirstName(referred?.Name) ?? "Your friend"}'s first Pezvo order was delivered. {rewardCoins} coins{worth} added to your balance.",
+                NotificationType.Referral);
+        if (referred != null)
+            await _notifications.SendNotificationAsync(referred.Id, "Referral bonus unlocked",
+                $"Thanks for joining with a friend's code. {rewardCoins} coins{worth} added to your balance.",
+                NotificationType.Referral);
+    }
+
+    private static string? FirstName(string? name)
+    {
+        var first = name?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return string.IsNullOrEmpty(first) ? null : first;
     }
 }
