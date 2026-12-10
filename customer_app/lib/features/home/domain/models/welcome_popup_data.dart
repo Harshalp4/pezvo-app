@@ -25,6 +25,10 @@ class WelcomePopupData {
   final String youtubeId;
   final String youtubeThumbnailUrl;
 
+  /// Optional link shown under the media: https URL or in-app path ("/…").
+  final String mediaLink;
+  final String mediaLinkLabel;
+
   const WelcomePopupData({
     required this.show,
     required this.title,
@@ -42,10 +46,18 @@ class WelcomePopupData {
     this.youtubeUrl = '',
     this.youtubeId = '',
     this.youtubeThumbnailUrl = '',
+    this.mediaLink = '',
+    this.mediaLinkLabel = '',
   });
 
   bool get hasImage => imageUrl.trim().isNotEmpty;
   bool get isVideo => mediaType == 'video' && videoUrl.trim().isNotEmpty;
+  bool get hasMediaLink {
+    final l = mediaLink.trim();
+    return (l.startsWith('/') && !l.startsWith('//')) ||
+        l.startsWith('https://');
+  }
+
   bool get isYouTube => mediaType == 'youtube' && youtubeId.trim().isNotEmpty;
 
   /// Picture to show while a video loads / if it fails, or behind the play button.
@@ -92,6 +104,8 @@ class WelcomePopupData {
       youtubeUrl: str('youtubeUrl'),
       youtubeId: str('youtubeId'),
       youtubeThumbnailUrl: str('youtubeThumbnailUrl'),
+      mediaLink: str('mediaLink'),
+      mediaLinkLabel: str('mediaLinkLabel'),
     );
   }
 }

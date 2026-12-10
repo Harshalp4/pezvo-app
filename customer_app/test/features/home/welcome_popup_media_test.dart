@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pezvo_app/features/home/data/welcome_popup_service.dart';
 import 'package:pezvo_app/features/home/domain/models/welcome_popup_data.dart';
 import 'package:pezvo_app/features/home/presentation/providers/welcome_popup_provider.dart';
@@ -88,6 +89,40 @@ class _FakeVideoPlatform extends VideoPlayerPlatform {
   @override
   Widget buildViewWithOptions(VideoViewOptions options) =>
       const ColoredBox(key: ValueKey('fake-video-view'), color: Colors.black);
+}
+
+class _FakeYouTube {
+  String? videoId;
+  VoidCallback? onPlaying;
+  VoidCallback? onError;
+  final List<bool> mutedCalls = [];
+  bool disposed = false;
+
+  WelcomeYouTubePlayer create({
+    required String videoId,
+    required VoidCallback onPlaying,
+    required VoidCallback onError,
+  }) {
+    this.videoId = videoId;
+    this.onPlaying = onPlaying;
+    this.onError = onError;
+    return _FakeYouTubePlayer(this);
+  }
+}
+
+class _FakeYouTubePlayer implements WelcomeYouTubePlayer {
+  _FakeYouTubePlayer(this.owner);
+  final _FakeYouTube owner;
+
+  @override
+  Widget build(BuildContext context) =>
+      const ColoredBox(key: ValueKey('fake-youtube-view'), color: Colors.red);
+
+  @override
+  Future<void> setMuted(bool muted) async => owner.mutedCalls.add(muted);
+
+  @override
+  void dispose() => owner.disposed = true;
 }
 
 WelcomePopupData _data(Map<String, dynamic> extra) =>
@@ -212,36 +247,182 @@ void main() {
     expect(find.byKey(const ValueKey('welcome-media-image')), findsOneWidget);
   });
 
-  testWidgets('YouTube shows thumbnail + play button and opens the video', (
-    tester,
-  ) async {
-    final opened = <Uri>[];
-    final before = WelcomePopupYouTube.opener;
-    WelcomePopupYouTube.opener = (u) async {
-      opened.add(u);
-      return true;
-    };
-    addTearDown(() => WelcomePopupYouTube.opener = before);
+  group('YouTube plays inside the popup', () {
+    late _FakeYouTube yt;
+    late List<Uri> opened;
+    late WelcomeYouTubePlayerFactory beforeFactory;
+    late WelcomeLinkOpener beforeOpener;
+    late Duration beforeTimeout;
 
+    setUp(() {
+      yt = _FakeYouTube();
+      opened = [];
+      beforeFactory = WelcomePopupYouTube.playerFactory;
+      beforeOpener = WelcomePopupMediaLink.opener;
+      beforeTimeout = WelcomePopupYouTube.loadTimeout;
+      WelcomePopupYouTube.playerFactory = yt.create;
+      WelcomePopupMediaLink.opener = (u) async {
+        opened.add(u);
+        return true;
+      };
+    });
+    tearDown(() {
+      WelcomePopupYouTube.playerFactory = beforeFactory;
+      WelcomePopupMediaLink.opener = beforeOpener;
+      WelcomePopupYouTube.loadTimeout = beforeTimeout;
+    });
+
+    final ytData = {
+      'mediaType': 'youtube',
+      'youtubeUrl': 'https://youtu.be/dQw4w9WgXcQ',
+      'youtubeId': 'dQw4w9WgXcQ',
+      'youtubeThumbnailUrl':
+          'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    };
+
+    testWidgets(
+      'loads muted, plays inline, tap toggles sound, never redirects',
+      (tester) async {
+        await _pump(tester, _data(ytData));
+        expect(yt.videoId, 'dQw4w9WgXcQ');
+        expect(
+          find.byKey(const ValueKey('welcome-media-youtube-loading')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('welcome-media-image')),
+          findsOneWidget,
+        ); // thumbnail while loading
+
+        yt.onPlaying!();
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('welcome-media-youtube')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('fake-youtube-view')), findsOneWidget);
+        expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+        expect(yt.mutedCalls, isEmpty); // starts muted by params
+
+        await tester.tap(
+          find.byKey(const ValueKey('welcome-media-youtube-tap')),
+        );
+        await tester.pump();
+        expect(yt.mutedCalls.last, isFalse);
+        expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('welcome-media-youtube-tap')),
+        );
+        await tester.pump();
+        expect(yt.mutedCalls.last, isTrue);
+
+        expect(opened, isEmpty); // tapping the video never opens YouTube
+        expect(find.byKey(const ValueKey('welcome-media-link')), findsNothing);
+      },
+    );
+
+    testWidgets("embed error shows the picture and Can't play here", (
+      tester,
+    ) async {
+      await _pump(tester, _data(ytData));
+      yt.onError!();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('welcome-media-youtube-failed')),
+        findsOneWidget,
+      );
+      expect(find.text("Can't play here"), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome-media-image')), findsOneWidget);
+      expect(yt.disposed, isTrue);
+
+      await tester.tap(find.byKey(const ValueKey('welcome-media-youtube-tap')));
+      await tester.pump();
+      expect(opened, isEmpty); // no auto-open of YouTube
+    });
+
+    testWidgets('nothing plays before the timeout: falls back', (tester) async {
+      WelcomePopupYouTube.loadTimeout = const Duration(milliseconds: 500);
+      await _pump(tester, _data(ytData));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text("Can't play here"), findsOneWidget);
+    });
+
+    testWidgets('https link under the media opens outside the app', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _data({
+          ...ytData,
+          'mediaLink': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          'mediaLinkLabel': 'Watch on YouTube',
+        }),
+      );
+      expect(find.text('Watch on YouTube'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('welcome-media-link')));
+      await tester.pump();
+      expect(
+        opened.single.toString(),
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      );
+    });
+  });
+
+  testWidgets('in-app link under the media opens the app page', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder:
+              (_, __) => Scaffold(
+                body: WelcomePopup(
+                  data: _data({
+                    'mediaType': 'image',
+                    'imageUrl': 'https://x/p.jpg',
+                    'mediaLink': '/home/services/abc',
+                    'mediaLinkLabel': 'See offer',
+                  }),
+                ),
+              ),
+        ),
+        GoRoute(
+          path: '/home/services/:id',
+          builder: (_, s) => Text('service ${s.pathParameters['id']}'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          welcomePopupServiceProvider.overrideWithValue(_QuietService()),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('See offer'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('service abc'), findsOneWidget);
+  });
+
+  testWidgets('unsafe link is not shown', (tester) async {
     await _pump(
       tester,
       _data({
-        'mediaType': 'youtube',
-        'youtubeUrl': 'https://youtu.be/dQw4w9WgXcQ',
-        'youtubeId': 'dQw4w9WgXcQ',
-        'youtubeThumbnailUrl':
-            'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        'mediaType': 'none',
+        'mediaLink': 'javascript:alert(1)',
+        'mediaLinkLabel': 'Bad',
       }),
     );
-    expect(find.byKey(const ValueKey('welcome-media-youtube')), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('welcome-media-youtube')));
-    await tester.pump();
-    expect(
-      opened.single.toString(),
-      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    );
+    expect(find.byKey(const ValueKey('welcome-media-link')), findsNothing);
   });
 
   testWidgets('fits a small phone without overflow', (tester) async {
@@ -254,6 +435,8 @@ void main() {
         'rewardText':
             '₹300 added to your Pezvo wallet. Use up to 20% of each order (max ₹75), within 90 days.',
         'couponCode': 'HELLO20',
+        'mediaLink': 'https://pezvo.in/offers',
+        'mediaLinkLabel': 'See offer',
       }),
       size: const Size(320, 568),
     );

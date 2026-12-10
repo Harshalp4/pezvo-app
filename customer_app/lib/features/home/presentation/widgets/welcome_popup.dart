@@ -67,6 +67,17 @@ class _WelcomePopupState extends ConsumerState<WelcomePopup>
     Navigator.of(context).maybePop();
   }
 
+  /// In-app link under the media (e.g. /home/services/123).
+  void _openAppPath(String path) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).maybePop();
+    try {
+      router.push(path);
+    } catch (_) {
+      router.go(path);
+    }
+  }
+
   void _onPrimary() {
     final router = GoRouter.of(context);
     Navigator.of(context).maybePop();
@@ -141,6 +152,14 @@ class _WelcomePopupState extends ConsumerState<WelcomePopup>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             _Header(data: data),
+                            if (data.hasMediaLink) ...[
+                              const SizedBox(height: 4),
+                              WelcomePopupMediaLink(
+                                link: data.mediaLink,
+                                label: data.mediaLinkLabel,
+                                onAppPath: _openAppPath,
+                              ),
+                            ],
                             SizedBox(height: compact ? 16 : 24),
                             if (data.title.isNotEmpty)
                               Text(
@@ -253,7 +272,7 @@ class _Header extends StatelessWidget {
     }
     if (data.isYouTube) {
       return WelcomePopupYouTube(
-        watchUrl: data.youtubeWatchUrl,
+        videoId: data.youtubeId,
         thumbnailUrl:
             data.coverImageUrl.trim().isNotEmpty
                 ? data.coverImageUrl
