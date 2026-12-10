@@ -23,6 +23,7 @@ import '../../../offers/presentation/widgets/offer_ticket.dart';
 import '../../../offers/presentation/providers/offer_ribbons_provider.dart';
 import '../../../rewards/presentation/providers/rewards_provider.dart';
 import '../widgets/rewards_ribbon.dart';
+import '../widgets/welcome_popup_gate.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -171,18 +172,20 @@ class HomeScreen extends ConsumerWidget {
     );
     // Side "OFFERS" tab on the right edge (nothing when no side-tab offer).
     // Rewards ribbon fixed at the bottom, above the tab bar.
-    return Column(
-      children: [
-        Expanded(
-          child: Stack(
-            children: [
-              home,
-              const Positioned(right: 0, top: 180, child: OfferSideTab()),
-            ],
+    return WelcomePopupGate(
+      child: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                home,
+                const Positioned(right: 0, top: 180, child: OfferSideTab()),
+              ],
+            ),
           ),
-        ),
-        const HomeRewardsRibbon(),
-      ],
+          const HomeRewardsRibbon(),
+        ],
+      ),
     );
   }
 }
