@@ -1,10 +1,14 @@
 import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { CatalogService } from '../catalog/catalog.service';
 import { SettingsService, ConfigMap } from './settings.service';
 
 type FieldType = 'number' | 'text' | 'bool' | 'select' | 'textarea' | 'date';
+
+/** Where a setting takes effect, shown as a coloured chip. */
+type Where = 'Customer app' | 'Ops app' | 'Website' | 'Bills & invoices' | 'Admin';
 
 interface Field {
   key: string;
@@ -21,11 +25,15 @@ interface Field {
   /** Wide input for longer text. */
   wide?: boolean;
   maxlength?: number;
+  /** Where this one setting shows, when it differs from its tab. */
+  shows?: Where[];
 }
 
 interface Group {
   title?: string;
   note?: string;
+  /** Bullet lines explaining choices, shown above the fields. */
+  explain?: [string, string][];
   fields: Field[];
 }
 
@@ -33,147 +41,70 @@ interface Section {
   id: string;
   area: string;
   title: string;
+  /** One sentence: what this tab controls. */
   blurb: string;
+  /** Where these settings take effect. */
+  shows: Where[];
   groups: Group[];
+  /** A pointer card to another admin page instead of fields. */
+  link?: 'care-levels';
 }
 
 const ON_OFF = 'bool' as const;
 
 /**
  * One AppConfig key per field; everything is stored as a string. Grouped by
- * what a person is trying to change, one section visible at a time.
+ * WHERE the setting takes effect (shop, customer app, website…), one tab
+ * visible at a time.
  */
 const SECTIONS: Section[] = [
-  // ── Daily operations ─────────────────────────────────────────────────────
+  // ── Shop & ops app ───────────────────────────────────────────────────────
   {
-    id: 'shop', area: 'Operations',
-    title: 'Shop & riders',
-    blurb: 'How the shop receives clothes and how riders are reminded.',
+    id: 'barcode', area: 'Shop & ops app',
+    title: 'Garment barcode tags',
+    blurb: 'Whether the shop prints and scans a barcode tag for each garment when an order arrives.',
+    shows: ['Ops app'],
+    groups: [
+      {
+        explain: [
+          ['Off', 'No tags. The shop only counts the items in each order.'],
+          ['Optional', 'When staff start processing an order in the ops app, they can choose to tag its garments or skip tags for that order.'],
+          ['Required', 'Staff must print and scan a tag for every garment before the order can move into cleaning. Best for tracking every piece.'],
+        ],
+        note: 'Staff do this in the ops app (Shop work → Start processing). Orders that already have tags keep them if you switch this off.',
+        fields: [
+          { key: 'garment_tracking_mode', label: 'Barcode tag on every garment', type: 'select', options: [['off', 'Off: shop only counts items'], ['optional', 'Optional: staff choose per order'], ['required', 'Required: tag every order (recommended)']], hint: 'Pick Off, Optional or Required. See what each one means above.', def: 'off' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'reminders', area: 'Shop & ops app',
+    title: 'Rider pickup reminders',
+    blurb: 'Automatic phone rings that remind riders about upcoming pickups, and what happens if they are late.',
+    shows: ['Ops app'],
     groups: [
       {
         fields: [
-          { key: 'garment_tracking_mode', label: 'Barcode tag on every garment', type: 'select', options: [['off', 'Off: shop only counts items'], ['optional', 'Optional: staff choose per order'], ['required', 'Required: tag every order (recommended)']], hint: 'Tags are printed and scanned at the shop when an order is received (ops app → Start processing). Orders already tagged keep their tags if you switch this off.', def: 'off' },
           { key: 'pickup_reminder_enabled', label: 'Pickup reminders for riders', type: ON_OFF, hint: 'Rings the rider 30, 15 and 5 min before the slot. If late, re-rings and passes it to the next free rider.', def: 'true' },
-          { key: 'pickup_reminder_overdue_interval_min', label: 'Re-ring a late pickup every', unit: 'min', hint: '', def: '5', dependsOn: 'pickup_reminder_enabled' },
-          { key: 'pickup_reminder_escalation_threshold', label: 'Alert the admin after', unit: 'missed rings', hint: '', def: '3', dependsOn: 'pickup_reminder_enabled' },
-          { key: 'lead_alert_emails', label: 'Email new enquiries to', type: 'text', wide: true, hint: 'Comma-separated emails. Blank = no emails.', def: '' },
+          { key: 'pickup_reminder_overdue_interval_min', label: 'Re-ring a late pickup every', unit: 'min', hint: 'How often the rider’s phone rings again once the pickup is late.', def: '5', dependsOn: 'pickup_reminder_enabled' },
+          { key: 'pickup_reminder_escalation_threshold', label: 'Alert the admin after', unit: 'missed rings', hint: 'After this many unanswered rings, the admin is told.', def: '3', dependsOn: 'pickup_reminder_enabled', shows: ['Ops app', 'Admin'] },
         ],
       },
     ],
   },
   {
-    id: 'turnaround', area: 'Operations',
-    title: 'Delivery times',
-    blurb: 'How long orders take. The customer app shows these numbers.',
+    id: 'ops-versions', area: 'Shop & ops app',
+    title: 'Ops app updates',
+    blurb: 'Make riders and shop staff update to a newer ops app, or just remind them.',
+    shows: ['Ops app'],
     groups: [
       {
         fields: [
-          { key: 'delivery_hours_standard', label: 'Standard orders back in', unit: 'hours', hint: 'Shown on Home, service pages and at checkout.', def: '48' },
-          { key: 'delivery_hours_specialty', label: 'Shoes, bags and specialty items back in', unit: 'hours', hint: '', def: '72' },
-          { key: 'delivery_hours_express', label: 'Express orders back in', unit: 'hours', hint: 'Express price is set in Money → Charges & GST.', def: '24' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'urgent', area: 'Operations',
-    title: 'Urgent pickup',
-    blurb: 'The "As soon as possible" pickup option at booking.',
-    groups: [
-      {
-        fields: [
-          { key: 'urgent_pickup_enabled', label: 'Offer urgent pickup', type: ON_OFF, hint: 'Shows "As soon as possible" at booking during the hours below.', def: 'true' },
-          { key: 'urgent_pickup_fee', label: 'Urgent pickup fee', unit: '₹', hint: 'Added to the order. 0 = free.', def: '0', dependsOn: 'urgent_pickup_enabled' },
-          { key: 'urgent_hours_open', label: 'Available from', unit: 'hour (0–23)', hint: 'e.g. 8 = 8 AM.', def: '8', dependsOn: 'urgent_pickup_enabled' },
-          { key: 'urgent_hours_close', label: 'Available until', unit: 'hour (0–23)', hint: 'e.g. 21 = 9 PM.', def: '21', dependsOn: 'urgent_pickup_enabled' },
-        ],
-      },
-    ],
-  },
-
-  // ── Money ────────────────────────────────────────────────────────────────
-  {
-    id: 'charges', area: 'Money',
-    title: 'Charges & GST',
-    blurb: 'Extra charges, discounts and tax on every bill.',
-    groups: [
-      {
-        fields: [
-          { key: 'express_charge_percent', label: 'Express delivery charge', unit: '% of bill', hint: '0 = express is free.', def: '0' },
-          { key: 'min_order_value', label: 'Minimum order value', unit: '₹', hint: 'Smaller orders are charged this amount. 0 = no minimum.', def: '0' },
-          { key: 'student_discount_percent', label: 'Student discount', unit: '%', hint: 'For verified students. Counts as the order’s one offer.', def: '20' },
-          { key: 'tax_enabled', label: 'Charge GST', type: ON_OFF, hint: 'Off = plain bill with no tax.', def: 'false' },
-          { key: 'tax_percent', label: 'GST rate', unit: '%', hint: 'Split as CGST + SGST. Confirm with your CA.', def: '0', dependsOn: 'tax_enabled' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'invoice', area: 'Money',
-    title: 'Invoice & UPI',
-    blurb: 'What prints on invoices and where UPI payments go.',
-    groups: [
-      {
-        fields: [
-          { key: 'invoice_business_name', label: 'Legal business name', type: 'text', wide: true, hint: 'Shown on invoices.', def: 'Bit2sky India Pvt Ltd' },
-          { key: 'gstin', label: 'GSTIN', type: 'text', hint: 'Blank if not registered.', def: '' },
-          { key: 'invoice_prefix', label: 'Invoice number prefix', type: 'text', hint: 'e.g. PEZVO → PEZVO/25-26/0042.', def: 'PEZVO' },
-          { key: 'upi_vpa', label: 'UPI ID', type: 'text', hint: 'e.g. pezvo@okhdfcbank. Blank hides the UPI button.', def: '' },
-          { key: 'upi_payee_name', label: 'UPI payee name', type: 'text', hint: 'Shown in the customer’s UPI app.', def: 'Pezvo' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'wallet', area: 'Money',
-    title: 'Wallet',
-    blurb: 'Welcome money and how much of a bill the wallet can pay.',
-    groups: [
-      {
-        note: 'The wallet is used on the final bill. For rider-counts orders that is at pickup.',
-        fields: [
-          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added at sign-up and shown in the welcome popup. 0 = stop.', def: '300' },
-          { key: 'welcome_wallet_expiry_days', label: 'Welcome money expires after', unit: 'days', hint: '0 = never.', def: '90' },
-          { key: 'wallet_max_percent_per_order', label: 'Wallet pays up to', unit: '% of items', hint: '0 = no % limit.', def: '20' },
-          { key: 'wallet_max_rupees_per_order', label: 'Wallet pays at most', unit: '₹ per order', hint: '0 = no ₹ limit.', def: '75' },
-          { key: 'wallet_coupon_exclusive', label: 'Coupon or wallet, not both', type: ON_OFF, hint: 'On: one order uses either a coupon or the wallet. Off: coupon first, then wallet.', def: 'true' },
-          { key: 'gift_cards_enabled', label: 'Gift cards', type: ON_OFF, hint: 'Customers can redeem gift card codes (Marketing → Gift cards) into their wallet.', def: 'false' },
-        ],
-      },
-    ],
-  },
-
-  // ── Rewards ──────────────────────────────────────────────────────────────
-  {
-    id: 'coins', area: 'Rewards',
-    title: 'Coins & referral',
-    blurb: 'Coins customers earn and spend, and the share & earn bonus.',
-    groups: [
-      {
-        fields: [
-          { key: 'coin_earn_percent', label: 'Coins earned', unit: '% of bill', hint: 'Credited after delivery.', def: '1' },
-          { key: 'coins_per_rupee', label: 'Coins per ₹1', unit: 'coins', hint: '10 = one coin is worth ₹0.10.', def: '10' },
-          { key: 'max_coin_redemption_percent', label: 'Coins can pay up to', unit: '% of bill', hint: 'Works on top of any offer.', def: '10' },
-          { key: 'referral_bonus_coins', label: 'Share & earn bonus', unit: 'coins each', hint: 'Both people get it after the friend’s first delivered order.', def: '500' },
-          { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'One pickup slot a day earns bonus coins.', def: 'true' },
-          { key: 'golden_hour_coins', label: 'Golden hour bonus', unit: 'coins', hint: 'Whole number, 0–10000.', def: '20', dependsOn: 'golden_hour_enabled' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'loyalty', area: 'Rewards',
-    title: 'Free order card',
-    blurb: 'The stamp card: every Nth delivered order earns a free order.',
-    groups: [
-      {
-        fields: [
-          { key: 'loyalty_free_order_enabled', label: 'Run the stamp card', type: ON_OFF, hint: 'Off stops new free orders. Ones already given stay valid.', def: 'true' },
-          { key: 'loyalty_orders_needed', label: 'Orders needed', unit: 'orders', hint: '5 = the 6th order is free.', def: '5', dependsOn: 'loyalty_free_order_enabled' },
-          { key: 'loyalty_min_order_amount', label: 'Order must be at least', unit: '₹', hint: 'Smaller orders don’t earn a stamp.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
-          { key: 'loyalty_window_days', label: 'Stamps last', unit: 'days', hint: '', def: '60', dependsOn: 'loyalty_free_order_enabled' },
-          { key: 'loyalty_reward_cap', label: 'Free order worth up to', unit: '₹', hint: 'Given as a personal coupon.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
-          { key: 'loyalty_reward_valid_days', label: 'Free order valid for', unit: 'days', hint: '', def: '30', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'ops_min_supported_build', label: 'Block builds older than', unit: 'build', hint: 'Forced update. 0 = off. Ops builds are numbered separately.', def: '0' },
+          { key: 'ops_recommended_build', label: 'Suggest update below', unit: 'build', hint: '0 = off.', def: '0' },
+          { key: 'ops_android_package_name', label: 'Android package', type: 'text', hint: 'Used by the Update button. Only change if the app’s store listing changes.', def: 'in.pezvo.pezvo_operations' },
+          { key: 'ops_ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'If distributed on iOS.', def: '' },
         ],
       },
     ],
@@ -182,14 +113,15 @@ const SECTIONS: Section[] = [
   // ── Customer app ─────────────────────────────────────────────────────────
   {
     id: 'home', area: 'Customer app',
-    title: 'Home cards',
-    blurb: 'Cards on the app Home screen.',
+    title: 'Home screen cards',
+    blurb: 'Which cards customers see on the app’s Home screen.',
+    shows: ['Customer app'],
     groups: [
       {
         fields: [
-          { key: 'home_active_order_with_banner', label: 'Active-order card when a banner is live', type: 'select', options: [['hide', 'Hide it (banner replaces it)'], ['below', 'Show it below the banner'], ['above', 'Keep it above the banner']], hint: '', def: 'hide' },
+          { key: 'home_active_order_with_banner', label: 'Active-order card when a banner is live', type: 'select', options: [['hide', 'Hide it (banner replaces it)'], ['below', 'Show it below the banner'], ['above', 'Keep it above the banner']], hint: 'The card that shows a customer’s current order.', def: 'hide' },
           { key: 'savings_jar_enabled', label: 'Savings jar', type: ON_OFF, hint: 'Shows how much the customer has saved.', def: 'true' },
-          { key: 'care_promise_enabled', label: 'Care promise card', type: ON_OFF, hint: '', def: 'true' },
+          { key: 'care_promise_enabled', label: 'Care promise card', type: ON_OFF, hint: 'A short promise about how we look after clothes.', def: 'true' },
           { key: 'care_promise_title', label: 'Care promise title', type: 'text', wide: true, maxlength: 80, hint: '', def: 'Pezvo care promise', dependsOn: 'care_promise_enabled' },
           { key: 'care_promise_text', label: 'Care promise text', type: 'textarea', maxlength: 400, hint: '', def: 'Every item checked, cleaned with care and returned on time. Not happy? Free re-clean.', dependsOn: 'care_promise_enabled' },
         ],
@@ -199,14 +131,15 @@ const SECTIONS: Section[] = [
   {
     id: 'ribbon', area: 'Customer app',
     title: 'Rewards ribbon',
-    blurb: 'The gold bar at the bottom of Home, above the tab bar.',
+    blurb: 'The gold bar at the bottom of the Home screen, just above the tab bar.',
+    shows: ['Customer app'],
     groups: [
       {
         fields: [
           { key: 'home_rewards_ribbon_enabled', label: 'Show the rewards ribbon', type: ON_OFF, hint: 'Shows a waiting scratch card, today’s spin, or the text below.', def: 'true' },
           { key: 'home_ribbon_scratch_text', label: 'When a scratch card is waiting', type: 'text', wide: true, hint: '{n} becomes how many cards.', def: 'You have {n} scratch card(s) waiting', dependsOn: 'home_rewards_ribbon_enabled' },
           { key: 'home_ribbon_spin_text', label: 'When today’s spin is ready', type: 'text', wide: true, hint: 'Don’t type prizes here; the wheel shows them.', def: 'Your daily spin is ready', dependsOn: 'home_rewards_ribbon_enabled' },
-          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: '{free_order} becomes e.g. “6th” from Rewards → Free order card. Blank hides the ribbon when there’s no spin or card.', def: 'Games, coins and your free {free_order} order', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: '{free_order} becomes e.g. “6th” from Customer app → Free order card. Blank hides the ribbon when there’s no spin or card.', def: 'Games, coins and your free {free_order} order', dependsOn: 'home_rewards_ribbon_enabled' },
         ],
       },
     ],
@@ -214,16 +147,194 @@ const SECTIONS: Section[] = [
   {
     id: 'festive', area: 'Customer app',
     title: 'Festive banner',
-    blurb: 'A seasonal banner in the app, with an optional coupon.',
+    blurb: 'A seasonal banner in the customer app, with an optional coupon code.',
+    shows: ['Customer app'],
     groups: [
       {
         fields: [
           { key: 'festive_banner_enabled', label: 'Show the festive banner', type: ON_OFF, hint: 'Hidden outside the dates below, if set.', def: 'false' },
           { key: 'festive_banner_title', label: 'Title', type: 'text', wide: true, maxlength: 80, hint: '', def: 'Festive wardrobe care', dependsOn: 'festive_banner_enabled' },
           { key: 'festive_banner_subtitle', label: 'Subtitle', type: 'text', wide: true, maxlength: 160, hint: '', def: 'Silks, sherwanis and lehengas cleaned with extra care', dependsOn: 'festive_banner_enabled' },
-          { key: 'festive_banner_code', label: 'Coupon code', type: 'text', maxlength: 40, hint: 'An existing coupon. Optional.', def: '', dependsOn: 'festive_banner_enabled' },
+          { key: 'festive_banner_code', label: 'Coupon code', type: 'text', maxlength: 40, hint: 'An existing coupon (Marketing & offers → Coupons). Optional.', def: '', dependsOn: 'festive_banner_enabled' },
           { key: 'festive_banner_starts', label: 'Starts', type: 'date', hint: 'Optional.', def: '', dependsOn: 'festive_banner_enabled' },
           { key: 'festive_banner_ends', label: 'Ends', type: 'date', hint: 'Optional.', def: '', dependsOn: 'festive_banner_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'loyalty', area: 'Customer app',
+    title: 'Free order card',
+    blurb: 'The stamp card in the app: every Nth delivered order earns a free order.',
+    shows: ['Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'loyalty_free_order_enabled', label: 'Run the stamp card', type: ON_OFF, hint: 'Off stops new free orders. Ones already given stay valid.', def: 'true' },
+          { key: 'loyalty_orders_needed', label: 'Orders needed', unit: 'orders', hint: '5 = the 6th order is free.', def: '5', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_min_order_amount', label: 'Order must be at least', unit: '₹', hint: 'Smaller orders don’t earn a stamp.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_window_days', label: 'Stamps last', unit: 'days', hint: 'Stamps older than this no longer count.', def: '60', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_reward_cap', label: 'Free order worth up to', unit: '₹', hint: 'Given as a personal coupon.', def: '300', dependsOn: 'loyalty_free_order_enabled' },
+          { key: 'loyalty_reward_valid_days', label: 'Free order valid for', unit: 'days', hint: 'How long the customer has to use it.', def: '30', dependsOn: 'loyalty_free_order_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'map', area: 'Customer app',
+    title: 'Address map',
+    blurb: 'The map customers use to pin their address when booking.',
+    shows: ['Customer app'],
+    groups: [
+      {
+        note: 'Blank = free OpenStreetMap tiles (fine while traffic is small). For more traffic, paste a tile address from a map provider such as MapTiler. Changes reach the app without a new release.',
+        fields: [
+          { key: 'map_tile_url', label: 'Map tile address', type: 'text', wide: true, hint: 'Must start with https:// and contain {z}, {x} and {y}. Example: https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=YOUR_KEY', def: '' },
+          { key: 'map_tile_attribution', label: 'Map credit line', type: 'text', wide: true, hint: 'Shown on the map, as the provider asks. Blank = © OpenStreetMap contributors.', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'versions', area: 'Customer app',
+    title: 'Customer app updates',
+    blurb: 'Make customers update to a newer app, or just remind them.',
+    shows: ['Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'min_supported_build', label: 'Block builds older than', unit: 'build', hint: 'Forced update. 0 = off.', def: '0' },
+          { key: 'recommended_build', label: 'Suggest update below', unit: 'build', hint: 'Dismissible prompt. 0 = off.', def: '0' },
+          { key: 'android_package_name', label: 'Android package', type: 'text', hint: 'Used by the Update button. Only change if the app’s store listing changes.', def: 'com.pezvo.pezvo_app' },
+          { key: 'ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'Set after App Store launch.', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'care-levels', area: 'Customer app',
+    title: 'Ironing levels & booking pop-up',
+    blurb: 'The ironing levels (and their prices) customers pick from in the pop-up while booking.',
+    shows: ['Customer app'],
+    groups: [],
+    link: 'care-levels',
+  },
+
+  // ── Orders & delivery ────────────────────────────────────────────────────
+  {
+    id: 'turnaround', area: 'Orders & delivery',
+    title: 'Delivery times',
+    blurb: 'How long orders take to come back. Customers see these numbers in the app and on the website.',
+    shows: ['Customer app', 'Website'],
+    groups: [
+      {
+        fields: [
+          { key: 'delivery_hours_standard', label: 'Standard orders back in', unit: 'hours', hint: 'Shown on Home, service pages and at checkout.', def: '48' },
+          { key: 'delivery_hours_specialty', label: 'Shoes, bags and specialty items back in', unit: 'hours', hint: '', def: '72' },
+          { key: 'delivery_hours_express', label: 'Express orders back in', unit: 'hours', hint: 'The express price is set in Orders & delivery → Minimum order & charges.', def: '24' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'urgent', area: 'Orders & delivery',
+    title: 'Urgent pickup',
+    blurb: 'The “As soon as possible” pickup choice customers see when booking.',
+    shows: ['Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'urgent_pickup_enabled', label: 'Offer urgent pickup', type: ON_OFF, hint: 'Shows "As soon as possible" at booking during the hours below.', def: 'true' },
+          { key: 'urgent_pickup_fee', label: 'Urgent pickup fee', unit: '₹', hint: 'Added to the order. 0 = free.', def: '0', dependsOn: 'urgent_pickup_enabled', shows: ['Customer app', 'Bills & invoices'] },
+          { key: 'urgent_hours_open', label: 'Available from', unit: 'hour (0–23)', hint: 'e.g. 8 = 8 AM.', def: '8', dependsOn: 'urgent_pickup_enabled' },
+          { key: 'urgent_hours_close', label: 'Available until', unit: 'hour (0–23)', hint: 'e.g. 21 = 9 PM.', def: '21', dependsOn: 'urgent_pickup_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'charges', area: 'Orders & delivery',
+    title: 'Minimum order & charges',
+    blurb: 'The smallest order you accept, the express charge, and the student discount on every bill.',
+    shows: ['Customer app', 'Bills & invoices'],
+    groups: [
+      {
+        fields: [
+          { key: 'min_order_value', label: 'Minimum order value', unit: '₹', hint: 'Smaller orders are charged this amount. 0 = no minimum.', def: '0' },
+          { key: 'express_charge_percent', label: 'Express delivery charge', unit: '% of bill', hint: '0 = express is free.', def: '0' },
+          { key: 'student_discount_percent', label: 'Student discount', unit: '%', hint: 'For verified students. Counts as the order’s one offer.', def: '20' },
+        ],
+      },
+    ],
+  },
+
+  // ── Money & bills ────────────────────────────────────────────────────────
+  {
+    id: 'gst', area: 'Money & bills',
+    title: 'GST',
+    blurb: 'Whether bills include GST, and at what rate.',
+    shows: ['Bills & invoices', 'Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'tax_enabled', label: 'Charge GST', type: ON_OFF, hint: 'Off = plain bill with no tax.', def: 'false' },
+          { key: 'tax_percent', label: 'GST rate', unit: '%', hint: 'Split as CGST + SGST. Confirm with your CA.', def: '0', dependsOn: 'tax_enabled' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'invoice', area: 'Money & bills',
+    title: 'Invoice & UPI',
+    blurb: 'What prints on invoices, and where customers’ UPI payments go.',
+    shows: ['Bills & invoices', 'Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'invoice_business_name', label: 'Legal business name', type: 'text', wide: true, hint: 'Shown on invoices.', def: 'Bit2sky India Pvt Ltd', shows: ['Bills & invoices'] },
+          { key: 'gstin', label: 'GSTIN', type: 'text', hint: 'Blank if not registered.', def: '', shows: ['Bills & invoices'] },
+          { key: 'invoice_prefix', label: 'Invoice number prefix', type: 'text', hint: 'e.g. PEZVO → PEZVO/25-26/0042.', def: 'PEZVO', shows: ['Bills & invoices'] },
+          { key: 'upi_vpa', label: 'UPI ID', type: 'text', hint: 'e.g. pezvo@okhdfcbank. Blank hides the UPI button.', def: '', shows: ['Customer app'] },
+          { key: 'upi_payee_name', label: 'UPI payee name', type: 'text', hint: 'Shown in the customer’s UPI app.', def: 'Pezvo', shows: ['Customer app'] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'wallet', area: 'Money & bills',
+    title: 'Wallet',
+    blurb: 'Welcome money for new customers, and how much of a bill the wallet can pay.',
+    shows: ['Customer app', 'Bills & invoices'],
+    groups: [
+      {
+        note: 'The wallet is used on the final bill. For rider-counts orders that is at pickup.',
+        fields: [
+          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added at sign-up and shown in the welcome popup. 0 = stop.', def: '300' },
+          { key: 'welcome_wallet_expiry_days', label: 'Welcome money expires after', unit: 'days', hint: '0 = never.', def: '90' },
+          { key: 'wallet_max_percent_per_order', label: 'Wallet pays up to', unit: '% of items', hint: '0 = no % limit.', def: '20' },
+          { key: 'wallet_max_rupees_per_order', label: 'Wallet pays at most', unit: '₹ per order', hint: '0 = no ₹ limit.', def: '75' },
+          { key: 'wallet_coupon_exclusive', label: 'Coupon or wallet, not both', type: ON_OFF, hint: 'On: one order uses either a coupon or the wallet. Off: coupon first, then wallet.', def: 'true' },
+          { key: 'gift_cards_enabled', label: 'Gift cards', type: ON_OFF, hint: 'Customers can redeem gift card codes (Marketing & offers → Gift cards) into their wallet.', def: 'false', shows: ['Customer app'] },
+        ],
+      },
+    ],
+  },
+
+  // ── Rewards ──────────────────────────────────────────────────────────────
+  {
+    id: 'coins', area: 'Rewards',
+    title: 'Coins & referral',
+    blurb: 'Coins customers earn and spend, and the share & earn bonus for inviting friends.',
+    shows: ['Customer app', 'Bills & invoices'],
+    groups: [
+      {
+        fields: [
+          { key: 'coin_earn_percent', label: 'Coins earned', unit: '% of bill', hint: 'Credited after delivery.', def: '1' },
+          { key: 'coins_per_rupee', label: 'Coins per ₹1', unit: 'coins', hint: '10 = one coin is worth ₹0.10.', def: '10' },
+          { key: 'max_coin_redemption_percent', label: 'Coins can pay up to', unit: '% of bill', hint: 'Works on top of any offer.', def: '10' },
+          { key: 'referral_bonus_coins', label: 'Share & earn bonus', unit: 'coins each', hint: 'Both people get it after the friend’s first delivered order.', def: '500', shows: ['Customer app'] },
+          { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'One pickup slot a day earns bonus coins.', def: 'true', shows: ['Customer app'] },
+          { key: 'golden_hour_coins', label: 'Golden hour bonus', unit: 'coins', hint: 'Whole number, 0–10000.', def: '20', dependsOn: 'golden_hour_enabled', shows: ['Customer app'] },
         ],
       },
     ],
@@ -233,7 +344,8 @@ const SECTIONS: Section[] = [
   {
     id: 'festival', area: 'Website',
     title: 'Festival mode',
-    blurb: 'Turn on a festival skin and ribbon on the website.',
+    blurb: 'A festival look and an offer ribbon on the website.',
+    shows: ['Website'],
     groups: [
       {
         fields: [
@@ -250,7 +362,8 @@ const SECTIONS: Section[] = [
   {
     id: 'festival-page', area: 'Website',
     title: 'Festival page',
-    blurb: 'Headline, images and tips on the festival landing page.',
+    blurb: 'The headline, images and care tips on the website’s festival page.',
+    shows: ['Website'],
     groups: [
       {
         fields: [
@@ -259,66 +372,58 @@ const SECTIONS: Section[] = [
           { key: 'festival_hero_image_url', label: 'Desktop image link', type: 'text', wide: true, hint: '1920×900, no text. Upload in Banners, paste the link. Blank = website banner.', def: '' },
           { key: 'festival_hero_image_mobile_url', label: 'Mobile image link', type: 'text', wide: true, hint: '1080×1080. Blank = desktop image.', def: '' },
           { key: 'festival_hero_video_url', label: 'Video link', type: 'text', wide: true, hint: 'Optional silent MP4, 6–10 s, under 8 MB.', def: '' },
-          { key: 'festival_tips', label: 'Care tips (JSON list)', type: 'textarea', hint: 'Up to 6, e.g. ["Air zari sarees before storing"].', def: '' },
+          { key: 'festival_tips', label: 'Care tips (list)', type: 'textarea', hint: 'Up to 6, typed like ["Air zari sarees before storing", "Fold silk inside out"].', def: '' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'enquiry-emails', area: 'Website',
+    title: 'New enquiry emails',
+    blurb: 'Who gets an email when someone asks for a callback on the website.',
+    shows: ['Website', 'Admin'],
+    groups: [
+      {
+        fields: [
+          { key: 'lead_alert_emails', label: 'Email new enquiries to', type: 'text', wide: true, hint: 'One or more emails, separated by commas. Blank = no emails.', def: '' },
         ],
       },
     ],
   },
 
-  // ── System ───────────────────────────────────────────────────────────────
+  // ── Connections ──────────────────────────────────────────────────────────
   {
-    id: 'versions', area: 'System',
-    title: 'Customer app updates',
-    blurb: 'Force or nudge customers onto a newer app build.',
-    groups: [
-      {
-        fields: [
-          { key: 'min_supported_build', label: 'Block builds older than', unit: 'build', hint: 'Forced update. 0 = off.', def: '0' },
-          { key: 'recommended_build', label: 'Suggest update below', unit: 'build', hint: 'Dismissible prompt. 0 = off.', def: '0' },
-          { key: 'android_package_name', label: 'Android package', type: 'text', hint: 'For the Update button.', def: 'com.pezvo.pezvo_app' },
-          { key: 'ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'Set after App Store launch.', def: '' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'ops-versions', area: 'System',
-    title: 'Ops app updates',
-    blurb: 'Force or nudge staff onto a newer ops app build.',
-    groups: [
-      {
-        fields: [
-          { key: 'ops_min_supported_build', label: 'Block builds older than', unit: 'build', hint: 'Forced update. 0 = off. Ops builds are numbered separately.', def: '0' },
-          { key: 'ops_recommended_build', label: 'Suggest update below', unit: 'build', hint: '0 = off.', def: '0' },
-          { key: 'ops_android_package_name', label: 'Android package', type: 'text', hint: '', def: 'in.pezvo.pezvo_operations' },
-          { key: 'ops_ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'If distributed on iOS.', def: '' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'integrations', area: 'System',
+    id: 'integrations', area: 'Connections',
     title: 'Integrations',
-    blurb: 'Outside services the apps use.',
-    groups: [
-      {
-        title: 'Address map',
-        note: 'Blank = free OpenStreetMap tiles (fine while traffic is small). For more traffic, paste a tile address from a map provider such as MapTiler. Changes reach the app without a new release.',
-        fields: [
-          { key: 'map_tile_url', label: 'Map tile address', type: 'text', wide: true, hint: 'Must start with https:// and contain {z}, {x} and {y}. Example: https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=YOUR_KEY', def: '' },
-          { key: 'map_tile_attribution', label: 'Map credit line', type: 'text', wide: true, hint: 'Shown on the map, as the provider asks. Blank = © OpenStreetMap contributors.', def: '' },
-        ],
-      },
-    ],
+    blurb: 'Keys for outside services the apps use, such as the AI booking assistant.',
+    shows: ['Customer app'],
+    groups: [],
   },
 ];
 
-/** Rail headings, in order. */
-const AREAS = ['Operations', 'Money', 'Rewards', 'Customer app', 'Website', 'System'];
+/** Rail groups, in order, each with a short "what this area is" line. */
+const AREAS: { name: string; about: string }[] = [
+  { name: 'Shop & ops app', about: 'How the shop and riders work in the ops app' },
+  { name: 'Customer app', about: 'What customers see in the Pezvo app' },
+  { name: 'Orders & delivery', about: 'Delivery times, urgent pickup, minimum order' },
+  { name: 'Money & bills', about: 'Tax, invoices, UPI and wallet' },
+  { name: 'Rewards', about: 'Coins and inviting friends' },
+  { name: 'Website', about: 'The pezvo website and enquiries' },
+  { name: 'Connections', about: 'Outside services and keys' },
+];
 
-/** Old section links (#orders etc.) still land somewhere sensible. */
+/** Old tab links (#shop, ?tab=orders…) still land on the right tab. */
 const OLD_IDS: Record<string, string> = {
-  orders: 'charges', operations: 'shop', billing: 'invoice',
+  orders: 'charges', operations: 'barcode', billing: 'invoice',
+  shop: 'barcode', barcode: 'barcode', tags: 'barcode', garment: 'barcode',
+  riders: 'reminders', reminder: 'reminders',
+  tax: 'gst', referral: 'coins', rewards: 'coins',
+  enquiries: 'enquiry-emails', leads: 'enquiry-emails',
+};
+
+/** Chip colour per place. */
+const WHERE_CLASS: Record<Where, string> = {
+  'Customer app': 'w-cust', 'Ops app': 'w-ops', 'Website': 'w-web', 'Bills & invoices': 'w-bill', 'Admin': 'w-admin',
 };
 
 @Component({
@@ -330,7 +435,7 @@ const OLD_IDS: Record<string, string> = {
       <header class="top">
         <div>
           <h1>Settings</h1>
-          <p class="sub">Changes apply to new orders as soon as you save.</p>
+          <p class="sub">Grouped by where each setting shows: the shop, the customer app, bills or the website. Changes apply as soon as you save.</p>
         </div>
         <input class="search" type="search" placeholder="Find a setting…" aria-label="Find a setting"
           [ngModel]="query()" (ngModelChange)="query.set($event)" />
@@ -341,11 +446,11 @@ const OLD_IDS: Record<string, string> = {
       <div class="layout" *ngIf="!loading">
         <nav class="rail" aria-label="Settings sections">
           <div class="area" *ngFor="let a of areas">
-            <div class="area-h">{{ a }}</div>
-            <button *ngFor="let s of sectionsIn(a)" type="button" class="tab"
+            <div class="area-h">{{ a.name }}<span class="area-about">{{ a.about }}</span></div>
+            <button *ngFor="let s of sectionsIn(a.name)" type="button" class="tab"
               [class.active]="!query() && active() === s.id" [attr.aria-current]="!query() && active() === s.id ? 'page' : null"
               (click)="open(s.id)">
-              <span class="t">{{ s.title }}</span>
+              <span class="t">{{ s.title }}<span class="ext" *ngIf="s.link" aria-hidden="true"> →</span></span>
               <span class="dot" *ngIf="sectionDirty(s)" title="Unsaved changes" aria-label="unsaved changes"></span>
             </button>
           </div>
@@ -354,8 +459,21 @@ const OLD_IDS: Record<string, string> = {
         <main class="panel">
           <ng-container *ngFor="let s of visibleSections(); trackBy: trackSection">
             <section class="sec">
+              <p class="crumb" *ngIf="query()">{{ s.area }} › {{ s.title }}</p>
               <h2>{{ s.title }}</h2>
-              <p class="blurb">{{ s.blurb }}</p>
+              <p class="blurb"><b>What this controls:</b> {{ s.blurb }}</p>
+              <p class="where">
+                <span class="where-l">Shows in:</span>
+                <span *ngFor="let w of s.shows" class="chip" [ngClass]="whereClass(w)">{{ w }}</span>
+              </p>
+
+              <div class="linkcard" *ngIf="s.link === 'care-levels'">
+                <div>
+                  <b>Ironing levels are set on the Care levels page</b>
+                  <span>Names, prices and pictures of each ironing level, and the pop-up customers see when they choose one while booking, are all edited on the service’s Care levels page.</span>
+                </div>
+                <button type="button" class="btn primary" (click)="openCareLevels()" [disabled]="openingCare">{{ openingCare ? 'Opening…' : 'Open Care levels →' }}</button>
+              </div>
 
               <div class="callout" *ngIf="s.id === 'ribbon' && showRibbonCallout()">
                 <div>
@@ -367,6 +485,9 @@ const OLD_IDS: Record<string, string> = {
 
               <div class="group" *ngFor="let g of groupsFor(s)">
                 <h3 *ngIf="g.title">{{ g.title }}</h3>
+                <ul class="explain" *ngIf="g.explain">
+                  <li *ngFor="let e of g.explain"><b>{{ e[0] }}</b><span>{{ e[1] }}</span></li>
+                </ul>
                 <p class="note" *ngIf="g.note">{{ g.note }}</p>
 
                 <div class="row" *ngFor="let f of g.fields; trackBy: trackKey" [class.off]="isOff(f)" [class.changed]="isChanged(f)">
@@ -375,6 +496,8 @@ const OLD_IDS: Record<string, string> = {
                       <div class="txt">
                         <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
                         <span class="hint" *ngIf="f.hint">{{ f.hint }}</span>
+                        <span class="fwhere"><span class="where-l">Shows in:</span>
+                          <span *ngFor="let w of whereFor(f, s)" class="chip sm" [ngClass]="whereClass(w)">{{ w }}</span></span>
                       </div>
                       <label class="switch">
                         <input type="checkbox" role="switch" [id]="f.key" [checked]="bool(f.key)" (change)="setBool(f.key, $any($event.target).checked)" />
@@ -387,6 +510,8 @@ const OLD_IDS: Record<string, string> = {
                       <div class="txt">
                         <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
                         <span class="hint" *ngIf="f.hint">{{ f.hint }}</span>
+                        <span class="fwhere"><span class="where-l">Shows in:</span>
+                          <span *ngFor="let w of whereFor(f, s)" class="chip sm" [ngClass]="whereClass(w)">{{ w }}</span></span>
                       </div>
                       <div class="ctl" [class.wide]="f.wide || f.type === 'textarea'">
                         <select *ngIf="f.type === 'select'" [id]="f.key" [(ngModel)]="model[f.key]" [disabled]="isOff(f)">
@@ -409,6 +534,8 @@ const OLD_IDS: Record<string, string> = {
                   <div class="txt">
                     <label class="lbl" [attr.for]="f.key">{{ f.label }}</label>
                     <span class="hint">{{ f.hint }}</span>
+                    <span class="fwhere"><span class="where-l">Shows in:</span>
+                      <span *ngFor="let w of s.shows" class="chip sm" [ngClass]="whereClass(w)">{{ w }}</span></span>
                   </div>
                   <div class="ctl wide">
                     <input [id]="f.key" type="password" autocomplete="off"
@@ -443,10 +570,31 @@ const OLD_IDS: Record<string, string> = {
       h1 { margin: 0 0 4px; font-size: 24px; }
       .sub { margin: 0; opacity: .75; }
       .search { width: 280px; max-width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfd6dc; font-size: 14px; }
-      .layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+      .layout { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
       .rail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 8px; }
       .area + .area { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-      .area-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 12px 4px; }
+      .area-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 12px 4px; display: flex; flex-direction: column; gap: 1px; }
+      .area-about { font-size: 11.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); opacity: .85; line-height: 1.3; }
+      .ext { color: var(--muted); font-weight: 400; }
+      .tab.active .ext { color: inherit; }
+      .crumb { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--teal); }
+      .where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+      .where-l { font-size: 12px; color: var(--muted); font-weight: 600; }
+      .fwhere { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+      .fwhere .where-l { font-size: 11px; font-weight: 500; }
+      .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
+      .chip.sm { height: 18px; padding: 0 7px; font-size: 11px; }
+      .w-cust { background: #e3f4f6; color: #04505f; border-color: #b6dfe5; }
+      .w-ops { background: #fff3e0; color: #8a4b00; border-color: #f5d6a8; }
+      .w-web { background: #ede9fe; color: #5b21b6; border-color: #d6ccfb; }
+      .w-bill { background: #e6f4ec; color: #1f6f43; border-color: #bfe0cc; }
+      .w-admin { background: #eef1f4; color: #3c4a55; border-color: #d5dbe1; }
+      .explain { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; gap: 8px; }
+      .explain li { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: 13.5px; line-height: 1.45; }
+      .explain b { color: var(--teal); }
+      .linkcard { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0 4px; }
+      .linkcard div { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; color: var(--muted); max-width: 560px; }
+      .linkcard b { font-size: 14.5px; color: var(--ink); }
       .tab { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px;
         background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
       .tab:hover { background: var(--soft); }
@@ -518,6 +666,9 @@ export class SettingsPageComponent implements OnInit {
   readonly sections = SECTIONS;
   readonly areas = AREAS;
   sectionsIn(a: string) { return SECTIONS.filter(s => s.area === a); }
+  /** Which tab each setting lives on (for search and "shows in"). */
+  private readonly sectionOf = new Map(SECTIONS.flatMap(s => s.groups.flatMap(g => g.fields.map(f => [f.key, s] as const))));
+  openingCare = false;
   private readonly allFields: Field[] = SECTIONS.flatMap(s => s.groups.flatMap(g => g.fields));
   private readonly byKey = new Map(this.allFields.map(f => [f.key, f] as const));
 
@@ -548,6 +699,7 @@ export class SettingsPageComponent implements OnInit {
     if (!q) return this.sections.filter(s => s.id === this.active());
     return this.sections.filter(s =>
       s.groups.some(g => g.fields.some(f => this.matches(f, q))) ||
+      (!!s.link && this.sectionMatches(s, q)) ||
       (s.id === 'integrations' && this.secretMatches()));
   });
 
@@ -557,7 +709,24 @@ export class SettingsPageComponent implements OnInit {
       this.secretFields.filter(f => (this.secretModel[f.key] || '').trim()).length;
   });
 
-  constructor(private svc: SettingsService) {}
+  constructor(private svc: SettingsService, private catalog: CatalogService, private router: Router) {}
+
+  whereFor(f: Field, s: Section): Where[] { return f.shows ?? s.shows; }
+  whereClass(w: Where): string { return WHERE_CLASS[w]; }
+
+  /** Open the Care levels page of the service that uses ironing levels. */
+  openCareLevels(): void {
+    this.openingCare = true;
+    this.catalog.listServices().subscribe({
+      next: (list) => {
+        this.openingCare = false;
+        const svc = list.find(x => x.careLevelsEnabled);
+        if (svc) this.router.navigate(['/catalog/services', svc.id, 'care-levels']);
+        else this.router.navigate(['/catalog']);
+      },
+      error: () => { this.openingCare = false; this.router.navigate(['/catalog']); },
+    });
+  }
 
   /** ngModel writes straight into `model`; any input/change marks the page dirty. */
   @HostListener('input') @HostListener('change') onEdit() {
@@ -614,7 +783,11 @@ export class SettingsPageComponent implements OnInit {
 
   private initialSection(): string {
     let h = (typeof location !== 'undefined' ? location.hash : '').replace('#', '');
-    h = OLD_IDS[h] ?? h;
+    if (!h && typeof location !== 'undefined') {
+      try { h = new URLSearchParams(location.search).get('tab') || ''; } catch { h = ''; }
+    }
+    h = h.trim().toLowerCase();
+    if (!SECTIONS.some(s => s.id === h)) h = OLD_IDS[h] ?? h;
     return SECTIONS.some(s => s.id === h) ? h : SECTIONS[0].id;
   }
 
@@ -647,13 +820,20 @@ export class SettingsPageComponent implements OnInit {
   trackKey = (_: number, f: Field) => f.key;
   trackSection = (_: number, s: Section) => s.id;
 
+  /** Search the setting's label, help, key, and its tab and group names. */
   private matches(f: Field, q: string) {
-    return `${f.label} ${f.hint} ${f.key}`.toLowerCase().includes(q);
+    const s = this.sectionOf.get(f.key);
+    const ctx = s ? `${s.area} ${s.title} ${(f.shows ?? s.shows).join(' ')}` : '';
+    return `${f.label} ${f.hint} ${f.key} ${ctx}`.toLowerCase().includes(q);
+  }
+
+  private sectionMatches(s: Section, q: string) {
+    return `${s.area} ${s.title} ${s.blurb}`.toLowerCase().includes(q);
   }
 
   secretMatches() {
     const q = this.query().trim().toLowerCase();
-    return !q || this.secretFields.some(f => this.matches(f, q)) || 'integrations api key'.includes(q);
+    return !q || this.secretFields.some(f => this.matches(f, q)) || 'connections integrations api key'.includes(q);
   }
 
   bool(key: string) { return this.model[key] === 'true'; }
