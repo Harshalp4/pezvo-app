@@ -7,6 +7,9 @@ import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/rider/data/rider_repository.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
+import 'package:pezvo_operations/features/rider/presentation/widgets/bag_photos_section.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
+import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
 
 class GarmentCountConfirmScreen extends ConsumerStatefulWidget {
   final String assignmentId;
@@ -119,7 +122,7 @@ class _GarmentCountConfirmScreenState
           onPressed: () => context.popOrGo('/rider/dashboard'),
         ),
         title: const Text(
-          'Verify & Add Items',
+          'Photos & count',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
@@ -158,9 +161,32 @@ class _GarmentCountConfirmScreenState
               }
               if (snap.hasError || snap.data == null) {
                 return Center(
-                  child: Text(
-                    'Failed to load services: ${snap.error}',
-                    style: TextStyle(color: AppColors.textSecondary),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cloud_off_outlined,
+                            color: AppColors.red, size: 40),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Could not load the item list. Check your internet and try again.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: AppColors.textSecondary, fontSize: 14),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            onPressed: () => setState(() => _servicesFuture =
+                                ref.read(riderRepositoryProvider).getServices()),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Try again'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
@@ -171,6 +197,11 @@ class _GarmentCountConfirmScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    RiderStepProgress(step: riderNextStep(job), dense: true),
+                    const SizedBox(height: 14),
+                    // Photos and count on one page: snap the bag, then count.
+                    BagPhotosSection(assignmentId: widget.assignmentId),
+                    const SizedBox(height: 16),
                     _buildAwaitingHeader(job.order?.isAwaitingCount == true),
                     const SizedBox(height: 16),
                     _buildSearchField(),
@@ -793,14 +824,42 @@ class _GarmentCountConfirmScreenState
                       strokeWidth: 2.5,
                     ),
                   )
-                : const Text(
-                    'Confirm Items & Continue',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                : Text(
+                    _builderTotalPieces == 0
+                        ? 'Add the items to continue'
+                        : 'Confirm $_builderTotalPieces ${_builderTotalPieces == 1 ? 'item' : 'items'} & continue',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600),
                   ),
           ),
         ),
       ),
     );
+  }
+
+  /// After the count is saved: shoe bags still need their own front/back
+  /// photos; otherwise go straight to the pickup confirmation. Bag photos were
+  /// taken on this page, so the old standalone photo step is skipped.
+  void _goToNextAfterCount(int count, {String? notes}) {
+    final job = ref.read(jobDetailProvider(widget.assignmentId)).valueOrNull;
+    final shoeItems = job?.order?.shoeItems ?? const <ShoeItemModel>[];
+    final photosTaken = bagPhotoCount(ref, widget.assignmentId);
+    if ((job?.order?.hasShoeItems ?? false) && shoeItems.isNotEmpty) {
+      context.push(
+        '/rider/job/${widget.assignmentId}/shoe-photos',
+        extra: {
+          'shoeItems': shoeItems,
+          'count': count,
+          'notes': notes,
+          'photosTaken': photosTaken,
+        },
+      );
+    } else {
+      context.push(
+        '/rider/job/${widget.assignmentId}/otp',
+        extra: {'count': count, 'notes': notes, 'photosTaken': photosTaken},
+      );
+    }
   }
 
   Future<void> _submitItemsAndConfirm() async {
@@ -833,10 +892,8 @@ class _GarmentCountConfirmScreenState
     }
 
     if (!mounted) return;
-    context.push(
-      '/rider/job/${widget.assignmentId}/photos',
-      extra: {'count': _builderTotalPieces},
-    );
+    setState(() => _isSubmitting = false);
+    _goToNextAfterCount(_builderTotalPieces);
   }
 
   // ── Original confirm-count mode UI ──────────────────────────────────────────
@@ -1214,12 +1271,10 @@ class _GarmentCountConfirmScreenState
     }
 
     if (!mounted) return;
-    context.push(
-      '/rider/job/${widget.assignmentId}/photos',
-      extra: {
-        'count': _actualTotal,
-        if (_hasMismatch) 'notes': _notesController.text.trim(),
-      },
+    setState(() => _isSubmitting = false);
+    _goToNextAfterCount(
+      _actualTotal,
+      notes: _hasMismatch ? _notesController.text.trim() : null,
     );
   }
 }
