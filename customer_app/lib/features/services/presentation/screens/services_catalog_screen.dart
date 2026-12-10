@@ -6,6 +6,7 @@ import 'package:pezvo_app/core/services/analytics.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/widgets/garment_icon.dart';
 import 'package:pezvo_app/features/orders/presentation/providers/create_order_provider.dart';
+import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
@@ -18,6 +19,7 @@ import 'package:pezvo_app/features/home/presentation/widgets/home_quick_book.dar
 import 'package:pezvo_app/features/orders/presentation/screens/service_selection_screen.dart'
     show bookableServicesProvider;
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/corner_sash.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 
@@ -40,12 +42,33 @@ double _itemPrice(ServiceModel s, double? override) =>
     override ?? s.pricePerPiece;
 
 double _fromPrice(ServiceModel s) {
+  // Care levels: "from" the default level's cheapest item (from the API).
+  final level = s.defaultCareLevel;
+  if (level != null) {
+    if (level.fromPrice > 0) return level.fromPrice;
+    final atLevel = [
+      for (final g in s.garmentTypes)
+        if (g.isActive) s.priceAt(g, level.code),
+    ];
+    if (atLevel.isNotEmpty) return atLevel.reduce((a, b) => a < b ? a : b);
+  }
   final prices = [
     for (final g in s.garmentTypes)
       if (g.isActive) _itemPrice(s, g.priceOverride),
   ];
   if (prices.isEmpty) return s.pricePerPiece;
   return prices.reduce((a, b) => a < b ? a : b);
+}
+
+/// Price shown on a care level card: the first item's price at the level
+/// ("Shirt ₹22"), else the level's per-piece rate.
+String _cardPriceLabel(ServiceModel s, CareLevelModel l) {
+  final items = carePricedItems(s);
+  if (items.isNotEmpty) {
+    return '${items.first.name} ${_rupees(s.priceAt(items.first, l.code))}';
+  }
+  final rate = l.pricePerPiece > 0 ? l.pricePerPiece : l.fromPrice;
+  return '${_rupees(rate)}/pc';
 }
 
 String _rupees(double v) =>
@@ -123,9 +146,7 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
           ? const []
           : s.garmentTypes
               .where((g) => g.name.toLowerCase().contains(q))
-              .map(
-                (g) => '${g.name} ${_rupees(_itemPrice(s, g.priceOverride))}',
-              )
+              .map((g) => '${g.name} ${_rupees(s.priceAt(g, null))}')
               .toList();
 
   @override
@@ -140,6 +161,7 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return true;
     return s.name.toLowerCase().contains(q) ||
+        s.label.toLowerCase().contains(q) ||
         s.description.toLowerCase().contains(q) ||
         s.garmentTypes.any((g) => g.name.toLowerCase().contains(q));
   }
@@ -468,13 +490,13 @@ class _ServiceTileCard extends StatelessWidget {
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
       semanticLabel:
-          '${service.name}, from $price, ready in $turnaround. Open prices',
+          '${service.label}, from $price, ready in $turnaround. Open prices',
       child: Column(
         children: [
           _iconBubble(service),
           const SizedBox(height: 8),
           Text(
-            service.name,
+            service.label,
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -536,7 +558,7 @@ class _ServiceRow extends StatelessWidget {
         onTap: onTap,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
         semanticLabel:
-            '${service.name}, from $price, ready in $turnaround. Open prices',
+            '${service.label}, from $price, ready in $turnaround. Open prices',
         child: Row(
           children: [
             _iconBubble(service, size: 42),
@@ -546,7 +568,7 @@ class _ServiceRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    service.name,
+                    service.label,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -657,7 +679,7 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         backgroundColor: c.background,
         elevation: 0,
         title: Text(
-          service?.name ?? 'Service',
+          service?.label ?? 'Service',
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w700,
@@ -772,9 +794,11 @@ class _ServiceSwitcher extends ConsumerWidget {
                         }
                       },
                       avatar: Icon(serviceIcon(s.name), size: 16, color: fg),
-                      label: Text(n > 0 ? '${s.name} · $n' : s.name),
+                      label: Text(n > 0 ? '${s.label} · $n' : s.label),
                       tooltip:
-                          n > 0 ? '${s.name}, $n in basket' : 'Show ${s.name}',
+                          n > 0
+                              ? '${s.label}, $n in basket'
+                              : 'Show ${s.label}',
                       selectedColor: c.primary,
                       backgroundColor: c.surface,
                       side: BorderSide(
@@ -849,7 +873,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   }
 
   double _groupPrice(_ItemGroup g) => g.variants
-      .map((v) => _itemPrice(widget.service, v.priceOverride))
+      .map(
+        (v) => widget.service.priceAt(
+          v,
+          ref.read(createOrderFlowProvider).careLevels[widget.service.id],
+        ),
+      )
       .reduce((a, b) => a < b ? a : b);
 
   int _groupCount(_ItemGroup g, Map<String, int> counts) => g.variants.fold(
@@ -873,6 +902,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final allGroups = _groupItems(service);
     final counts = ref.watch(
       createOrderFlowProvider.select((f) => f.garmentCounts),
+    );
+    final careLevel = ref.watch(
+      createOrderFlowProvider.select((f) => f.careLevelFor(service)),
     );
     final addedCount =
         allGroups.where((g) => _groupCount(g, counts) > 0).length;
@@ -908,9 +940,45 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         ),
         // Slim promise line instead of a big hero card: more room for items.
         ServicePromiseStrip(
-          readyIn: _turnaround(service, config),
-          expressHours: specialty ? null : config.deliveryHoursExpress,
+          readyIn:
+              careLevel?.turnaroundHours != null
+                  ? hoursLabel(careLevel!.turnaroundHours!)
+                  : _turnaround(service, config),
+          // Care levels carry their own speed (Premium Express).
+          expressHours:
+              specialty || service.hasCareLevels
+                  ? null
+                  : config.deliveryHoursExpress,
         ),
+        if (service.hasCareLevels) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+            child: Text(
+              'How should we care for them?',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+            ),
+          ),
+          CareLevelCards(
+            service: service,
+            selected: careLevel,
+            standardHours: config.deliveryHoursStandard,
+            priceLabel: (l) => _cardPriceLabel(service, l),
+            onSelected: (l) {
+              Analytics().track('care_level_selected', {
+                'service_name': service.name,
+                'level': l.code,
+                'surface': 'service',
+              });
+              ref
+                  .read(createOrderFlowProvider.notifier)
+                  .setCareLevel(service.id, l.code);
+            },
+          ),
+        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
           child: Text(
@@ -940,7 +1008,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
             textInputAction: TextInputAction.search,
             style: const TextStyle(fontSize: 15),
             decoration: InputDecoration(
-              hintText: 'Search items in ${service.name}',
+              hintText: 'Search items in ${service.label}',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon:
                   _query.isEmpty
@@ -1021,7 +1089,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                 const SizedBox(height: 8),
                 Text(
                   _addedOnly && q.isEmpty
-                      ? 'Nothing added from ${service.name} yet.'
+                      ? 'Nothing added from ${service.label} yet.'
                       : 'No items match “$_query”.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: c.textSecondary),
@@ -1043,12 +1111,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           _ItemRow(
             service: service,
             group:
-                _ItemGroup(service.name)
+                _ItemGroup(service.label)
                   ..variants.add(
                     GarmentTypeModel(
                       id: service.id,
                       serviceId: service.id,
-                      name: service.name,
+                      name: service.label,
                       priceOverride: service.pricePerPiece,
                       sortOrder: 0,
                     ),
@@ -1098,7 +1166,7 @@ class _ItemRowState extends ConsumerState<_ItemRow> {
     Analytics().track(delta > 0 ? 'item_added' : 'item_removed', {
       'service_name': widget.service.name,
       'item_name': g.name,
-      'price': _itemPrice(widget.service, g.priceOverride),
+      'price': ref.read(createOrderFlowProvider).priceOf(widget.service, g),
       'count': next,
     });
   }
@@ -1109,10 +1177,14 @@ class _ItemRowState extends ConsumerState<_ItemRow> {
     final counts = ref.watch(
       createOrderFlowProvider.select((s) => s.garmentCounts),
     );
+    // Prices switch live with the service's care level.
+    final level = ref.watch(
+      createOrderFlowProvider.select((s) => s.careLevels[widget.service.id]),
+    );
     final group = widget.group;
     final g = group.variants[_variant];
     final count = counts[_key(g)] ?? 0;
-    final price = _itemPrice(widget.service, g.priceOverride);
+    final price = widget.service.priceAt(g, level);
     final hasVariants = group.variants.length > 1;
     final perVariant = [
       for (var i = 0; i < group.variants.length; i++)
@@ -1178,7 +1250,7 @@ class _ItemRowState extends ConsumerState<_ItemRow> {
                   for (var i = 0; i < group.variants.length; i++)
                     ChoiceChip(
                       label: Text(
-                        '${group.labels[i]} · ${_rupees(_itemPrice(widget.service, group.variants[i].priceOverride))}',
+                        '${group.labels[i]} · ${_rupees(widget.service.priceAt(group.variants[i], level))}',
                       ),
                       selected: i == _variant,
                       showCheckmark: false,
@@ -1383,7 +1455,7 @@ class _BasketBar extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        child: Text('Book pickup with ${service.name}'),
+                        child: Text('Book pickup with ${service.label}'),
                       ),
                     ],
                   )
@@ -1467,7 +1539,7 @@ class _CatalogBasket extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  flow.selectedServices.map((s) => s.name).join(', '),
+                  flow.selectedServices.map((s) => s.label).join(', '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: c.textSecondary),

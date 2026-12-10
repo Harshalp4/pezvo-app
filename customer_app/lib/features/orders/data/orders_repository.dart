@@ -8,6 +8,7 @@ import 'package:pezvo_app/core/network/dio_client.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_model.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_preview_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/slot_model.dart';
 
 class OrdersRepository {
@@ -69,6 +70,22 @@ class OrdersRepository {
       final data = response.data as Map<String, dynamic>;
       final payload = data['data'] as Map<String, dynamic>? ?? data;
       return OrderDetailModel.fromJson(payload);
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    }
+  }
+
+  /// POST /api/orders/preview — prices [request] exactly like placing it,
+  /// saving nothing. Throws on a 400 (e.g. an invalid coupon) or network error.
+  Future<OrderPreview> previewOrder(CreateOrderRequest request) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.orders}/preview',
+        data: request.toJson(),
+      );
+      final data = response.data as Map<String, dynamic>;
+      final payload = data['data'] as Map<String, dynamic>? ?? data;
+      return OrderPreview.fromJson(payload);
     } on DioException catch (e) {
       throw _handleDioError(e);
     }

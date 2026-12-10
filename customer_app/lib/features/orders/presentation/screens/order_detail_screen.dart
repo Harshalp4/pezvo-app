@@ -521,9 +521,12 @@ class _OrderDetailContent extends ConsumerWidget {
                               SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  order.walletRequested
+                                  ((order.careLevelName ?? '').isNotEmpty
+                                          ? 'Care: ${order.careLevelName}. '
+                                          : '') +
+                                  (order.walletRequested
                                       ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Wallet will be used on that bill, from the balance left then.'
-                                      : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.',
+                                      : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: context.colors.textPrimary,
@@ -981,7 +984,11 @@ class _OrderDetailContent extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        item.garmentTypeName,
+                        // Care level lines show the level ("Shirt · Premium").
+                        item.careLevelCode != null &&
+                                (item.treatmentName ?? '').isNotEmpty
+                            ? '${item.garmentTypeName} · ${item.treatmentName}'
+                            : item.garmentTypeName,
                         style: AppTextStyles.body.copyWith(
                           fontSize: 13,
                           color: AppColors.textPrimary,

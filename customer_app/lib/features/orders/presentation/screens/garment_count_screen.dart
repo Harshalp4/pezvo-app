@@ -198,8 +198,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
                       final qty = flowState.garmentCounts[key] ?? 0;
                       if (qty > 0) {
                         itemCount += qty;
-                        final basePrice =
-                            g.priceOverride ?? service.pricePerPiece;
+                        final basePrice = flowState.priceOf(service, g);
                         final treatmentId = flowState.treatmentSelections[key];
                         final treatment =
                             treatmentId != null
@@ -223,7 +222,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                           child: Text(
-                            '${service.name}$treatmentLabel'.toUpperCase(),
+                            '${service.label}$treatmentLabel'.toUpperCase(),
                             style: TextStyle(
                               color: context.colors.textHint,
                               fontSize: 11,
@@ -265,7 +264,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        service.name,
+                                        service.label,
                                         style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
@@ -314,6 +313,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
                       key: _keyFor(service.id),
                       service: service,
                       garmentCounts: flowState.garmentCounts,
+                      careLevel: flowState.careLevels[service.id],
                       viewMode: viewMode,
                       onIncrement:
                           (id) => notifier.incrementGarment(
@@ -512,7 +512,7 @@ class _ServiceTabBarState extends State<_ServiceTabBar> {
             Icon(serviceIcon(service.name), size: 16),
             const SizedBox(width: 6),
             Text(
-              service.name,
+              service.label,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -783,7 +783,7 @@ class _EditServicesSheet extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    service.name,
+                                    service.label,
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
@@ -849,6 +849,8 @@ final _allServicesProvider = FutureProvider<List<ServiceModel>>((ref) async {
 class _ServiceSection extends StatelessWidget {
   final ServiceModel service;
   final Map<String, int> garmentCounts;
+  // Chosen care level code for this service (null = its default / none).
+  final String? careLevel;
   final CartViewMode viewMode;
   final void Function(String) onIncrement;
   final void Function(String) onDecrement;
@@ -857,6 +859,7 @@ class _ServiceSection extends StatelessWidget {
     super.key,
     required this.service,
     required this.garmentCounts,
+    this.careLevel,
     required this.viewMode,
     required this.onIncrement,
     required this.onDecrement,
@@ -873,7 +876,7 @@ class _ServiceSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
           child: Text(
-            service.name.toUpperCase(),
+            service.label.toUpperCase(),
             style: TextStyle(
               color: context.colors.textHint,
               fontSize: 11,
@@ -904,7 +907,7 @@ class _ServiceSection extends StatelessWidget {
             _GarmentRow(
               garment: sorted[i],
               count: garmentCounts['${service.id}_${sorted[i].id}'] ?? 0,
-              pricePerPiece: sorted[i].priceOverride ?? service.pricePerPiece,
+              pricePerPiece: service.priceAt(sorted[i], careLevel),
               basePrice: service.pricePerPiece,
               onIncrement: () => onIncrement(sorted[i].id),
               onDecrement: () => onDecrement(sorted[i].id),
@@ -927,7 +930,7 @@ class _ServiceSection extends StatelessWidget {
         children:
             sorted.map((garment) {
               final count = garmentCounts['${service.id}_${garment.id}'] ?? 0;
-              final price = garment.priceOverride ?? service.pricePerPiece;
+              final price = service.priceAt(garment, careLevel);
               final isPremium = price > service.pricePerPiece;
               return _GarmentGridTile(
                 garment: garment,

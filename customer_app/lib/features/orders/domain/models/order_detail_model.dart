@@ -54,6 +54,11 @@ class OrderDetailModel {
   final bool isAwaitingCount;
   // True when the customer chose an ASAP / urgent pickup (no scheduled slot).
   final bool isUrgent;
+  // Care level booked for the order (e.g. "premium" / "Premium") and its
+  // turnaround in hours (null = the standard hours).
+  final String? careLevelCode;
+  final String? careLevelName;
+  final int? careTurnaroundHours;
   final DateTime createdAt;
   final OrderAddressInfo? address;
   final OrderSlotInfo? pickupSlot;
@@ -95,6 +100,9 @@ class OrderDetailModel {
     this.deliveryOtp,
     this.isAwaitingCount = false,
     this.isUrgent = false,
+    this.careLevelCode,
+    this.careLevelName,
+    this.careTurnaroundHours,
     required this.createdAt,
     this.address,
     this.pickupSlot,
@@ -166,6 +174,9 @@ class OrderDetailModel {
       deliveryOtp: json['deliveryOtp'] as String?,
       isAwaitingCount: json['isAwaitingCount'] as bool? ?? false,
       isUrgent: json['isUrgent'] as bool? ?? false,
+      careLevelCode: json['careLevelCode'] as String?,
+      careLevelName: json['careLevelName'] as String?,
+      careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
       createdAt:
           json['createdAt'] != null
               ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()

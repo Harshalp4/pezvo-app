@@ -1,0 +1,90 @@
+/// One care level of a service ("Regular", "Premium", "Premium Express").
+/// Everything here comes from GET /api/services — names, benefits, prices,
+/// hours, coin multipliers, the badge and which level is the default.
+class CareLevelModel {
+  final String id;
+
+  /// "regular" | "premium" | "express" — the key used in
+  /// `garmentTypes[].carePrices` and sent back as `careLevel` on orders.
+  final String code;
+  final String name;
+  final String benefits;
+  final double priceMultiplier;
+
+  /// null = the standard turnaround (delivery_hours_standard).
+  final int? turnaroundHours;
+  final double coinMultiplier;
+  final bool isDefault;
+
+  /// null = no badge.
+  final String? badgeText;
+  final int sortOrder;
+
+  /// The service's per-piece rate at this level (items without a garment type).
+  final double pricePerPiece;
+
+  /// Cheapest item at this level ("from ₹X").
+  final double fromPrice;
+
+  const CareLevelModel({
+    this.id = '',
+    required this.code,
+    required this.name,
+    this.benefits = '',
+    this.priceMultiplier = 1,
+    this.turnaroundHours,
+    this.coinMultiplier = 1,
+    this.isDefault = false,
+    this.badgeText,
+    this.sortOrder = 0,
+    this.pricePerPiece = 0,
+    this.fromPrice = 0,
+  });
+
+  factory CareLevelModel.fromJson(Map<String, dynamic> json) {
+    final badge = (json['badgeText'] as String?)?.trim();
+    return CareLevelModel(
+      id: json['id']?.toString() ?? '',
+      code: (json['code'] as String? ?? '').trim().toLowerCase(),
+      name: json['name'] as String? ?? '',
+      benefits: json['benefits'] as String? ?? '',
+      priceMultiplier: (json['priceMultiplier'] as num?)?.toDouble() ?? 1,
+      turnaroundHours: (json['turnaroundHours'] as num?)?.toInt(),
+      coinMultiplier: (json['coinMultiplier'] as num?)?.toDouble() ?? 1,
+      isDefault: json['isDefault'] as bool? ?? false,
+      badgeText: badge == null || badge.isEmpty ? null : badge,
+      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
+      pricePerPiece: (json['pricePerPiece'] as num?)?.toDouble() ?? 0,
+      fromPrice: (json['fromPrice'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'code': code,
+    'name': name,
+    'benefits': benefits,
+    'priceMultiplier': priceMultiplier,
+    if (turnaroundHours != null) 'turnaroundHours': turnaroundHours,
+    'coinMultiplier': coinMultiplier,
+    'isDefault': isDefault,
+    if (badgeText != null) 'badgeText': badgeText,
+    'sortOrder': sortOrder,
+    'pricePerPiece': pricePerPiece,
+    'fromPrice': fromPrice,
+  };
+
+  /// "2×" / "1.5×" for coin multipliers above 1, else null.
+  String? get coinMultiplierLabel {
+    if (coinMultiplier <= 1) return null;
+    final whole = coinMultiplier == coinMultiplier.roundToDouble();
+    return '${whole ? coinMultiplier.toStringAsFixed(0) : coinMultiplier.toStringAsFixed(1)}×';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is CareLevelModel && code == other.code;
+
+  @override
+  int get hashCode => code.hashCode;
+}

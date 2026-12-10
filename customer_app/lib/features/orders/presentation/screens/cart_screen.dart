@@ -296,7 +296,7 @@ class _CartContent extends StatelessWidget {
       final key = '${service.id}_${garment.id}';
       final count = flowState.garmentCounts[key] ?? 0;
       if (count > 0) {
-        final price = garment.priceOverride ?? service.pricePerPiece;
+        final price = flowState.priceOf(service, garment);
         items.add(
           _CartItem(
             name: garment.name,
@@ -368,7 +368,7 @@ class _ServiceCard extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  service.name,
+                  service.label,
                   style: AppTextStyles.body.copyWith(
                     color: context.colors.primary,
                     fontWeight: FontWeight.w600,
@@ -444,7 +444,7 @@ class _EmptyServiceCard extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            service.name,
+            service.label,
             style: AppTextStyles.body.copyWith(
               color: context.colors.textSecondary,
               fontWeight: FontWeight.w500,

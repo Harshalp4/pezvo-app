@@ -467,84 +467,88 @@ class _PickupSlotScreenState extends ConsumerState<PickupSlotScreen> {
                   const SizedBox(height: 16),
 
                   // ── EXPRESS DELIVERY (matching mockup) ──
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(
-                      'EXPRESS DELIVERY',
-                      style: TextStyle(
-                        color: context.colors.textHint,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                  ),
-
-                  GestureDetector(
-                    onTap: () => notifier.setExpressDelivery(!isExpress),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      margin: const EdgeInsets.symmetric(horizontal: 14),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color:
-                            isExpress
-                                ? AppColors.amber.withOpacity(0.05)
-                                : context.colors.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color:
-                              isExpress
-                                  ? AppColors.amber
-                                  : context.colors.cardBorder,
-                          width: isExpress ? 1.5 : 0.5,
+                  // Hidden when every line has a care level: Premium Express
+                  // already includes the speed in its price.
+                  if (!flowState.allCareLines) ...[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        'EXPRESS DELIVERY',
+                        style: TextStyle(
+                          color: context.colors.textHint,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          const Text(
-                            '\u{26A1}',
-                            style: TextStyle(fontSize: 20),
+                    ),
+
+                    GestureDetector(
+                      onTap: () => notifier.setExpressDelivery(!isExpress),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color:
+                              isExpress
+                                  ? AppColors.amber.withOpacity(0.05)
+                                  : context.colors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color:
+                                isExpress
+                                    ? AppColors.amber
+                                    : context.colors.cardBorder,
+                            width: isExpress ? 1.5 : 0.5,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${config.deliveryHoursExpress}-hr Express',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: context.colors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Get clothes back in ${config.deliveryHoursExpress} hours',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: context.colors.textSecondary,
-                                  ),
-                                ),
-                              ],
+                        ),
+                        child: Row(
+                          children: [
+                            const Text(
+                              '\u{26A1}',
+                              style: TextStyle(fontSize: 20),
                             ),
-                          ),
-                          Text(
-                            config.expressPriceLabel,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color:
-                                  config.expressChargePercent > 0
-                                      ? context.colors.textPrimary
-                                      : AppColors.green,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${config.deliveryHoursExpress}-hr Express',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Get clothes back in ${config.deliveryHoursExpress} hours',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              config.expressPriceLabel,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color:
+                                    config.expressChargePercent > 0
+                                        ? context.colors.textPrimary
+                                        : AppColors.green,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
 
                   const SizedBox(height: 80),
                 ],

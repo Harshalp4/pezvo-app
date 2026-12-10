@@ -7,6 +7,10 @@ class GarmentTypeModel {
   final int sortOrder;
   final bool isActive;
 
+  /// Final per-item price at each care level, keyed by level code
+  /// ("regular" / "premium" / "express"). null when the service has no levels.
+  final Map<String, double>? carePrices;
+
   const GarmentTypeModel({
     required this.id,
     required this.serviceId,
@@ -15,6 +19,7 @@ class GarmentTypeModel {
     this.priceOverride,
     required this.sortOrder,
     this.isActive = true,
+    this.carePrices,
   });
 
   factory GarmentTypeModel.fromJson(Map<String, dynamic> json) {
@@ -26,7 +31,17 @@ class GarmentTypeModel {
       priceOverride: (json['priceOverride'] as num?)?.toDouble(),
       sortOrder: json['sortOrder'] as int? ?? 0,
       isActive: json['isActive'] as bool? ?? true,
+      carePrices: _parseCarePrices(json['carePrices']),
     );
+  }
+
+  static Map<String, double>? _parseCarePrices(Object? raw) {
+    if (raw is! Map) return null;
+    final out = <String, double>{};
+    raw.forEach((k, v) {
+      if (v is num) out[k.toString().toLowerCase()] = v.toDouble();
+    });
+    return out.isEmpty ? null : out;
   }
 
   Map<String, dynamic> toJson() {
@@ -38,6 +53,7 @@ class GarmentTypeModel {
       if (priceOverride != null) 'priceOverride': priceOverride,
       'sortOrder': sortOrder,
       'isActive': isActive,
+      if (carePrices != null) 'carePrices': carePrices,
     };
   }
 

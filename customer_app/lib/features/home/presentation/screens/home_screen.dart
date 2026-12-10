@@ -13,6 +13,7 @@ import '../providers/care_preferences_provider.dart';
 import '../widgets/pezvo_home_view.dart';
 import '../widgets/care_preferences_sheet.dart';
 import '../widgets/home_quick_book.dart';
+import '../widgets/home_care_selector.dart';
 import '../widgets/home_engagement.dart';
 import '../../../rewards/presentation/widgets/free_order_card.dart';
 import '../../../rewards/data/engagement.dart';
@@ -97,6 +98,9 @@ class HomeScreen extends ConsumerWidget {
       ),
       serviceTiles: Column(
         children: [
+          // Care level choice (only when a service has care levels); it
+          // carries into the service page and a booking without items.
+          const HomeCareSelector(margin: EdgeInsets.only(bottom: 12)),
           HomeServiceTiles(onTap: (id) => context.push('/home/services/$id')),
           const SizedBox(height: 10),
           // Turnaround and free pickup, shown up front on home.

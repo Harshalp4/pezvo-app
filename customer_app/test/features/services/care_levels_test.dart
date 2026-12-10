@@ -1,0 +1,512 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pezvo_app/core/theme/app_theme.dart';
+import 'package:pezvo_app/features/home/presentation/providers/care_preferences_provider.dart';
+import 'package:pezvo_app/features/home/presentation/providers/home_provider.dart';
+import 'package:pezvo_app/features/home/presentation/widgets/home_care_selector.dart';
+import 'package:pezvo_app/features/home/presentation/widgets/home_quick_book.dart';
+import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_preview_model.dart';
+import 'package:pezvo_app/features/orders/domain/models/slot_model.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/create_order_provider.dart';
+import 'package:pezvo_app/features/orders/presentation/screens/order_summary_screen.dart';
+import 'package:pezvo_app/features/orders/presentation/screens/service_selection_screen.dart';
+import 'package:pezvo_app/features/rewards/presentation/providers/rewards_provider.dart';
+import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/services/presentation/screens/services_catalog_screen.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
+
+// GET /api/services shape with care levels on ironing (values as seeded).
+const _ironId = '60000000-0000-0000-0000-000000000002';
+const _shirt = '70000000-0000-0000-0000-000000000001';
+const _pant = '70000000-0000-0000-0000-000000000002';
+
+Map<String, dynamic> _level(
+  String code,
+  String name,
+  double mult,
+  int hours,
+  double coins, {
+  bool isDefault = false,
+  String? badge,
+  required int order,
+  required double perPiece,
+  required double from,
+}) => {
+  'id': 'lvl-$code',
+  'code': code,
+  'name': name,
+  'benefits': '$name benefits',
+  'priceMultiplier': mult,
+  'turnaroundHours': hours,
+  'coinMultiplier': coins,
+  'isDefault': isDefault,
+  'badgeText': badge,
+  'sortOrder': order,
+  'pricePerPiece': perPiece,
+  'fromPrice': from,
+};
+
+final _ironJson = <String, dynamic>{
+  'id': _ironId,
+  'name': 'Steam Press',
+  'displayName': 'Ironing (Steam Press)',
+  'description': 'Crisp ironing',
+  'category': 'clothes',
+  'pricePerPiece': 19,
+  'sortOrder': 1,
+  'careLevelsEnabled': true,
+  'careLevels': [
+    _level(
+      'express',
+      'Premium Express',
+      1.7,
+      24,
+      2,
+      order: 3,
+      perPiece: 32,
+      from: 32,
+    ),
+    _level('regular', 'Regular', .8, 48, 1, order: 1, perPiece: 15, from: 15),
+    _level(
+      'premium',
+      'Premium',
+      1.15,
+      48,
+      2,
+      isDefault: true,
+      badge: 'Most chosen',
+      order: 2,
+      perPiece: 22,
+      from: 22,
+    ),
+  ],
+  'garmentTypes': [
+    {
+      'id': _shirt,
+      'name': 'Shirt',
+      'priceOverride': null,
+      'sortOrder': 1,
+      'carePrices': {'regular': 15, 'premium': 22, 'express': 32},
+    },
+    {
+      'id': _pant,
+      'name': 'Pant',
+      'priceOverride': null,
+      'sortOrder': 2,
+      'carePrices': {'regular': 15, 'premium': 22, 'express': 32},
+    },
+  ],
+  'treatments': [],
+};
+
+final _washJson = <String, dynamic>{
+  'id': '60000000-0000-0000-0000-000000000003',
+  'name': 'Wash & Fold',
+  'description': 'Washed and folded',
+  'category': 'clothes',
+  'pricePerPiece': 30,
+  'sortOrder': 2,
+  'garmentTypes': [
+    {
+      'id': '70000000-0000-0000-0000-000000000009',
+      'name': 'Towel',
+      'priceOverride': 40,
+      'sortOrder': 1,
+    },
+  ],
+};
+
+final _iron = ServiceModel.fromJson(_ironJson);
+final _wash = ServiceModel.fromJson(_washJson);
+
+const _guidAddress = AddressModel(
+  id: '80000000-0000-0000-0000-000000000001',
+  label: 'Home',
+  addressLine1: 'Flat 302, Sector 15',
+  city: 'Vashi',
+  pincode: '400703',
+  isDefault: true,
+  type: 'home',
+);
+
+SlotModel _slot() {
+  final t = DateTime.now().add(const Duration(days: 1));
+  return SlotModel(
+    id: '90000000-0000-0000-0000-000000000001',
+    date:
+        '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}',
+    startTime: '08:00:00',
+    endTime: '10:00:00',
+    available: true,
+  );
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUpAll(() async {
+    await (FontLoader('Rubik')
+          ..addFont(rootBundle.load('assets/fonts/Rubik-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/Rubik-Bold.ttf')))
+        .load();
+  });
+
+  group('parsing', () {
+    test('care fields parse and survive a round trip', () {
+      expect(_iron.label, 'Ironing (Steam Press)');
+      expect(_iron.name, 'Steam Press');
+      expect(_iron.hasCareLevels, isTrue);
+      expect(_iron.sortedCareLevels.map((l) => l.code), [
+        'regular',
+        'premium',
+        'express',
+      ]);
+      expect(_iron.defaultCareLevel!.code, 'premium');
+      expect(_iron.defaultCareLevel!.badgeText, 'Most chosen');
+      expect(_iron.defaultCareLevel!.coinMultiplierLabel, '2×');
+      expect(_iron.garmentTypes.first.carePrices, {
+        'regular': 15.0,
+        'premium': 22.0,
+        'express': 32.0,
+      });
+      final again = ServiceModel.fromJson(
+        jsonDecode(jsonEncode(_iron.toJson())) as Map<String, dynamic>,
+      );
+      expect(again.label, 'Ironing (Steam Press)');
+      expect(again.careLevels.length, 3);
+      expect(again.garmentTypes.first.carePrices!['express'], 32);
+    });
+
+    test('old responses without care fields still parse', () {
+      expect(_wash.label, 'Wash & Fold');
+      expect(_wash.hasCareLevels, isFalse);
+      expect(_wash.defaultCareLevel, isNull);
+      expect(_wash.garmentTypes.first.carePrices, isNull);
+      expect(_wash.priceAt(_wash.garmentTypes.first, 'premium'), 40);
+    });
+
+    test('order care fields parse', () {
+      final o = OrderDetailModel.fromJson({
+        'id': 'o1',
+        'totalAmount': 88,
+        'careLevelCode': 'premium',
+        'careLevelName': 'Premium',
+        'careTurnaroundHours': 48,
+        'items': [
+          {
+            'id': 'i1',
+            'serviceName': 'Steam Press',
+            'garmentTypeName': 'Shirt',
+            'treatmentName': 'Premium',
+            'careLevelCode': 'premium',
+            'quantity': 4,
+            'pricePerPiece': 22,
+          },
+        ],
+      });
+      expect(o.careLevelName, 'Premium');
+      expect(o.careTurnaroundHours, 48);
+      expect(o.items.single.careLevelCode, 'premium');
+    });
+  });
+
+  group('pricing', () {
+    CreateOrderFlowState flow({String? level, int shirts = 3, int pants = 1}) =>
+        CreateOrderFlowState(
+          selectedServices: [_iron, _wash],
+          garmentCounts: {
+            '${_iron.id}_$_shirt': shirts,
+            '${_iron.id}_$_pant': pants,
+          },
+          careLevels: {if (level != null) _iron.id: level},
+        );
+
+    test('prices switch with the level; default is Premium', () {
+      expect(flow().subtotal, 88); // 4 × ₹22
+      expect(flow(level: 'regular').subtotal, 60);
+      expect(flow(level: 'express').subtotal, 128);
+      final items = flow(level: 'regular').orderItems;
+      expect(items.map((i) => i.careLevel).toSet(), {'regular'});
+      expect(items.first.toJson()['careLevel'], 'regular');
+    });
+
+    test('upgrade difference from Regular to Premium', () {
+      final f = flow(level: 'regular');
+      final target = f.upgradeTargetFor(_iron)!;
+      expect(target.code, 'premium');
+      expect(f.upgradeDifference(_iron, target), 28); // 4 × (22 − 15)
+      expect(flow().upgradeTargetFor(_iron), isNull);
+      expect(flow(level: 'express').upgradeTargetFor(_iron), isNull);
+    });
+
+    test('express base leaves out care lines; coins weighted by money', () {
+      final f = CreateOrderFlowState(
+        selectedServices: [_iron, _wash],
+        garmentCounts: {
+          '${_iron.id}_$_shirt': 4, // ₹88 at Premium (2× coins)
+          '${_wash.id}_${_wash.garmentTypes.first.id}': 1, // ₹40 (1×)
+        },
+        isExpressDelivery: true,
+      );
+      expect(f.plainSubtotal, 40);
+      expect(f.expressBase(), 40);
+      expect(f.allCareLines, isFalse);
+      expect(f.effectiveExpress, isTrue);
+      expect(f.coinMultiplier, closeTo((88 * 2 + 40) / 128, 1e-9));
+      // Only care lines: the separate express option is off.
+      final careOnly = flow().copyWith(isExpressDelivery: true);
+      expect(careOnly.allCareLines, isTrue);
+      expect(careOnly.effectiveExpress, isFalse);
+      expect(careOnly.expressBase(), 0);
+    });
+
+    test('minimum order raises item orders only', () {
+      expect(flow().billSubtotal(minOrderValue: 299), 299);
+      expect(flow().minOrderTopUp(minOrderValue: 299), 211);
+      const empty = CreateOrderFlowState();
+      expect(empty.billSubtotal(minOrderValue: 299), 0);
+      // The express % runs on the raised amount minus care lines (as the API).
+      expect(flow(level: 'express').expressBase(minOrderValue: 299), 299 - 128);
+    });
+
+    test('estimate helpers use API rates', () {
+      final premium = _iron.careLevelOrDefault(null)!;
+      expect(perPieceRates(_iron, premium), 'Shirt ₹22 · Pant ₹22');
+      expect(typicalPiecePrice(_iron, premium), 22);
+      expect(estimateRange(ClothesCount.tenTo20, 22), '₹220–₹440');
+      expect(firstCareService([_wash, _iron])?.id, _iron.id);
+      expect(firstCareService([_wash]), isNull);
+    });
+  });
+
+  testWidgets('service page: level cards switch item prices live', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final c = ProviderContainer(
+      overrides: [
+        bookableServicesProvider.overrideWith((ref) async => [_iron, _wash]),
+        nextSlotsProvider.overrideWith((ref) async => [_slot()]),
+        homeAddressesProvider.overrideWith((ref) async => const [_guidAddress]),
+      ],
+    );
+    addTearDown(c.dispose);
+    final router = GoRouter(
+      initialLocation: '/home/services/$_ironId',
+      routes: [
+        GoRoute(
+          path: '/home/services/:id',
+          builder:
+              (_, s) => ServiceDetailScreen(serviceId: s.pathParameters['id']!),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp.router(
+          theme: AppTheme.lightTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ironing (Steam Press)'), findsWidgets);
+    expect(find.text('Regular'), findsOneWidget);
+    expect(find.text('Premium Express'), findsOneWidget);
+    expect(find.text('MOST CHOSEN'), findsOneWidget);
+    // Premium (default) prices.
+    expect(find.text('₹22/pc', findRichText: true), findsNWidgets(2));
+    await tester.tap(find.text('Regular'));
+    await tester.pumpAndSettle();
+    expect(c.read(createOrderFlowProvider).careLevels[_ironId], 'regular');
+    expect(find.text('₹15/pc', findRichText: true), findsNWidgets(2));
+    expect(find.text('₹22/pc', findRichText: true), findsNothing);
+  });
+
+  Future<ProviderContainer> pumpSummary(
+    WidgetTester tester, {
+    Map<String, String> config = const {},
+    OrderPreview? preview,
+    Map<String, int> counts = const {},
+    String? level,
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      'app_config_cache': jsonEncode(config),
+    });
+    tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final c = ProviderContainer(
+      overrides: [
+        bookableServicesProvider.overrideWith((ref) async => [_iron, _wash]),
+        couponsProvider.overrideWith((ref) async => const []),
+        carePreferencesProvider.overrideWith((ref) async => const []),
+        activePromosProvider.overrideWith((ref) async => const []),
+        orderPreviewFetcherProvider.overrideWithValue((_) async => preview),
+      ],
+    );
+    addTearDown(c.dispose);
+    final n =
+        c.read(createOrderFlowProvider.notifier)
+          ..setSlot(_slot())
+          ..setAddress(_guidAddress)
+          ..setUseWallet(false);
+    if (counts.isNotEmpty) n.addService(_iron);
+    counts.forEach(
+      (g, q) =>
+          n.setGarmentCount(serviceId: _ironId, garmentTypeId: g, count: q),
+    );
+    if (level != null) n.setCareLevel(_ironId, level);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const OrderSummaryScreen(),
+        ),
+      ),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    return c;
+  }
+
+  testWidgets('summary: Regular lines offer a one-tap Premium upgrade', (
+    tester,
+  ) async {
+    final c = await pumpSummary(
+      tester,
+      counts: {_shirt: 3, _pant: 1},
+      level: 'regular',
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ironing (Steam Press) · Regular'), findsOneWidget);
+    expect(find.text('Make it Premium for ₹28 more'), findsOneWidget);
+    expect(find.textContaining('Earn 2× coins'), findsOneWidget);
+    expect(find.textContaining('Regular · Ready in 48 hrs'), findsOneWidget);
+    await tester.tap(find.text('Upgrade all to Premium'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(c.read(createOrderFlowProvider).careLevels[_ironId], 'premium');
+    expect(find.text('Make it Premium for ₹28 more'), findsNothing);
+    expect(find.text('Ironing (Steam Press) · Premium'), findsOneWidget);
+  });
+
+  testWidgets('summary: no items → one level for the pickup', (tester) async {
+    final c = await pumpSummary(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Care for everything in this pickup'), findsOneWidget);
+    expect(find.text('Shirt ₹22 · Pant ₹22'), findsOneWidget);
+    expect(find.text('Confirm pickup · Premium'), findsOneWidget);
+    await tester.tap(find.text('10–20'));
+    await tester.pump();
+    expect(
+      find.text(
+        "Estimate ₹220–₹440 at Premium. Final bill after the rider's count.",
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Regular'));
+    await tester.pump();
+    expect(find.text('Confirm pickup · Regular'), findsOneWidget);
+    final req = c
+        .read(createOrderFlowProvider.notifier)
+        .buildRequest(careService: _iron);
+    expect(req.toJson()['careLevel'], 'regular');
+    expect(req.toJson()['careServiceId'], _ironId);
+    expect(req.items, isEmpty);
+  });
+
+  testWidgets('summary fallback: below the minimum shows the top-up', (
+    tester,
+  ) async {
+    await pumpSummary(
+      tester,
+      config: {'min_order_value': '299'},
+      counts: {_shirt: 3, _pant: 1},
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Minimum order top-up'), findsOneWidget);
+    expect(find.text('+₹211'), findsOneWidget); // 299 − 88
+    expect(find.text('₹299'), findsWidgets); // total on the raised amount
+  });
+
+  testWidgets('summary uses the server preview figures', (tester) async {
+    await pumpSummary(
+      tester,
+      config: {'min_order_value': '299'},
+      counts: {_shirt: 3, _pant: 1},
+      preview: const OrderPreview(
+        itemsSubtotal: 76,
+        minOrderValue: 299,
+        minOrderTopUp: 223,
+        subTotal: 299,
+        walletDiscount: 59,
+        totalAmount: 240,
+        coinsToEarn: 48,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('₹76'), findsOneWidget);
+    expect(find.text('+₹223'), findsOneWidget);
+    expect(find.text('-₹59'), findsOneWidget);
+    expect(find.text('To pay'), findsOneWidget);
+    expect(find.text('₹240'), findsWidgets);
+    expect(find.text('+48 coins earned!'), findsOneWidget);
+  });
+
+  testWidgets('home selector stores the level for the booking', (tester) async {
+    final c = ProviderContainer(
+      overrides: [
+        bookableServicesProvider.overrideWith((ref) async => [_wash, _iron]),
+      ],
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(body: HomeCareSelector()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('How should we care for your clothes?'), findsOneWidget);
+    expect(find.text('from ₹15'), findsOneWidget);
+    expect(find.text('from ₹22'), findsOneWidget);
+    await tester.tap(find.text('Premium Express'));
+    await tester.pump();
+    expect(c.read(createOrderFlowProvider).careLevels[_ironId], 'express');
+  });
+
+  testWidgets('home selector hides without care levels', (tester) async {
+    final c = ProviderContainer(
+      overrides: [
+        bookableServicesProvider.overrideWith((ref) async => [_wash]),
+      ],
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: Scaffold(body: HomeCareSelector())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('How should we care for your clothes?'), findsNothing);
+  });
+}

@@ -1,4 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:pezvo_app/core/utils/slot_format.dart';
+import 'package:pezvo_app/features/orders/data/orders_repository.dart';
+import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_preview_model.dart';
 import 'package:pezvo_app/core/widgets/pezvo_extras.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/core/services/analytics.dart';
@@ -34,9 +40,23 @@ import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/unlock_bar.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
+import 'package:pezvo_app/features/services/domain/models/service_model.dart';
+import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
 
 export 'package:pezvo_app/features/rewards/domain/best_coupon.dart'
     show couponDiscountFor;
+
+/// Prices an order on the server (POST /api/orders/preview). Returns null
+/// when the customer isn't signed in (the local estimate is shown then).
+/// Overridable in tests.
+final orderPreviewFetcherProvider =
+    Provider<Future<OrderPreview?> Function(CreateOrderRequest)>((ref) {
+      return (request) async {
+        if (!ref.read(authProvider).isAuthenticated) return null;
+        return ref.read(ordersRepositoryProvider).previewOrder(request);
+      };
+    });
 
 class OrderSummaryScreen extends ConsumerStatefulWidget {
   const OrderSummaryScreen({super.key});
@@ -58,6 +78,61 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
   // never re-apply, so their choice sticks.
   bool _autoCouponTried = false;
   String? _autoAppliedCode;
+  // "About how many clothes?" on a booking without items (estimate only;
+  // never sent — the rider counts).
+  ClothesCount? _clothesCount;
+
+  // Server bill (POST /api/orders/preview). [_previewSig] is the request the
+  // latest call was for, [_shownSig] the request [_preview] belongs to.
+  OrderPreview? _preview;
+  String? _previewSig;
+  String? _shownSig;
+  Timer? _previewTimer;
+
+  /// Asks the server for the bill whenever the order's inputs change
+  /// (items, levels, coins, coupon, wallet, express, urgent, slot), debounced.
+  void _schedulePreview(CreateOrderFlowState flow, ServiceModel? careService) {
+    final address = flow.selectedAddress;
+    if (address == null ||
+        address.id.startsWith(PendingCheckout.guestAddressPrefix) ||
+        (!flow.isUrgent && flow.selectedSlot == null)) {
+      _previewSig = null;
+      return;
+    }
+    final CreateOrderRequest request;
+    try {
+      request = ref
+          .read(createOrderFlowProvider.notifier)
+          .buildRequest(careService: careService);
+    } catch (_) {
+      _previewSig = null;
+      return;
+    }
+    final body = request.toJson()..remove('specialInstructions');
+    final sig = jsonEncode(body);
+    if (sig == _previewSig) return;
+    _previewSig = sig;
+    _previewTimer?.cancel();
+    _previewTimer = Timer(const Duration(milliseconds: 350), () async {
+      OrderPreview? result;
+      try {
+        result = await ref.read(orderPreviewFetcherProvider)(request);
+      } catch (_) {
+        result = null; // Offline or a 400: keep the local figures.
+      }
+      if (!mounted || _previewSig != sig) return;
+      setState(() {
+        _preview = result;
+        _shownSig = result == null ? null : sig;
+      });
+    });
+  }
+
+  /// The service with care levels whose level covers a booking without
+  /// items, or null when no service has care levels.
+  ServiceModel? _pickupCareService() => firstCareService(
+    ref.read(bookableServicesProvider).valueOrNull ?? const <ServiceModel>[],
+  );
 
   void _maybeAutoApplyCoupon({
     required String? currentCode,
@@ -104,6 +179,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
   @override
   void dispose() {
+    _previewTimer?.cancel();
     _couponController.dispose();
     super.dispose();
   }
@@ -165,7 +241,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       mergeSendingInstructions(
         mergeCareInstructions(flowState.specialInstructions, care),
         flowState.isSkippingItems
-            ? flowState.selectedServices.map((s) => s.name).toList()
+            ? flowState.selectedServices.map((s) => s.label).toList()
             : const [],
       ),
     );
@@ -173,19 +249,22 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     // auditable server-side.
     final request = flowNotifier.buildRequest(
       acceptedTermsVersion: config.careTermsVersion,
+      careService: _pickupCareService(),
+    );
+    // Express surcharge only on lines without a care level (same as the API).
+    final expressAmount = config.expressChargeFor(
+      flowState.expressBase(minOrderValue: config.minOrderValue),
     );
     final order = await createNotifier.createOrder(
       request,
       paymentMethod: 'cash',
       totalAmount: flowState.totalFor(
         coinValueRupees: config.coinValueRupees,
-        expressCharge: config.expressChargeFor(flowState.subtotal),
+        expressCharge: expressAmount,
+        minOrderValue: config.minOrderValue,
       ),
-      subtotal: flowState.subtotal,
-      expressCharge:
-          flowState.isExpressDelivery
-              ? config.expressChargeFor(flowState.subtotal)
-              : 0,
+      subtotal: flowState.billSubtotal(minOrderValue: config.minOrderValue),
+      expressCharge: flowState.chargesExpress ? expressAmount : 0,
       coinsRedeemed: flowState.coinsToRedeem,
       selectedServices: flowState.selectedServices,
     );
@@ -204,6 +283,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         'coins': flowState.coinsToRedeem > 0,
         'wallet': flowState.useWallet,
         'skip_items': flowState.isSkippingItems,
+        if (request.careLevel != null) 'care_level': request.careLevel,
+        if (flowState.hasCareLines)
+          'care_levels': flowState.careServicesInCart
+              .map((s) => flowState.careLevelFor(s)?.code)
+              .join(','),
       });
       // Best-effort: reflect acceptance locally so a second order this session
       // shows the passive notice rather than the checkbox. The backend has the
@@ -580,12 +664,20 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final acceptedTermsVersion = authState.user?.acceptedTermsVersion;
     final needsConsent = acceptedTermsVersion != config.careTermsVersion;
 
-    final subtotal = flowState.subtotal;
+    // Items at their prices, then the bill's subtotal: an order with items is
+    // raised to the minimum order value, same as the server. Every discount,
+    // the wallet and "To pay" work on the raised amount.
+    final itemsSubtotal = flowState.subtotal;
+    final subtotal = flowState.billSubtotal(
+      minOrderValue: config.minOrderValue,
+    );
+    var minOrderTopUp = flowState.minOrderTopUp(
+      minOrderValue: config.minOrderValue,
+    );
     // One offer per order: the student discount counts as the order's
     // offer, so an applied coupon replaces it (same as OrderService).
     final studentFull = isStudentVerified ? subtotal * studentDiscountPct : 0.0;
-    final studentDiscount =
-        flowState.couponCode == null ? studentFull : 0.0;
+    var studentDiscount = flowState.couponCode == null ? studentFull : 0.0;
     // Opt-in coin redemption: how many coins the user *could* redeem on this
     // bill (min of balance and the backend's 10%-of-bill cap, in coins).
     final coinBalance =
@@ -599,16 +691,46 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final redeemableCoins =
         coinBalance < maxRedeemableCoins ? coinBalance : maxRedeemableCoins;
     final coinsApplied = flowState.coinsToRedeem > 0;
-    final coinDiscount = flowState.coinDiscountFor(
+    var coinDiscount = flowState.coinDiscountFor(
       coinValueRupees: config.coinValueRupees,
     );
     // Express: % of the items total from admin Settings (express_charge_percent),
-    // same rule as OrderService. 0 = free.
-    final expressSelected = flowState.isExpressDelivery;
-    final expressCharge =
+    // same rule as OrderService. 0 = free. Lines with a care level are not
+    // charged it (Premium Express has its speed in the price), and the option
+    // is off when every line has a care level.
+    var expressSelected = flowState.chargesExpress;
+    var expressCharge =
         expressSelected && !flowState.isSkippingItems
-            ? config.expressChargeFor(subtotal)
+            ? config.expressChargeFor(
+              flowState.expressBase(minOrderValue: config.minOrderValue),
+            )
             : 0.0;
+
+    // Care levels: the level covering a booking without items, and the
+    // turnaround to promise.
+    final careService = firstCareService(
+      ref.watch(bookableServicesProvider).valueOrNull ?? const <ServiceModel>[],
+    );
+    final pickupLevel =
+        flowState.isSkippingItems && careService != null
+            ? flowState.careLevelFor(careService)
+            : null;
+    final cartLevels = [
+      for (final s in flowState.careServicesInCart)
+        if (flowState.careLevelFor(s) != null) flowState.careLevelFor(s)!,
+    ];
+    final careLevelForDelivery =
+        pickupLevel ?? (cartLevels.length == 1 ? cartLevels.first : null);
+    var careHours =
+        flowState.isSkippingItems
+            ? pickupLevel?.turnaroundHours
+            : flowState.careTurnaroundHours;
+
+    // The server's bill for exactly these choices (debounced). While it
+    // loads, or offline / signed out, the local figures below stand in.
+    _schedulePreview(flowState, careService);
+    final preview = _previewSig == _shownSig ? _preview : null;
+    final serverBill = preview != null && !flowState.isSkippingItems;
 
     // Coupon preview. When the order already has items the backend applies the
     // coupon at creation (the bill is known), so we show the exact discount here
@@ -625,11 +747,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       base:
           flowState.isSkippingItems
               ? null
-              : (subtotal - coinDiscount).clamp(0.0, double.infinity).toDouble(),
+              : (subtotal - coinDiscount)
+                  .clamp(0.0, double.infinity)
+                  .toDouble(),
       itemsTotal: subtotal,
       beats: studentFull,
     );
-    double couponDiscount = 0;
+    var couponDiscount = 0.0;
     if (appliedCouponCode != null && !flowState.isSkippingItems) {
       final offer = _resolveOffer(
         appliedCouponCode,
@@ -645,12 +769,30 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       }
     }
 
-    final total = (subtotal -
-            studentDiscount -
-            coinDiscount -
-            couponDiscount +
-            expressCharge)
-        .clamp(0.0, double.infinity);
+    var adminDiscount = 0.0;
+    var urgentFee = 0.0;
+    if (serverBill) {
+      minOrderTopUp = preview.minOrderTopUp;
+      studentDiscount = preview.studentDiscount;
+      coinDiscount = preview.coinDiscount;
+      couponDiscount = preview.couponDiscount;
+      adminDiscount = preview.adminDiscount;
+      urgentFee = preview.urgentFee;
+      expressCharge = preview.expressCharge;
+      expressSelected = preview.isExpressDelivery;
+      careHours = preview.careTurnaroundHours ?? careHours;
+    }
+    final billSubtotal = serverBill ? preview.subTotal : subtotal;
+
+    final total =
+        serverBill
+            ? preview.totalBeforeWallet
+            : (subtotal -
+                    studentDiscount -
+                    coinDiscount -
+                    couponDiscount +
+                    expressCharge)
+                .clamp(0.0, double.infinity);
 
     // Pezvo Wallet goes last, after every other discount, same as the API
     // (WalletService.ApplyToOrderAsync): min(balance, bill, per-order limit),
@@ -665,10 +807,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     var walletRoom = walletBalance < total ? walletBalance : total.toDouble();
     if (walletCap != null && walletCap < walletRoom) walletRoom = walletCap;
     final walletUsed =
-        walletActive && !flowState.isSkippingItems
+        serverBill
+            ? preview.walletDiscount
+            : walletActive && !flowState.isSkippingItems
             ? walletRoom.floorToDouble().clamp(0.0, double.infinity).toDouble()
             : 0.0;
-    final toPay = (total - walletUsed).clamp(0.0, double.infinity).toDouble();
+    final toPay =
+        serverBill
+            ? preview.totalAmount
+            : (total - walletUsed).clamp(0.0, double.infinity).toDouble();
 
     final slot = flowState.selectedSlot;
     final address = flowState.selectedAddress;
@@ -677,8 +824,17 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
     // Coins earned — identical formula to the backend (OrderService) so the
     // number shown equals what actually gets credited: floor(total × earn% × coinsPerRupee).
+    // Care levels multiply the coins (lines weighted by money), same as the API.
+    final coinMultiplier = flowState.coinMultiplier;
     final coinsEarned =
-        (toPay * coinEarnPct / 100 * config.coinsPerRupee).floor();
+        serverBill
+            ? preview.coinsToEarn
+            : (toPay *
+                    coinEarnPct /
+                    100 *
+                    config.coinsPerRupee *
+                    coinMultiplier)
+                .floor();
     final coinsValue = coinsEarned * config.coinValueRupees;
 
     // What's missing?
@@ -743,8 +899,12 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                               ? Icons.work_outline_rounded
                               : Icons.home_outlined,
                       deliveryLabel:
-                          flowState.isExpressDelivery
+                          expressSelected
                               ? 'Express delivery · ${config.deliveryHoursExpress} hrs'
+                              : (careHours != null ||
+                                  careLevelForDelivery != null)
+                              ? '${careLevelForDelivery != null ? '${careLevelForDelivery.name} · ' : ''}'
+                                  'Ready in ${hoursLabel(careHours ?? config.deliveryHoursStandard)}'
                               : 'Standard delivery · ${config.deliveryHoursStandard} hrs',
                       onChangeSlot: () => context.push('/order/slots'),
                       onChangeAddress:
@@ -769,6 +929,30 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // Skip-items flow: show a placeholder explaining the
                     // rider will count at pickup, plus a tap-target to add
                     // items now if the customer wants an exact estimate.
+                    if (flowState.isSkippingItems && careService != null)
+                      _PickupCareCard(
+                        service: careService,
+                        selected: pickupLevel,
+                        standardHours: config.deliveryHoursStandard,
+                        count: _clothesCount,
+                        onCount: (v) {
+                          setState(() => _clothesCount = v);
+                          Analytics().track('pickup_clothes_estimate', {
+                            'bucket': v.label,
+                          });
+                        },
+                        onSelected: (l) {
+                          Analytics().track('care_level_selected', {
+                            'service_name': careService.name,
+                            'level': l.code,
+                            'surface': 'pickup',
+                          });
+                          ref
+                              .read(createOrderFlowProvider.notifier)
+                              .setCareLevel(careService.id, l.code);
+                        },
+                      ),
+
                     if (flowState.isSkippingItems)
                       _SendingCard(
                         selectedIds:
@@ -796,8 +980,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                             for (final g in items) {
                               final key = '${service.id}_${g.id}';
                               final qty = flowState.garmentCounts[key] ?? 0;
-                              final basePrice =
-                                  g.priceOverride ?? service.pricePerPiece;
+                              final basePrice = flowState.priceOf(service, g);
                               final treatmentId =
                                   flowState.treatmentSelections[key];
                               final treatment =
@@ -846,7 +1029,10 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            service.name,
+                                            flowState.careLevelFor(service) !=
+                                                    null
+                                                ? '${service.label} · ${flowState.careLevelFor(service)!.name}'
+                                                : service.label,
                                             style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w600,
@@ -870,9 +1056,10 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                     final key = '${service.id}_${g.id}';
                                     final qty =
                                         flowState.garmentCounts[key] ?? 0;
-                                    final basePrice =
-                                        g.priceOverride ??
-                                        service.pricePerPiece;
+                                    final basePrice = flowState.priceOf(
+                                      service,
+                                      g,
+                                    );
                                     final treatmentId =
                                         flowState.treatmentSelections[key];
                                     final treatment =
@@ -933,6 +1120,34 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                     );
                                   }),
                                   const SizedBox(height: 4),
+                                  if (flowState.upgradeTargetFor(service)
+                                      case final target?)
+                                    _UpgradeCard(
+                                      target: target,
+                                      extra: flowState.upgradeDifference(
+                                        service,
+                                        target,
+                                      ),
+                                      onUpgrade: () {
+                                        Analytics()
+                                            .track('care_level_upgraded', {
+                                              'service_name': service.name,
+                                              'from':
+                                                  flowState
+                                                      .careLevelFor(service)
+                                                      ?.code,
+                                              'to': target.code,
+                                            });
+                                        ref
+                                            .read(
+                                              createOrderFlowProvider.notifier,
+                                            )
+                                            .setCareLevel(
+                                              service.id,
+                                              target.code,
+                                            );
+                                      },
+                                    ),
                                 ],
                               ),
                             );
@@ -1013,8 +1228,30 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                             _PriceRow(
                               label:
                                   'Subtotal (${flowState.totalItemCount} items)',
-                              value: '\u{20B9}${subtotal.toStringAsFixed(0)}',
+                              value:
+                                  '\u{20B9}${(serverBill ? preview.itemsSubtotal : itemsSubtotal).toStringAsFixed(0)}',
                             ),
+                            if (minOrderTopUp > 0.004) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label: 'Minimum order top-up',
+                                value:
+                                    '+\u{20B9}${minOrderTopUp.toStringAsFixed(0)}',
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    'Orders start at \u{20B9}${billSubtotal.toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 6),
                             _PriceRow(
                               label: 'Delivery',
@@ -1043,6 +1280,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                     'Coins redeemed (${flowState.coinsToRedeem})',
                                 value:
                                     '-\u{20B9}${coinDiscount.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
+                            if (adminDiscount > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label: 'Special discount',
+                                value:
+                                    '-\u{20B9}${adminDiscount.toStringAsFixed(0)}',
                                 valueColor: context.colors.green,
                               ),
                             ],
@@ -1076,6 +1322,14 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                     expressCharge > 0
                                         ? null
                                         : context.colors.green,
+                              ),
+                            ],
+                            if (urgentFee > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label: 'ASAP pickup',
+                                value:
+                                    '+\u{20B9}${urgentFee.toStringAsFixed(0)}',
                               ),
                             ],
                             const SizedBox(height: 8),
@@ -1263,7 +1517,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$coinEarnPct% back on \u{20B9}${total.toStringAsFixed(0)} = $coinsEarned coins (\u{20B9}${coinsValue.toStringAsFixed(2)} value)',
+                                    '$coinEarnPct% back on \u{20B9}${toPay.toStringAsFixed(0)}${coinMultiplier > 1.001 ? ' × ${_multLabel(coinMultiplier)} care bonus' : ''} = $coinsEarned coins (\u{20B9}${coinsValue.toStringAsFixed(2)} value)',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: context.colors.textSecondary,
@@ -1303,6 +1557,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
               missingSlot: missingSlot,
               missingAddress: missingAddress,
               isAwaitingCount: flowState.isSkippingItems,
+              careLevelName: pickupLevel?.name,
               onPayCash: () => _placeOrder(toPay),
               onSelectSlot: () => context.push('/order/slots'),
               onSelectAddress: () => context.push('/order/address'),
@@ -1420,7 +1675,7 @@ class _SendingCard extends ConsumerWidget {
         ref
             .watch(createOrderFlowProvider)
             .selectedServices
-            .map((s) => s.name)
+            .map((s) => s.label)
             .toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -1516,7 +1771,7 @@ class _SendingSheet extends ConsumerWidget {
               runSpacing: 6,
               children: [
                 for (final s in services)
-                  chip(s.name, selectedIds.contains(s.id), () {
+                  chip(s.label, selectedIds.contains(s.id), () {
                     notifier.toggleService(s);
                   }),
                 chip('Not sure', selectedIds.isEmpty, () {
@@ -1626,15 +1881,15 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
     final flowState = ref.watch(createOrderFlowProvider);
     if (flowState.isSkippingItems) return null;
     final config = ref.watch(appConfigProvider);
-    final subtotal = flowState.subtotal;
+    final subtotal = flowState.billSubtotal(
+      minOrderValue: config.minOrderValue,
+    );
     // Bill a coupon works on: coins off, no student discount (a coupon
     // replaces it).
     final coinDisc = flowState.coinDiscountFor(
       coinValueRupees: config.coinValueRupees,
     );
-    return (subtotal - coinDisc)
-        .clamp(0.0, double.infinity)
-        .toDouble();
+    return (subtotal - coinDisc).clamp(0.0, double.infinity).toDouble();
   }
 
   /// How much of a saving stays in the wallet instead of coming off cash.
@@ -1684,7 +1939,9 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
       Color subtitleColor = context.colors.textSecondary;
       if (!flowState.isSkippingItems && applied != null) {
         final config = ref.watch(appConfigProvider);
-        final subtotal = flowState.subtotal;
+        final subtotal = flowState.billSubtotal(
+          minOrderValue: config.minOrderValue,
+        );
         // A coupon replaces the student discount (one offer per order).
         final coinDisc = flowState.coinDiscountFor(
           coinValueRupees: config.coinValueRupees,
@@ -2440,8 +2697,11 @@ class _PriceRow extends StatelessWidget {
 class _PaymentBar extends StatelessWidget {
   final double total;
   final bool isReady, isBusy, missingSlot, missingAddress, isAwaitingCount;
+  // Level chosen for a booking without items ("Confirm pickup · Premium").
+  final String? careLevelName;
   final VoidCallback onPayCash, onSelectSlot, onSelectAddress;
   const _PaymentBar({
+    this.careLevelName,
     required this.total,
     required this.isReady,
     required this.isBusy,
@@ -2489,7 +2749,13 @@ class _PaymentBar extends StatelessWidget {
             FilledButton.icon(
               onPressed: isReady && !isBusy ? onPayCash : null,
               icon: const Icon(Icons.local_shipping_outlined),
-              label: Text(isBusy ? 'Booking your pickup…' : 'Confirm pickup'),
+              label: Text(
+                isBusy
+                    ? 'Booking your pickup…'
+                    : careLevelName != null
+                    ? 'Confirm pickup · $careLevelName'
+                    : 'Confirm pickup',
+              ),
               style: FilledButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
               ),
@@ -2916,4 +3182,203 @@ _Offer? _resolveOffer(
     }
   }
   return null;
+}
+
+// ─── Care levels ─────────────────────────────────────────────────────────────
+
+String _multLabel(double m) =>
+    m == m.roundToDouble()
+        ? '${m.toStringAsFixed(0)}×'
+        : '${m.toStringAsFixed(1)}×';
+
+/// Gold card under a service booked at a cheaper care level: "Make it
+/// Premium for ₹49 more". One tap moves that service's lines to [target].
+class _UpgradeCard extends StatelessWidget {
+  const _UpgradeCard({
+    required this.target,
+    required this.extra,
+    required this.onUpgrade,
+  });
+
+  final CareLevelModel target;
+  final double extra;
+  final VoidCallback onUpgrade;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final coins = target.coinMultiplierLabel;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: GoldTones.tint.withValues(alpha: .6),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gold.withValues(alpha: .7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Make it ${target.name} for ${rupees(extra)} more',
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: GoldTones.deep,
+            ),
+          ),
+          if (target.benefits.isNotEmpty || coins != null) ...[
+            const SizedBox(height: 3),
+            Text(
+              [
+                if (target.benefits.isNotEmpty) target.benefits,
+                if (coins != null) 'Earn $coins coins.',
+              ].join(target.benefits.endsWith('.') ? ' ' : '. '),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: c.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: FilledButton(
+              onPressed: onUpgrade,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: GoldTones.deep,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: Text('Upgrade all to ${target.name}'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Booking without items: one care level for the whole pickup (per-piece
+/// rates on each card), plus an optional "About how many clothes?" for a
+/// rough estimate. The rider counts at the door.
+class _PickupCareCard extends StatelessWidget {
+  const _PickupCareCard({
+    required this.service,
+    required this.selected,
+    required this.standardHours,
+    required this.count,
+    required this.onCount,
+    required this.onSelected,
+  });
+
+  final ServiceModel service;
+  final CareLevelModel? selected;
+  final int standardHours;
+  final ClothesCount? count;
+  final ValueChanged<ClothesCount> onCount;
+  final ValueChanged<CareLevelModel> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final level = selected;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: c.primary.withValues(alpha: .07),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.inventory_2_outlined, size: 18, color: c.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'No need to count. The rider counts at your door and you '
+                    'approve the bill.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: c.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Care for everything in this pickup',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            service.label,
+            style: TextStyle(fontSize: 12, color: c.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          CareLevelCards(
+            service: service,
+            selected: level,
+            standardHours: standardHours,
+            priceLabel: (_) => '',
+            subtitle: (l) => perPieceRates(service, l),
+            onSelected: onSelected,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'About how many clothes?',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<ClothesCount>(
+              segments: [
+                for (final v in ClothesCount.values)
+                  ButtonSegment(value: v, label: Text(v.label)),
+              ],
+              selected: {if (count != null) count!},
+              emptySelectionAllowed: true,
+              showSelectedIcon: false,
+              onSelectionChanged: (set) {
+                if (set.isNotEmpty) onCount(set.first);
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            count != null && level != null
+                ? 'Estimate ${estimateRange(count!, typicalPiecePrice(service, level))} '
+                    'at ${level.name}. Final bill after the rider\'s count.'
+                : 'Optional. Final bill after the rider\'s count.',
+            style: TextStyle(fontSize: 12, color: c.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
 }

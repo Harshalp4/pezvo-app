@@ -875,7 +875,7 @@ class _ServiceTileState extends State<_ServiceTile> {
       child: Semantics(
         button: true,
         label:
-            '${s.name}, from ${s.priceLabel}${unit.replaceAll('/', ' per ')}',
+            '${s.label}, from ${s.priceLabel}${unit.replaceAll('/', ' per ')}',
         excludeSemantics: true,
         child: GestureDetector(
           onTapDown: (_) => setState(() => _down = true),
@@ -912,7 +912,7 @@ class _ServiceTileState extends State<_ServiceTile> {
                     height: 30,
                     child: Center(
                       child: Text(
-                        s.name,
+                        s.label,
                         maxLines: 2,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,

@@ -338,6 +338,7 @@ class _OrderCard extends StatelessWidget {
     final meta = [
       _formatDate(order.createdAt),
       if (order.serviceSummary.isNotEmpty) order.serviceSummary,
+      if ((order.careLevelName ?? '').isNotEmpty) order.careLevelName!,
       if (order.itemCount > 0)
         '${order.itemCount} item${order.itemCount == 1 ? '' : 's'}',
     ].join(' · ');

@@ -7,12 +7,15 @@ import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_item_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/slot_model.dart';
+import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
+import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 
 // ─── Persistence keys ─────────────────────────────────────────────────────────
 
 const _kSelectedServices = 'order_draft_services';
 const _kGarmentCounts = 'order_draft_garment_counts';
+const _kCareLevels = 'order_draft_care_levels';
 const _kViewMode = 'garment_view_mode';
 
 // ─── View mode enum ───────────────────────────────────────────────────────────
@@ -45,6 +48,14 @@ class CreateOrderFlowState {
   // Key: "{serviceId}_{garmentTypeId}" → treatmentId
   final Map<String, String> treatmentSelections;
 
+  // ─── Care levels ───────────────────────────────────────────────────────
+  // Key: serviceId → care level code ("regular" / "premium" / "express").
+  // One level per service: every line of that service uses it. Services
+  // without an entry use their default level (isDefault, from the API).
+  // For a booking without items the levelled service's entry is the level
+  // for the whole pickup.
+  final Map<String, String> careLevels;
+
   const CreateOrderFlowState({
     this.selectedServices = const [],
     this.garmentCounts = const {},
@@ -59,6 +70,7 @@ class CreateOrderFlowState {
     this.viewMode = GarmentViewMode.list,
     this.couponCode,
     this.treatmentSelections = const {},
+    this.careLevels = const {},
   });
 
   CreateOrderFlowState copyWith({
@@ -76,6 +88,7 @@ class CreateOrderFlowState {
     String? couponCode,
     bool clearCoupon = false,
     Map<String, String>? treatmentSelections,
+    Map<String, String>? careLevels,
     bool clearSlot = false,
     bool clearAddress = false,
   }) {
@@ -94,6 +107,7 @@ class CreateOrderFlowState {
       viewMode: viewMode ?? this.viewMode,
       couponCode: clearCoupon ? null : (couponCode ?? this.couponCode),
       treatmentSelections: treatmentSelections ?? this.treatmentSelections,
+      careLevels: careLevels ?? this.careLevels,
     );
   }
 
@@ -103,20 +117,150 @@ class CreateOrderFlowState {
     return garmentCounts.values.fold(0, (sum, count) => sum + count);
   }
 
-  double get subtotal {
-    double total = 0.0;
+  /// Care level used for [service]'s lines: the chosen one, else the
+  /// service's default. null for services without care levels.
+  CareLevelModel? careLevelFor(ServiceModel service) =>
+      service.careLevelOrDefault(careLevels[service.id]);
+
+  /// Price of one [garment] of [service] at the service's chosen level (the
+  /// plain price for services without care levels).
+  double priceOf(ServiceModel service, GarmentTypeModel garment) =>
+      service.priceAt(garment, careLevels[service.id]);
+
+  /// Counted lines as (service, garment, quantity).
+  Iterable<({ServiceModel service, GarmentTypeModel garment, int qty})>
+  get _lines sync* {
     for (final service in selectedServices) {
       for (final garment in service.garmentTypes) {
-        final key = '${service.id}_${garment.id}';
-        final count = garmentCounts[key] ?? 0;
-        if (count > 0) {
-          final price = garment.priceOverride ?? service.pricePerPiece;
-          total += price * count;
-        }
+        final count = garmentCounts['${service.id}_${garment.id}'] ?? 0;
+        if (count > 0) yield (service: service, garment: garment, qty: count);
+      }
+    }
+  }
+
+  double get subtotal {
+    double total = 0.0;
+    for (final l in _lines) {
+      total += priceOf(l.service, l.garment) * l.qty;
+    }
+    return total;
+  }
+
+  /// Subtotal of lines WITHOUT a care level. The express surcharge applies
+  /// only to these (a care level's speed is already in its price), same as
+  /// the API.
+  double get plainSubtotal {
+    double total = 0.0;
+    for (final l in _lines) {
+      if (!l.service.hasCareLevels) {
+        total += priceOf(l.service, l.garment) * l.qty;
       }
     }
     return total;
   }
+
+  /// Subtotal of lines WITH a care level.
+  double get careSubtotal => subtotal - plainSubtotal;
+
+  /// True when a counted line is at the express care level (Premium
+  /// Express): the order is express without the separate option.
+  bool get hasExpressCareLine =>
+      _lines.any((l) => careLevelFor(l.service)?.code == 'express');
+
+  /// The bill's subtotal as the server computes it: an order with items is
+  /// raised to the minimum order value (a booking without items is topped
+  /// up after the rider's count instead).
+  double billSubtotal({double minOrderValue = 0}) =>
+      totalItemCount > 0 && subtotal < minOrderValue ? minOrderValue : subtotal;
+
+  /// How much the minimum order value adds to an order with items.
+  double minOrderTopUp({double minOrderValue = 0}) =>
+      billSubtotal(minOrderValue: minOrderValue) - subtotal;
+
+  /// True when the express surcharge applies: the express option (for lines
+  /// without a care level) or an express care level line, same as the API.
+  bool get chargesExpress => effectiveExpress || hasExpressCareLine;
+
+  /// What the express % is charged on: the (raised) subtotal minus the care
+  /// level lines, never below 0. Same as the API's ExpressChargeBase.
+  double expressBase({double minOrderValue = 0}) {
+    final base = billSubtotal(minOrderValue: minOrderValue) - careSubtotal;
+    return base < 0 ? 0 : base;
+  }
+
+  /// True when at least one counted line has a care level.
+  bool get hasCareLines => _lines.any((l) => l.service.hasCareLevels);
+
+  /// True when there are counted lines and every one has a care level, so
+  /// the separate express option doesn't apply.
+  bool get allCareLines =>
+      _lines.isNotEmpty && _lines.every((l) => l.service.hasCareLevels);
+
+  /// Services in the basket that have counted lines and care levels.
+  List<ServiceModel> get careServicesInCart => [
+    for (final s in selectedServices)
+      if (s.hasCareLevels &&
+          s.garmentTypes.any(
+            (g) => (garmentCounts['${s.id}_${g.id}'] ?? 0) > 0,
+          ))
+        s,
+  ];
+
+  /// Turnaround of the basket's care levels (the slowest one), or null when
+  /// no counted line has a level with its own hours.
+  int? get careTurnaroundHours {
+    int? hours;
+    for (final s in careServicesInCart) {
+      final h = careLevelFor(s)?.turnaroundHours;
+      if (h != null && (hours == null || h > hours)) hours = h;
+    }
+    return hours;
+  }
+
+  /// Coin multiplier for the basket: each line's level multiplier weighted
+  /// by the line's money (lines without a level count as 1×). Same as the API.
+  double get coinMultiplier {
+    double weighted = 0, total = 0;
+    for (final l in _lines) {
+      final amount = priceOf(l.service, l.garment) * l.qty;
+      weighted += amount * (careLevelFor(l.service)?.coinMultiplier ?? 1);
+      total += amount;
+    }
+    return total <= 0 ? 1 : weighted / total;
+  }
+
+  /// Extra cost of moving [service]'s counted lines from their current level
+  /// to [to] (e.g. Regular → Premium). 0 when nothing would change.
+  double upgradeDifference(ServiceModel service, CareLevelModel to) {
+    double diff = 0;
+    for (final l in _lines) {
+      if (l.service.id != service.id) continue;
+      diff +=
+          (service.priceAt(l.garment, to.code) -
+              priceOf(l.service, l.garment)) *
+          l.qty;
+    }
+    return diff;
+  }
+
+  /// The level worth suggesting for [service] ("Make it Premium"): its
+  /// default level, when the chosen level is a cheaper one listed before it.
+  CareLevelModel? upgradeTargetFor(ServiceModel service) {
+    final target = service.defaultCareLevel;
+    final current = careLevelFor(service);
+    if (target == null || current == null || current.code == target.code) {
+      return null;
+    }
+    if (current.sortOrder >= target.sortOrder &&
+        current.priceMultiplier >= target.priceMultiplier) {
+      return null;
+    }
+    return upgradeDifference(service, target) > 0 ? target : null;
+  }
+
+  /// Express as it is sent: the separate express option is off when every
+  /// line has a care level (Premium Express carries its own speed).
+  bool get effectiveExpress => isExpressDelivery && !allCareLines;
 
   /// Compute coin discount using the coin-to-rupee rate from AppConfig.
   /// Default: 0.1 (i.e. 10 coins = ₹1).
@@ -130,14 +274,18 @@ class CreateOrderFlowState {
   /// Express charge in ₹ — pass AppConfigState.expressChargeFor(subtotal)
   /// (admin express_charge_percent). No made-up default.
   double expressChargeFor({double expressCharge = 0}) {
-    return isExpressDelivery ? expressCharge : 0.0;
+    return chargesExpress ? expressCharge : 0.0;
   }
 
   double get expressDeliveryCharge => expressChargeFor();
 
   /// Total using config values. Screens should prefer [totalFor].
-  double totalFor({double coinValueRupees = 0.1, double expressCharge = 0}) {
-    return (subtotal -
+  double totalFor({
+    double coinValueRupees = 0.1,
+    double expressCharge = 0,
+    double minOrderValue = 0,
+  }) {
+    return (billSubtotal(minOrderValue: minOrderValue) -
             coinDiscountFor(coinValueRupees: coinValueRupees) +
             expressChargeFor(expressCharge: expressCharge))
         .clamp(0.0, double.infinity);
@@ -165,21 +313,17 @@ class CreateOrderFlowState {
 
   List<OrderItemRequest> get orderItems {
     final items = <OrderItemRequest>[];
-    for (final service in selectedServices) {
-      for (final garment in service.garmentTypes) {
-        final key = '${service.id}_${garment.id}';
-        final count = garmentCounts[key] ?? 0;
-        if (count > 0) {
-          items.add(
-            OrderItemRequest(
-              serviceId: service.id,
-              garmentTypeId: garment.id,
-              quantity: count,
-              serviceTreatmentId: treatmentSelections[key],
-            ),
-          );
-        }
-      }
+    for (final l in _lines) {
+      final key = '${l.service.id}_${l.garment.id}';
+      items.add(
+        OrderItemRequest(
+          serviceId: l.service.id,
+          garmentTypeId: l.garment.id,
+          quantity: l.qty,
+          serviceTreatmentId: treatmentSelections[key],
+          careLevel: careLevelFor(l.service)?.code,
+        ),
+      );
     }
     return items;
   }
@@ -233,11 +377,22 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       } catch (_) {}
     }
 
+    // Restore care levels
+    final levelsJson = prefs.getString(_kCareLevels);
+    Map<String, String> levels = {};
+    if (levelsJson != null) {
+      try {
+        final map = jsonDecode(levelsJson) as Map<String, dynamic>;
+        levels = map.map((k, v) => MapEntry(k, v.toString()));
+      } catch (_) {}
+    }
+
     if (!mounted || !_restoreAllowed) return;
     state = state.copyWith(
       selectedServices: services,
       garmentCounts: counts,
       viewMode: viewMode,
+      careLevels: {...levels, ...state.careLevels},
     );
   }
 
@@ -253,6 +408,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       state.garmentCounts.entries.where((e) => e.value > 0),
     );
     await prefs.setString(_kGarmentCounts, jsonEncode(nonZeroCounts));
+    await prefs.setString(_kCareLevels, jsonEncode(state.careLevels));
   }
 
   Future<void> _saveViewMode() async {
@@ -269,7 +425,23 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     final staleServices =
         state.selectedServices.where((s) => !freshIds.contains(s.id)).toList();
 
-    if (staleServices.isEmpty) return;
+    if (staleServices.isEmpty) {
+      // Nothing removed, but swap in the fresh models so prices and care
+      // levels are current (the draft may have been saved by an older build).
+      final byId = {for (final s in freshServices) s.id: s};
+      final refreshed = [
+        for (final s in state.selectedServices) byId[s.id] ?? s,
+      ];
+      var changed = false;
+      for (var i = 0; i < refreshed.length; i++) {
+        if (!identical(refreshed[i], state.selectedServices[i])) {
+          changed = true;
+          break;
+        }
+      }
+      if (changed) state = state.copyWith(selectedServices: refreshed);
+      return;
+    }
 
     debugPrint(
       '[OrderFlow] Clearing ${staleServices.length} stale cached service(s): '
@@ -457,6 +629,16 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     }
   }
 
+  // ─── Care levels ───────────────────────────────────────────────────────
+
+  /// Chooses the care level for [serviceId]: every line of that service is
+  /// repriced at it (and, with no items, it's the level for the pickup).
+  void setCareLevel(String serviceId, String code) {
+    if (state.careLevels[serviceId] == code) return;
+    state = state.copyWith(careLevels: {...state.careLevels, serviceId: code});
+    _saveToDisk();
+  }
+
   // ─── Treatment management ──────────────────────────────────────────────
 
   void setTreatment({
@@ -474,7 +656,13 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     state = state.copyWith(treatmentSelections: newSelections);
   }
 
-  CreateOrderRequest buildRequest({String? acceptedTermsVersion}) {
+  /// [careService] is the service with care levels whose level applies to a
+  /// booking without items (the rider counts); ignored when items are listed
+  /// (each line then carries its own level).
+  CreateOrderRequest buildRequest({
+    String? acceptedTermsVersion,
+    ServiceModel? careService,
+  }) {
     if (state.selectedAddress == null) {
       throw StateError('No address selected');
     }
@@ -483,12 +671,16 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     if (!state.isUrgent && state.selectedSlot == null) {
       throw StateError('No pickup slot selected');
     }
+    final pickupLevel =
+        state.isSkippingItems && careService != null
+            ? state.careLevelFor(careService)
+            : null;
     return CreateOrderRequest(
       addressId: state.selectedAddress!.id,
       pickupSlotId: state.isUrgent ? null : state.selectedSlot!.id,
       pickupDate: state.isUrgent ? null : state.selectedSlot!.date,
       items: state.orderItems,
-      isExpressDelivery: state.isExpressDelivery,
+      isExpressDelivery: state.effectiveExpress,
       isUrgent: state.isUrgent,
       useWallet: state.useWallet,
       specialInstructions: state.specialInstructions,
@@ -500,6 +692,8 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       coinsToRedeem: state.coinsToRedeem,
       couponCode: state.couponCode,
       acceptedTermsVersion: acceptedTermsVersion,
+      careLevel: pickupLevel?.code,
+      careServiceId: pickupLevel == null ? null : careService!.id,
     );
   }
 
@@ -518,12 +712,14 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
 
     final services = <ServiceModel>[];
     final counts = <String, int>{};
+    final levels = <String, String>{};
     var matched = 0;
 
     for (final item in items) {
       final svcName = norm(item.serviceName);
       ServiceModel? svc =
           catalog.where((s) => norm(s.name) == svcName).firstOrNull ??
+          catalog.where((s) => norm(s.label) == svcName).firstOrNull ??
           catalog.where((s) => loose(norm(s.name), svcName)).firstOrNull;
       if (svc == null) continue;
 
@@ -534,6 +730,12 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       if (g == null) continue;
 
       if (!services.any((s) => s.id == svc.id)) services.add(svc);
+      final level = item.careLevelCode?.toLowerCase();
+      if (level != null &&
+          svc.hasCareLevels &&
+          svc.careLevels.any((l) => l.code == level)) {
+        levels[svc.id] = level;
+      }
       final key = '${svc.id}_${g.id}';
       counts[key] = (counts[key] ?? 0) + item.quantity;
       matched++;
@@ -543,6 +745,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       selectedServices: services,
       garmentCounts: counts,
       viewMode: state.viewMode,
+      careLevels: {...state.careLevels, ...levels},
     );
     _saveToDisk();
     return matched;

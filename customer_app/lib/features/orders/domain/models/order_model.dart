@@ -16,6 +16,11 @@ class OrderModel {
   // calculated when the rider/facility adds items at pickup. UI shows a
   // placeholder instead of ₹0.
   final bool isAwaitingCount;
+  // Care level booked for the order (e.g. "premium" / "Premium") and its
+  // turnaround in hours (null = the standard hours).
+  final String? careLevelCode;
+  final String? careLevelName;
+  final int? careTurnaroundHours;
 
   const OrderModel({
     required this.id,
@@ -30,6 +35,9 @@ class OrderModel {
     this.serviceSummary = '',
     this.facilityStage,
     this.isAwaitingCount = false,
+    this.careLevelCode,
+    this.careLevelName,
+    this.careTurnaroundHours,
   });
 
   /// Same logic as [OrderDetailModel.effectiveStatus] — collapses the
@@ -87,6 +95,9 @@ class OrderModel {
       serviceSummary: json['serviceSummary'] as String? ?? '',
       facilityStage: json['facilityStage'] as String?,
       isAwaitingCount: json['isAwaitingCount'] as bool? ?? false,
+      careLevelCode: json['careLevelCode'] as String?,
+      careLevelName: json['careLevelName'] as String?,
+      careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
     );
   }
 

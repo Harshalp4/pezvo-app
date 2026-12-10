@@ -459,6 +459,13 @@ class ServiceItem {
   final String unit;
   final double startingPrice;
   final String? description;
+  // Customer-facing name ("Ironing (Steam Press)"); show [label].
+  final String? displayName;
+
+  String get label {
+    final d = displayName?.trim();
+    return d == null || d.isEmpty ? name : d;
+  }
 
   const ServiceItem({
     required this.id,
@@ -468,10 +475,26 @@ class ServiceItem {
     required this.unit,
     required this.startingPrice,
     this.description,
+    this.displayName,
   });
+
+  /// "from" price of the default care level, when the service has levels.
+  static double? _careFromPrice(Map<String, dynamic> json) {
+    if (json['careLevelsEnabled'] != true) return null;
+    final levels =
+        (json['careLevels'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+    if (levels.isEmpty) return null;
+    final level =
+        levels.where((l) => l['isDefault'] == true).firstOrNull ?? levels.first;
+    final from = (level['fromPrice'] as num?)?.toDouble();
+    return from != null && from > 0 ? from : null;
+  }
 
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
     final price =
+        _careFromPrice(json) ??
         (json['pricePerPiece'] as num?)?.toDouble() ??
         (json['startingPrice'] as num?)?.toDouble() ??
         (json['basePrice'] as num?)?.toDouble() ??
@@ -485,6 +508,7 @@ class ServiceItem {
       unit: json['unit'] as String? ?? 'per piece',
       startingPrice: price,
       description: json['description'] as String?,
+      displayName: json['displayName'] as String?,
     );
   }
 

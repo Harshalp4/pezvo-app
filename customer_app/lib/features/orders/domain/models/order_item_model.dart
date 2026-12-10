@@ -6,6 +6,9 @@ class OrderItemModel {
   final int quantity;
   final double pricePerPiece;
   final double subtotal;
+  // Care level of this line ("regular" / "premium" / "express"); the level's
+  // name is in [treatmentName]. null for services without care levels.
+  final String? careLevelCode;
 
   const OrderItemModel({
     required this.id,
@@ -15,6 +18,7 @@ class OrderItemModel {
     required this.quantity,
     required this.pricePerPiece,
     required this.subtotal,
+    this.careLevelCode,
   });
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
@@ -28,6 +32,7 @@ class OrderItemModel {
       quantity: qty,
       pricePerPiece: price,
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? (price * qty),
+      careLevelCode: json['careLevelCode'] as String?,
     );
   }
 
@@ -40,6 +45,7 @@ class OrderItemModel {
       'quantity': quantity,
       'pricePerPiece': pricePerPiece,
       'subtotal': subtotal,
+      if (careLevelCode != null) 'careLevelCode': careLevelCode,
     };
   }
 

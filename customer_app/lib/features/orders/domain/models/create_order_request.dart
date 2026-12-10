@@ -16,6 +16,10 @@ class CreateOrderRequest {
   final String? acceptedTermsVersion;
   // "cash" | "upi": how the customer will pay after the count.
   final String paymentMethod;
+  // Order-level care level ("regular" / "premium" / "express") picked for a
+  // booking without items (the rider counts), and the service it belongs to.
+  final String? careLevel;
+  final String? careServiceId;
 
   const CreateOrderRequest({
     required this.addressId,
@@ -30,6 +34,8 @@ class CreateOrderRequest {
     this.useWallet = false,
     this.acceptedTermsVersion,
     this.paymentMethod = 'cash',
+    this.careLevel,
+    this.careServiceId,
   });
 
   /// Returns true if the pickupSlotId looks like a valid UUID (not a fallback).
@@ -61,6 +67,9 @@ class CreateOrderRequest {
       if (acceptedTermsVersion != null)
         'acceptedTermsVersion': acceptedTermsVersion,
       'paymentMethod': paymentMethod,
+      if (careLevel != null) 'careLevel': careLevel,
+      if (careLevel != null && _isValidGuid(careServiceId))
+        'careServiceId': careServiceId,
     };
   }
 
@@ -74,12 +83,15 @@ class OrderItemRequest {
   final String garmentTypeId;
   final int quantity;
   final String? serviceTreatmentId;
+  // Care level of this line; set for services with care levels.
+  final String? careLevel;
 
   const OrderItemRequest({
     required this.serviceId,
     required this.garmentTypeId,
     required this.quantity,
     this.serviceTreatmentId,
+    this.careLevel,
   });
 
   Map<String, dynamic> toJson() {
@@ -88,6 +100,7 @@ class OrderItemRequest {
       'garmentTypeId': garmentTypeId,
       'quantity': quantity,
       if (serviceTreatmentId != null) 'serviceTreatmentId': serviceTreatmentId,
+      if (careLevel != null) 'careLevel': careLevel,
     };
   }
 }
