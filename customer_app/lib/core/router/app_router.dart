@@ -54,7 +54,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(authRefresh.dispose);
 
   return GoRouter(
-    initialLocation: '/splash',
+    initialLocation: const String.fromEnvironment(
+      'START_ROUTE',
+      defaultValue: '/splash',
+    ),
     debugLogDiagnostics: false,
     refreshListenable: authRefresh,
     // An authenticated user with an incomplete profile (missing name/phone)

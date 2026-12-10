@@ -28,7 +28,8 @@ class ApiEnv {
   static bool _useLive = false;
 
   /// The switch exists only in debug/profile builds.
-  static bool get canSwitch => !kReleaseMode;
+  static bool get canSwitch =>
+      !kReleaseMode && !const bool.fromEnvironment('HIDE_API_SWITCH');
 
   static bool get isLive => kReleaseMode || _useLive;
 
