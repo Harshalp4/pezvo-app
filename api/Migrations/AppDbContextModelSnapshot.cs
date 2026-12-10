@@ -3584,6 +3584,9 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AutoMostChosen")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("BadgeText")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -3606,6 +3609,13 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("FeaturesJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
@@ -3651,6 +3661,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000001"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Surface clean + conditioning",
@@ -3666,6 +3677,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000002"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Deep clean + color restoration",
@@ -3681,6 +3693,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000003"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Full restoration + waterproofing",
@@ -3696,6 +3709,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000004"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Surface clean + deodorize",
@@ -3711,6 +3725,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000005"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Deep clean + stain removal + deodorize",
@@ -3726,6 +3741,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("30000000-0000-0000-0000-000000000006"),
+                            AutoMostChosen = false,
                             CoinMultiplier = 1.0m,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Full restore + sole whitening + protection",

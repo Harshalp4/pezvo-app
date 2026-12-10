@@ -26,6 +26,15 @@ public class ServiceTreatment
     // Small badge on the level card ("Most chosen"); hidden when ShowBadge is off.
     public string? BadgeText { get; set; }
     public bool ShowBadge { get; set; }
+    // What the level includes / doesn't, as JSON [{"label":"Steam press","included":true}].
+    // Shown as ticks and crosses on the level cards and the compare sheet.
+    // Read / write through CareLevelFeatures.Parse / Serialize.
+    public string? FeaturesJson { get; set; }
+    // Optional before/after picture for the compare sheet.
+    public string? ImageUrl { get; set; }
+    // Show "Most chosen" automatically when this level is over half of the
+    // service's care-level orders in the last 30 days.
+    public bool AutoMostChosen { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

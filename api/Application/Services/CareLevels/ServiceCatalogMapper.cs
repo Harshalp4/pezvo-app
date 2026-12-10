@@ -7,7 +7,11 @@ using Pezvo.API.Domain.Entities;
 public static class ServiceCatalogMapper
 {
     /// <param name="service">Service with GarmentTypes, Treatments and Treatments.ItemPrices loaded.</param>
-    public static ServiceDto ToDto(Service service)
+    public static ServiceDto ToDto(Service service) => ToDto(service, null);
+
+    /// <param name="shares">Level share of recent orders per (service, code), for the automatic "Most chosen" badge.</param>
+    public static ServiceDto ToDto(Service service,
+        IReadOnlyDictionary<(Guid ServiceId, string Code), double>? shares)
     {
         var garments = service.GarmentTypes.OrderBy(g => g.SortOrder).ToList();
         var levels = service.CareLevelsEnabled
@@ -30,9 +34,13 @@ public static class ServiceCatalogMapper
         {
             var perPiece = PriceAt(l, null);
             var from = garments.Count == 0 ? perPiece : garments.Min(g => PriceAt(l, g));
+            double? share = shares != null && shares.TryGetValue((service.Id, l.Code!), out var sh) ? sh : null;
             return new CareLevelDto(l.Id, l.Code!, l.Name, l.Benefits, l.PriceMultiplier, l.TurnaroundHours,
-                l.CoinMultiplier, l.IsDefault, l.ShowBadge && !string.IsNullOrWhiteSpace(l.BadgeText) ? l.BadgeText : null,
-                l.SortOrder, perPiece, from);
+                l.CoinMultiplier, l.IsDefault,
+                CareLevelBadge.Effective(l.ShowBadge, l.BadgeText, l.AutoMostChosen, share),
+                l.SortOrder, perPiece, from,
+                CareLevelFeatures.Parse(l.FeaturesJson),
+                string.IsNullOrWhiteSpace(l.ImageUrl) ? null : l.ImageUrl);
         }).ToList();
 
         var treatments = service.Treatments

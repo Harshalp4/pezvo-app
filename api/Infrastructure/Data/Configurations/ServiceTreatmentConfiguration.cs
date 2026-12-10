@@ -20,6 +20,8 @@ public class ServiceTreatmentConfiguration : IEntityTypeConfiguration<ServiceTre
         builder.Property(t => t.Benefits).HasMaxLength(500);
         builder.Property(t => t.BadgeText).HasMaxLength(40);
         builder.Property(t => t.CoinMultiplier).HasPrecision(5, 2).HasDefaultValue(1.0m);
+        builder.Property(t => t.FeaturesJson).HasColumnType("jsonb");
+        builder.Property(t => t.ImageUrl).HasMaxLength(500);
         // One row per care level per service.
         builder.HasIndex(t => new { t.ServiceId, t.Code }).IsUnique().HasFilter("\"Code\" IS NOT NULL");
 

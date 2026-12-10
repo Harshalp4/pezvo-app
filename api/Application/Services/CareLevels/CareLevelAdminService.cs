@@ -52,6 +52,11 @@ public class CareLevelAdminService
                 return Fail($"{l.Name}: turnaround must be between 1 and 720 hours.");
             if (l.CoinMultiplier < 0 || l.CoinMultiplier > 10)
                 return Fail($"{l.Name}: the coins multiplier must be between 0 and 10 (1 = normal coins).");
+            if (l.Features != null && CareLevelFeatures.Clean(l.Features).Count > CareLevelFeatures.MaxFeatures)
+                return Fail($"{l.Name}: keep it to {CareLevelFeatures.MaxFeatures} lines or fewer.");
+            if (!string.IsNullOrWhiteSpace(l.ImageUrl) &&
+                !(Uri.TryCreate(l.ImageUrl.Trim(), UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps))
+                return Fail($"{l.Name}: the picture must be an https:// link.");
         }
 
         var now = DateTime.UtcNow;
@@ -65,6 +70,7 @@ public class CareLevelAdminService
                 {
                     Id = Guid.NewGuid(), ServiceId = service.Id, Code = code,
                     SortOrder = CareLevelCodes.Defaults(code).Sort, CreatedAt = now,
+                    FeaturesJson = CareLevelFeatures.Serialize(CareLevelFeatures.Defaults(code)),
                 };
                 _db.ServiceTreatments.Add(row);
                 service.Treatments.Add(row);
@@ -79,6 +85,9 @@ public class CareLevelAdminService
             row.BadgeText = Trim(l.BadgeText, 40);
             row.ShowBadge = l.ShowBadge && row.BadgeText != null;
             row.IsActive = l.IsActive;
+            if (l.Features != null) row.FeaturesJson = CareLevelFeatures.Serialize(l.Features);
+            row.ImageUrl = Trim(l.ImageUrl, 500);
+            row.AutoMostChosen = l.AutoMostChosen;
             row.UpdatedAt = now;
         }
 
@@ -145,11 +154,13 @@ public class CareLevelAdminService
             if (row != null)
                 return new AdminCareLevelDto(row.Id, code, row.Name, row.Benefits, row.PriceMultiplier,
                     row.TurnaroundHours, row.CoinMultiplier, row.IsDefault, row.BadgeText, row.ShowBadge,
-                    row.IsActive, row.SortOrder);
+                    row.IsActive, row.SortOrder, CareLevelFeatures.Parse(row.FeaturesJson), row.ImageUrl,
+                    row.AutoMostChosen);
             var d = CareLevelCodes.Defaults(code);
             var isPremium = code == CareLevelCodes.Premium;
             return new AdminCareLevelDto(null, code, d.Name, d.Benefits, d.Multiplier, d.Hours, d.Coins,
-                isPremium, isPremium ? "Most chosen" : null, isPremium, true, d.Sort);
+                isPremium, isPremium ? CareLevelBadge.Recommended : null, isPremium, true, d.Sort,
+                CareLevelFeatures.Defaults(code), null, false);
         }).OrderBy(l => l.SortOrder).ToList();
 
         var items = service.GarmentTypes.OrderBy(g => g.SortOrder).Select(g =>

@@ -13,7 +13,8 @@ public static class ServiceEndpoints
     {
         var group = routes.MapGroup("/api/services").WithTags("Services");
 
-        group.MapGet("/", async (IRepository<Domain.Entities.Service> serviceRepo, IMemoryCache cache) =>
+        group.MapGet("/", async (IRepository<Domain.Entities.Service> serviceRepo, IMemoryCache cache,
+            Infrastructure.Data.AppDbContext db) =>
         {
             const string cacheKey = "services_all";
             if (cache.TryGetValue(cacheKey, out List<ServiceDto>? cached) && cached != null)
@@ -30,7 +31,16 @@ public static class ServiceEndpoints
 
             // Care levels (Regular / Premium / Premium Express) and per-item
             // level prices are additive fields; the 1.0 fields are unchanged.
-            var dtos = services.Select(ServiceCatalogMapper.ToDto).ToList();
+            // Level shares of the last 30 days' orders, for the automatic
+            // "Most chosen" badge (cached with the catalogue).
+            Dictionary<(Guid, string), double>? shares = null;
+            if (services.Any(s => s.CareLevelsEnabled && s.Treatments.Any(t => t.AutoMostChosen)))
+            {
+                var countService = services.Where(s => s.CareLevelsEnabled)
+                    .OrderBy(s => s.SortOrder).Select(s => (Guid?)s.Id).FirstOrDefault();
+                shares = await CareLevelBadge.LoadSharesAsync(db, countService, DateTime.UtcNow);
+            }
+            var dtos = services.Select(s => ServiceCatalogMapper.ToDto(s, shares)).ToList();
             cache.Set(cacheKey, dtos, TimeSpan.FromHours(1));
             return Results.Ok(ApiResponse<List<ServiceDto>>.Ok(dtos));
         });

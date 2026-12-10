@@ -109,7 +109,10 @@ public record AdminCareLevelDto(
     string? BadgeText,
     bool ShowBadge,
     bool IsActive,
-    int SortOrder);
+    int SortOrder,
+    List<Pezvo.API.Application.DTOs.Service.CareLevelFeatureDto>? Features = null,
+    string? ImageUrl = null,
+    bool AutoMostChosen = false);
 
 public record AdminCareItemDto(
     Guid GarmentTypeId,
@@ -138,7 +141,11 @@ public record UpdateCareLevelRequest(
     bool IsDefault,
     string? BadgeText,
     bool ShowBadge,
-    bool IsActive = true);
+    bool IsActive = true,
+    // Null keeps the saved list (older admin builds don't send it).
+    List<Pezvo.API.Application.DTOs.Service.CareLevelFeatureDto>? Features = null,
+    string? ImageUrl = null,
+    bool AutoMostChosen = false);
 
 /// <summary>Price null clears the override (back to the computed price).</summary>
 public record SetCareItemPriceRequest(decimal? Price);

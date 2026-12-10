@@ -338,6 +338,28 @@ public static class AdminEndpoints
             Application.Services.CareLevels.CareLevelAdminService care) =>
             (await care.UpdateAsync(id, request)).ToResult());
 
+        // Before/after picture for a level's compare sheet. Form field: file
+        // (JPG / PNG / WebP). Returns the URL to save as the level's ImageUrl.
+        group.MapPost("/catalog/services/{id:guid}/care-levels/image", async (Guid id, HttpRequest request,
+            IAzureBlobService blob) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(ApiResponse.Fail("Expected multipart form data"));
+            var file = (await request.ReadFormAsync()).Files.GetFile("file");
+            if (file == null || file.Length == 0)
+                return Results.BadRequest(ApiResponse.Fail("Choose a picture to upload"));
+            var contentType = (file.ContentType ?? string.Empty).ToLowerInvariant();
+            if (!BannerPolicy.ImageContentTypes.Contains(contentType))
+                return Results.BadRequest(ApiResponse.Fail("Picture must be JPG, PNG or WebP"));
+            if (file.Length > BannerPolicy.MaxImageBytes)
+                return Results.BadRequest(ApiResponse.Fail($"Picture must be under {BannerPolicy.MaxImageBytes / 1024 / 1024} MB."));
+            using var stream = file.OpenReadStream();
+            var url = await blob.UploadMediaAsync(stream, file.FileName, contentType, $"care-levels/{id:N}/",
+                BannerPolicy.MaxImageBytes, BannerPolicy.ImageContentTypes);
+            return Results.Ok(ApiResponse<BannerUploadResponse>.Ok(
+                new BannerUploadResponse(url, "image", contentType, file.Length, null, null)));
+        }).DisableAntiforgery();
+
         group.MapPut("/catalog/services/{id:guid}/care-levels/{code}/prices/{garmentTypeId:guid}", async (
             Guid id, string code, Guid garmentTypeId, SetCareItemPriceRequest request,
             Application.Services.CareLevels.CareLevelAdminService care) =>

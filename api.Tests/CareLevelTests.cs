@@ -98,6 +98,70 @@ public class CareLevelPricingTests
         Assert.Equal(expected, CareLevelCodes.Normalize(raw));
 }
 
+/// <summary>Honest badges and the ticks / crosses list.</summary>
+public class CareLevelBadgeTests
+{
+    private static readonly Guid Iron = Guid.NewGuid();
+    private static readonly Guid Wash = Guid.NewGuid();
+
+    [Fact]
+    public void Share_counts_each_order_once_per_service()
+    {
+        var o1 = Guid.NewGuid(); var o2 = Guid.NewGuid(); var o3 = Guid.NewGuid();
+        var shares = CareLevelBadge.Shares(new[]
+        {
+            (o1, Iron, "premium"), (o1, Iron, "premium"), // two premium lines, one order
+            (o2, Iron, "Premium"),                        // codes are normalised
+            (o3, Iron, "regular"),
+            (o3, Wash, "express"),                        // other service: its own share
+            (Guid.NewGuid(), Iron, "gold"),               // unknown code ignored
+        });
+        Assert.Equal(2.0 / 3, shares[(Iron, "premium")], 6);
+        Assert.Equal(1.0 / 3, shares[(Iron, "regular")], 6);
+        Assert.Equal(1.0, shares[(Wash, "express")]);
+        Assert.False(shares.ContainsKey((Iron, "express")));
+    }
+
+    [Fact]
+    public void Mixed_levels_in_one_order_count_for_each()
+    {
+        var o1 = Guid.NewGuid();
+        var shares = CareLevelBadge.Shares(new[] { (o1, Iron, "premium"), (o1, Iron, "regular") });
+        Assert.Equal(1.0, shares[(Iron, "premium")]);
+        Assert.Equal(1.0, shares[(Iron, "regular")]);
+    }
+
+    [Fact]
+    public void No_orders_no_shares() => Assert.Empty(CareLevelBadge.Shares(Array.Empty<(Guid, Guid, string)>()));
+
+    [Theory]
+    [InlineData(true, "Recommended", true, 0.51, "Most chosen")]  // data says so
+    [InlineData(true, "Recommended", true, 0.50, "Recommended")]  // exactly half is not "most"
+    [InlineData(true, "Recommended", true, null, "Recommended")]  // no data yet
+    [InlineData(false, "Recommended", true, 0.20, null)]
+    [InlineData(false, null, true, 0.80, "Most chosen")]          // automatic badge needs no text
+    [InlineData(true, "Recommended", false, 0.90, "Recommended")] // automatic off: admin text only
+    [InlineData(true, "  ", false, null, null)]
+    public void Effective_badge(bool show, string? text, bool auto, double? share, string? expected) =>
+        Assert.Equal(expected, CareLevelBadge.Effective(show, text, auto, share));
+
+    [Fact]
+    public void Features_round_trip_and_bad_json_is_empty()
+    {
+        var json = CareLevelFeatures.Serialize(new[]
+        {
+            new Application.DTOs.Service.CareLevelFeatureDto(" Steam press ", true),
+            new Application.DTOs.Service.CareLevelFeatureDto("", false),
+            new Application.DTOs.Service.CareLevelFeatureDto("Hangers", false),
+        });
+        Assert.Equal(new[] { ("Steam press", true), ("Hangers", false) },
+            CareLevelFeatures.Parse(json).Select(f => (f.Label, f.Included)));
+        Assert.Null(CareLevelFeatures.Serialize(null));
+        Assert.Empty(CareLevelFeatures.Parse("not json"));
+        Assert.Empty(CareLevelFeatures.Parse(null));
+    }
+}
+
 /// <summary>Care levels against a real Postgres with every migration applied.</summary>
 [Collection("pg")]
 public class CareLevelDbTests
@@ -126,9 +190,15 @@ public class CareLevelDbTests
         Assert.Equal(new int?[] { 48, 48, 24 }, levels.Select(l => l.TurnaroundHours));
         Assert.Equal(new[] { 1m, 2m, 2m }, levels.Select(l => l.CoinMultiplier));
         Assert.Equal(new[] { false, true, false }, levels.Select(l => l.IsDefault));
-        Assert.Equal("Most chosen", levels[1].BadgeText);
+        Assert.Equal("Recommended", levels[1].BadgeText); // a claim only data may make
         Assert.True(levels[1].ShowBadge);
         Assert.Equal("Dry iron, folded", levels[0].Benefits);
+        Assert.Equal(
+            new[] { ("Dry iron", true), ("Folded", true), ("Steam press", false), ("Hangers", false) },
+            CareLevelFeatures.Parse(levels[0].FeaturesJson).Select(f => (f.Label, f.Included)));
+        Assert.Equal(4, CareLevelFeatures.Parse(levels[1].FeaturesJson).Count(f => f.Included));
+        Assert.Equal(new[] { "Everything in Premium", "Ready in 24 hrs" },
+            CareLevelFeatures.Parse(levels[2].FeaturesJson).Select(f => f.Label));
 
         var others = await db.Services.Where(s => s.Id != SteamPressId && s.CareLevelsEnabled).CountAsync();
         Assert.Equal(0, others);
@@ -158,8 +228,11 @@ public class CareLevelDbTests
         Assert.Equal(3, dto.CareLevels!.Count);
         var premium = dto.CareLevels.Single(l => l.Code == "premium");
         Assert.True(premium.IsDefault);
-        Assert.Equal("Most chosen", premium.BadgeText);
+        Assert.Equal("Recommended", premium.BadgeText);
         Assert.Equal(15m, dto.CareLevels.Single(l => l.Code == "regular").FromPrice);
+        var regular = dto.CareLevels.Single(l => l.Code == "regular");
+        Assert.Contains(regular.Features!, f => f.Label == "Steam press" && !f.Included);
+        Assert.Null(regular.ImageUrl);
 
         var dryClean = await db.Services.AsNoTracking().Include(s => s.GarmentTypes)
             .Include(s => s.Treatments).ThenInclude(t => t.ItemPrices)
@@ -264,6 +337,86 @@ public class CareLevelDbTests
             new("gold", "Gold", null, 2m, 24, 1m, true, null, false),
         });
         Assert.False((await admin.UpdateAsync(serviceId, badCode)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Admin_saves_features_picture_and_automatic_badge()
+    {
+        var (serviceId, _, _) = await NewServiceAsync();
+        await using var db = _pg.NewContext();
+        var admin = new CareLevelAdminService(db, new MemoryCache(new MemoryCacheOptions()));
+
+        var before = (await admin.GetAsync(serviceId)).Value!;
+        var premiumDefault = before.Levels.Single(l => l.Code == "premium");
+        Assert.Equal("Recommended", premiumDefault.BadgeText);
+        Assert.Contains(premiumDefault.Features!, f => f.Label == "Steam press" && f.Included);
+
+        // Saving without features (older admin) fills the defaults for new rows.
+        await admin.UpdateAsync(serviceId, EnableRequest());
+        var req = EnableRequest();
+        req.Levels[0] = req.Levels[0] with
+        {
+            Features = new() { new("Dry iron", true), new("Steam press", false) },
+            ImageUrl = "https://cdn.example.com/regular.jpg",
+        };
+        req.Levels[1] = req.Levels[1] with { AutoMostChosen = true };
+        var saved = (await admin.UpdateAsync(serviceId, req)).Value!;
+        var regular = saved.Levels.Single(l => l.Code == "regular");
+        Assert.Equal(new[] { ("Dry iron", true), ("Steam press", false) }, regular.Features!.Select(f => (f.Label, f.Included)));
+        Assert.Equal("https://cdn.example.com/regular.jpg", regular.ImageUrl);
+        Assert.True(saved.Levels.Single(l => l.Code == "premium").AutoMostChosen);
+        Assert.Equal(2, saved.Levels.Single(l => l.Code == "express").Features!.Count); // defaults kept
+
+        var bad = EnableRequest();
+        bad.Levels[0] = bad.Levels[0] with { ImageUrl = "javascript:alert(1)" };
+        Assert.False((await admin.UpdateAsync(serviceId, bad)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Most_chosen_badge_follows_last_30_days_of_orders()
+    {
+        var (serviceId, _, _) = await NewServiceAsync();
+        await using (var db = _pg.NewContext())
+        {
+            var admin = new CareLevelAdminService(db, new MemoryCache(new MemoryCacheOptions()));
+            var req = EnableRequest();
+            req.Levels[0] = req.Levels[0] with { AutoMostChosen = true };
+            req.Levels[1] = req.Levels[1] with { AutoMostChosen = true };
+            await admin.UpdateAsync(serviceId, req);
+        }
+
+        // Book on ironing, then move the lines to the test service so other
+        // tests' orders don't count.
+        var (userId, addressId) = await NewCustomerAsync();
+        var ids = new List<Guid>();
+        foreach (var level in new[] { "regular", "regular", "premium" })
+        {
+            await using var db = _pg.NewContext();
+            var r = await NewOrderService(db).CreateOrderAsync(userId, Booking(addressId,
+                new OrderItemRequest(SteamPressId, ShirtId, 1, CareLevel: level)));
+            Assert.True(r.IsSuccess, r.Error);
+            ids.Add(r.Value!.Id);
+        }
+        await using (var db = _pg.NewContext())
+        {
+            await db.OrderItems.Where(i => ids.Contains(i.OrderId))
+                .ExecuteUpdateAsync(u => u.SetProperty(i => i.ServiceId, serviceId));
+            // An old order outside the window doesn't count.
+            await db.Orders.Where(o => o.Id == ids[2])
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.CreatedAt, DateTime.UtcNow.AddDays(-31)));
+        }
+
+        await using var read = _pg.NewContext();
+        var shares = await CareLevelBadge.LoadSharesAsync(read, null, DateTime.UtcNow);
+        Assert.Equal(1.0, shares[(serviceId, "regular")]);
+        Assert.False(shares.ContainsKey((serviceId, "premium")));
+
+        var svc = await read.Services.AsNoTracking().Include(s => s.GarmentTypes)
+            .Include(s => s.Treatments).ThenInclude(t => t.ItemPrices).FirstAsync(s => s.Id == serviceId);
+        var dto = ServiceCatalogMapper.ToDto(svc, shares);
+        Assert.Equal("Most chosen", dto.CareLevels!.Single(l => l.Code == "regular").BadgeText);
+        // Premium isn't over half (its order is too old): it keeps its own text.
+        Assert.Equal("Recommended", dto.CareLevels!.Single(l => l.Code == "premium").BadgeText);
     }
 
     // ── Orders end to end (OrderService) ────────────────────────────────────
@@ -468,7 +621,7 @@ public class CareLevelDbTests
         new(enabled, "Ironing (Test)", new List<UpdateCareLevelRequest>
         {
             new("regular", "Regular", "Dry iron, folded", 0.80m, 48, 1m, false, null, false),
-            new("premium", "Premium", "Steam press", premiumMultiplier, 48, 2m, true, "Most chosen", true),
+            new("premium", "Premium", "Steam press", premiumMultiplier, 48, 2m, true, "Recommended", true),
             new("express", "Premium Express", "Ready in 24 hrs", 1.70m, 24, 2m, false, null, false),
         });
 

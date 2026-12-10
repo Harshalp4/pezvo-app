@@ -37,4 +37,11 @@ public record CareLevelDto(
     string? BadgeText,           // "Most chosen"; null = no badge
     int SortOrder,
     decimal PricePerPiece,       // the service's per-piece rate at this level
-    decimal FromPrice);          // cheapest item at this level ("from ₹X")
+    decimal FromPrice,           // cheapest item at this level ("from ₹X")
+    // What the level includes (✓) and doesn't (✗), in display order.
+    List<CareLevelFeatureDto>? Features = null,
+    // Optional before/after picture for the compare sheet.
+    string? ImageUrl = null);
+
+/// <summary>One line of a care level's ticks and crosses.</summary>
+public record CareLevelFeatureDto(string Label, bool Included);
