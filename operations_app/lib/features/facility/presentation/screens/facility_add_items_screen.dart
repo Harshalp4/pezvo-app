@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
+import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
 
 class FacilityAddItemsScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -23,6 +26,37 @@ class _FacilityAddItemsScreenState
   final Map<String, _Item> _items = {};
   bool _isSubmitting = false;
 
+  // Care level: catalogue view + the level the order was booked at.
+  CareCatalog _catalog = const CareCatalog({});
+  List<Map<String, dynamic>>? _catalogSource;
+  String? _bookedLevel;
+  // Level picked here; starts at the booked level. _levelTouched = staff
+  // changed it (then it's sent as the order-level careLevel).
+  String? _level;
+  bool _levelTouched = false;
+
+  void _syncCatalog(List<Map<String, dynamic>> services) {
+    if (identical(services, _catalogSource)) return;
+    _catalogSource = services;
+    _catalog = CareCatalog.fromServices(services);
+  }
+
+  String? _lineLevel(String serviceId) =>
+      _catalog.serviceHasLevels(serviceId) ? _level : null;
+
+  Iterable<CareLine> get _lines => _items.entries.map(
+        (e) => CareLine(
+          serviceId: e.value.serviceId,
+          garmentTypeId: e.value.garmentId,
+          quantity: _qty[e.key] ?? 0,
+          levelCode: _lineLevel(e.value.serviceId),
+          fallbackPrice: e.value.price,
+        ),
+      );
+
+  bool get _hasLevelledLines =>
+      _items.values.any((i) => _catalog.serviceHasLevels(i.serviceId));
+
   @override
   void initState() {
     super.initState();
@@ -30,11 +64,7 @@ class _FacilityAddItemsScreenState
   }
 
   int get _pieces => _qty.values.fold(0, (s, v) => s + v);
-  double get _amount {
-    double total = 0;
-    _items.forEach((k, v) => total += v.price * (_qty[k] ?? 0));
-    return total;
-  }
+  double get _amount => careTotal(_catalog, _lines);
 
   void _setQty(String key, int q, _Item item) {
     setState(() {
@@ -53,15 +83,19 @@ class _FacilityAddItemsScreenState
     final messenger = ScaffoldMessenger.of(context);
     try {
       final payload = _items.entries
-          .map((e) => {
-                'serviceId': e.value.serviceId,
-                'garmentTypeId': e.value.garmentId,
-                'quantity': _qty[e.key],
-              })
+          .map((e) => careItemPayload(
+                catalog: _catalog,
+                serviceId: e.value.serviceId,
+                garmentTypeId: e.value.garmentId,
+                quantity: _qty[e.key] ?? 0,
+                levelCode: _lineLevel(e.value.serviceId),
+              ))
           .toList();
-      await ref
-          .read(facilityRepositoryProvider)
-          .submitItems(widget.orderId, payload);
+      await ref.read(facilityRepositoryProvider).submitItems(
+            widget.orderId,
+            payload,
+            careLevel: _levelTouched && _level != _bookedLevel ? _level : null,
+          );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -79,6 +113,12 @@ class _FacilityAddItemsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final detail =
+        ref.watch(facilityOrderDetailProvider(widget.orderId)).valueOrNull;
+    if (detail != null && _bookedLevel != detail.careLevelCode) {
+      _bookedLevel = detail.careLevelCode;
+      if (!_levelTouched) _level = _bookedLevel;
+    }
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -107,6 +147,7 @@ class _FacilityAddItemsScreenState
                   style: TextStyle(color: AppColors.textSecondary)),
             );
           }
+          _syncCatalog(snap.data!);
           return Column(
             children: [
               Expanded(
@@ -114,6 +155,10 @@ class _FacilityAddItemsScreenState
                   padding: const EdgeInsets.all(16),
                   children: [
                     _header(),
+                    if (_catalog.anyLevels) ...[
+                      const SizedBox(height: 12),
+                      _levelPicker(),
+                    ],
                     const SizedBox(height: 16),
                     ...snap.data!.map(_buildService),
                   ],
@@ -212,6 +257,15 @@ class _FacilityAddItemsScreenState
             final priceOverride =
                 (g['priceOverride'] as num?)?.toDouble();
             final price = priceOverride ?? sprice;
+            final lineLevel = _lineLevel(sid);
+            final shownPrice = lineLevel == null
+                ? price
+                : _catalog.price(
+                    serviceId: sid,
+                    garmentTypeId: gid,
+                    levelCode: lineLevel,
+                    fallback: price,
+                  );
             final key = '$sid|$gid';
             final q = _qty[key] ?? 0;
             return Padding(
@@ -226,7 +280,7 @@ class _FacilityAddItemsScreenState
                         Text(gname,
                             style: const TextStyle(
                                 fontSize: 13, color: Colors.white)),
-                        Text('\u{20B9}${price.toStringAsFixed(0)} each',
+                        Text('\u{20B9}${shownPrice.toStringAsFixed(0)} each',
                             style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSecondary)),
@@ -264,6 +318,57 @@ class _FacilityAddItemsScreenState
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+
+  Widget _levelPicker() {
+    final lines = _lines.toList();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Care level',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (_bookedLevel != null) ...[
+                const SizedBox(width: 8),
+                Text('Customer chose',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                const SizedBox(width: 6),
+                CareLevelTag(code: _bookedLevel),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          CareLevelSelector(
+            levels: _catalog.levels,
+            selected: _level,
+            allowNone: _bookedLevel == null,
+            detail: _hasLevelledLines
+                ? (l) =>
+                    '\u{20B9}${careTotal(_catalog, lines, atLevel: l.code).toStringAsFixed(0)}'
+                : null,
+            onChanged: (code) => setState(() {
+              _level = code;
+              _levelTouched = true;
+            }),
+          ),
         ],
       ),
     );

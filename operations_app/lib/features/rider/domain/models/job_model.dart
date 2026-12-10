@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/care/care_levels.dart';
+
 class RiderJobsResponse {
   final List<AssignmentModel> pickupJobs;
   final List<AssignmentModel> toDropJobs;
@@ -187,6 +189,12 @@ class AssignmentOrderModel {
   // Golden-hour pickup: the customer earns goldenHourCoins on delivery.
   final bool isGoldenHour;
   final int goldenHourCoins;
+  // Care level the customer chose ("regular" | "premium" | "express").
+  // Null on older orders: no tag, plain prices.
+  final String? careLevelCode;
+  final String? careLevelName;
+  // Promised turnaround for the level; null = standard hours.
+  final int? careTurnaroundHours;
 
   AssignmentOrderModel({
     required this.id,
@@ -219,6 +227,9 @@ class AssignmentOrderModel {
     this.walletDiscount = 0,
     this.isGoldenHour = false,
     this.goldenHourCoins = 0,
+    this.careLevelCode,
+    this.careLevelName,
+    this.careTurnaroundHours,
   });
 
   /// True when the bill is still unpaid (no captured payment recorded).
@@ -287,6 +298,9 @@ class AssignmentOrderModel {
       walletDiscount: (json['walletDiscount'] as num?)?.toDouble() ?? 0,
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
       goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
+      careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
+      careLevelName: json['careLevelName'] as String?,
+      careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
     );
   }
 }
@@ -300,6 +314,8 @@ class AssignmentItemModel {
   final String? treatmentName;
   final int quantity;
   final double pricePerPiece;
+  // Level this line is priced at (null for services without levels / old orders).
+  final String? careLevelCode;
 
   const AssignmentItemModel({
     required this.serviceId,
@@ -310,6 +326,7 @@ class AssignmentItemModel {
     this.treatmentName,
     required this.quantity,
     required this.pricePerPiece,
+    this.careLevelCode,
   });
 
   factory AssignmentItemModel.fromJson(Map<String, dynamic> json) {
@@ -322,6 +339,7 @@ class AssignmentItemModel {
       treatmentName: json['treatmentName'] as String?,
       quantity: json['quantity'] as int? ?? 0,
       pricePerPiece: (json['pricePerPiece'] as num?)?.toDouble() ?? 0,
+      careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
     );
   }
 }

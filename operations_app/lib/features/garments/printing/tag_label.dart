@@ -71,7 +71,7 @@ String _plain(String s) => s
 /// One label per page:
 ///   [QR]  PEZVO        Ravi · Due 12 Dec
 ///         G-7KQ2M          (unique piece code, large)
-///         #PZV-…-0088      (order reference)
+///         #PZV-…-0088  PREMIUM  (order reference + care level)
 ///         Shirt - W+I      (short description + service)
 /// The QR holds only `pezvo:v1:piece:<id>` — no customer data, no status.
 Future<Uint8List> buildTagPdf(List<TagLabelData> tags, LabelSpec spec) async {
@@ -127,11 +127,7 @@ Future<Uint8List> buildTagPdf(List<TagLabelData> tags, LabelSpec spec) async {
                       ),
                     ),
                   ),
-                  pw.Text(
-                    '#${_plain(t.orderNumber)}',
-                    maxLines: 1,
-                    style: pw.TextStyle(fontSize: 6 * scale),
-                  ),
+                  _orderLine(t, scale),
                   pw.Text(
                     desc.isEmpty ? 'Garment' : desc,
                     maxLines: 1,
@@ -147,4 +143,36 @@ Future<Uint8List> buildTagPdf(List<TagLabelData> tags, LabelSpec spec) async {
     );
   }
   return doc.save();
+}
+
+/// Order reference, with the care level (REGULAR / PREMIUM / EXPRESS) at the
+/// right when the piece has one. EXPRESS is printed inverted.
+pw.Widget _orderLine(TagLabelData t, double scale) {
+  final order = pw.Text(
+    '#${_plain(t.orderNumber)}',
+    maxLines: 1,
+    overflow: pw.TextOverflow.clip,
+    style: pw.TextStyle(fontSize: 6 * scale),
+  );
+  final level = t.careLevelText;
+  if (level == null) return order;
+  final express = t.isExpressCare;
+  return pw.Row(
+    children: [
+      pw.Expanded(child: order),
+      pw.SizedBox(width: 1 * PdfPageFormat.mm),
+      pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 1.2),
+        color: express ? PdfColors.black : null,
+        child: pw.Text(
+          level,
+          style: pw.TextStyle(
+            fontSize: 6 * scale,
+            fontWeight: pw.FontWeight.bold,
+            color: express ? PdfColors.white : PdfColors.black,
+          ),
+        ),
+      ),
+    ],
+  );
 }

@@ -10,7 +10,7 @@ import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart'
 ///   G-7KQ2M            Ravi
 ///                      Due 12 Dec
 ///   ||| ||| | |||| || ||  (Code128 of the short code)
-///   #PZV-20261208-0001
+///   #PZV-20261208-0001   PREMIUM   (care level, when the line has one)
 ///   Shirt, Blue - W+I
 ///
 /// On narrow labels (40 x 30 mm) the name / due date move to a last line.
@@ -111,9 +111,33 @@ class TsplLabelBuilder {
     out.add('BARCODE $barX,$y,"128",$barH,0,0,$narrow,$narrow,"${_q(code)}"');
     y += barH + 6;
 
-    // 4. Order number and item, clipped to the label width.
-    final lineChars = (w - 2 * m) ~/ _fonts['2']!.$1;
-    out.add(_text(m, y, '2', _clip('#${sanitize(t.orderNumber)}', lineChars)));
+    // 4. Order number and item, clipped to the label width. The care level
+    //    (REGULAR / PREMIUM / EXPRESS) sits at the right end of the order
+    //    line and is never clipped; EXPRESS prints inverted.
+    final fw = _fonts['2']!.$1;
+    final lineChars = (w - 2 * m) ~/ fw;
+    final level = t.careLevelText == null ? null : sanitize(t.careLevelText!);
+    var orderChars = lineChars;
+    if (level != null && level.isNotEmpty) {
+      final levelW = level.length * fw;
+      final levelX = w - m - levelW;
+      out.add(_text(levelX, y, '2', level));
+      if (t.isExpressCare) {
+        out.add('REVERSE ${levelX - 2},${y - 1},${levelW + 4},22');
+      }
+      orderChars = ((levelX - m) ~/ fw) - 1;
+    }
+    final orderText = '#${sanitize(t.orderNumber)}';
+    out.add(
+      _text(
+        m,
+        y,
+        '2',
+        orderChars == lineChars
+            ? _clip(orderText, orderChars)
+            : _clipKeepTail(orderText, orderChars),
+      ),
+    );
     y += 24;
     final item = sanitize(t.itemName);
     out.add(
@@ -162,6 +186,15 @@ class TsplLabelBuilder {
 
   static String _clip(String s, int max) =>
       max <= 0 ? '' : (s.length <= max ? s : s.substring(0, max));
+
+  /// Keeps the end of an order number ("#…-0001" -> "#20261208-0001") when
+  /// the care level takes room: the tail is what tells orders apart.
+  static String _clipKeepTail(String s, int max) {
+    if (max <= 0) return '';
+    if (s.length <= max) return s;
+    if (max == 1) return s.substring(0, 1);
+    return '#${s.substring(s.length - (max - 1))}';
+  }
 
   /// TSPL strings can't hold a raw double quote; `\["]` is its escape.
   static String _q(String s) => s.replaceAll('"', r'\["]');

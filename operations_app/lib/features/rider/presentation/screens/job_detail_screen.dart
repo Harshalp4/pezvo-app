@@ -4,6 +4,7 @@ import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
@@ -34,12 +35,27 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           icon: const Icon(Icons.arrow_back, color: Color(0xFF50686C)),
           onPressed: () => context.popOrGo('/rider/dashboard'),
         ),
-        title: Text(
-          jobAsync.asData?.value.order?.orderNumber != null
-              ? '#${jobAsync.asData!.value.order!.orderNumber}'
-              : 'Pickup Job',
-          style: const TextStyle(
-              color: Color(0xFF16363C), fontWeight: FontWeight.bold),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                jobAsync.asData?.value.order?.orderNumber != null
+                    ? '#${jobAsync.asData!.value.order!.orderNumber}'
+                    : 'Pickup Job',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Color(0xFF16363C), fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (jobAsync.asData?.value.order?.careLevelCode != null) ...[
+              const SizedBox(width: 8),
+              CareLevelTag(
+                code: jobAsync.asData!.value.order!.careLevelCode,
+                large: true,
+              ),
+            ],
+          ],
         ),
         centerTitle: true,
         actions: [
@@ -401,7 +417,23 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              if (order?.isExpressDelivery == true)
+              if (order?.careLevelCode != null) ...[
+                CareLevelTag(code: order!.careLevelCode),
+                if ((order.careLevelName ?? '').isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      order.careLevelName!,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ] else if (order?.isExpressDelivery == true)
                 Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 4),

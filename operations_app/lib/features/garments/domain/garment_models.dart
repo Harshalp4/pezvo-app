@@ -1,5 +1,7 @@
 // Garment-level tracking models. Mirrors api/Application/DTOs/Garments.
 
+import 'package:pezvo_operations/core/care/care_levels.dart';
+
 DateTime? _date(dynamic v) =>
     v is String ? DateTime.tryParse(v)?.toLocal() : null;
 String? _s(dynamic v) => v is String && v.isNotEmpty ? v : null;
@@ -40,6 +42,10 @@ class PieceModel {
   final String? lastActorName;
   final List<String> nextSteps;
 
+  /// Care level of the piece's line ("regular" | "premium" | "express");
+  /// null for services without levels and older orders.
+  final String? careLevel;
+
   const PieceModel({
     required this.id,
     required this.pieceCode,
@@ -74,6 +80,7 @@ class PieceModel {
     this.lastEventAt,
     this.lastActorName,
     this.nextSteps = const [],
+    this.careLevel,
   });
 
   bool get isVerified => tagStatus == 'Verified';
@@ -120,6 +127,7 @@ class PieceModel {
     nextSteps: (j['nextSteps'] as List<dynamic>? ?? const [])
         .whereType<String>()
         .toList(),
+    careLevel: normalizeCareLevelCode(j['careLevel']),
   );
 }
 
@@ -130,14 +138,16 @@ class GarmentLine {
   final String route;
   final int quantity;
   final int activePieces;
+  final String? careLevelCode;
   const GarmentLine(
     this.orderItemId,
     this.label,
     this.serviceName,
     this.route,
     this.quantity,
-    this.activePieces,
-  );
+    this.activePieces, {
+    this.careLevelCode,
+  });
   factory GarmentLine.fromJson(Map<String, dynamic> j) => GarmentLine(
     j['orderItemId'] as String,
     j['label'] as String? ?? '',
@@ -145,6 +155,7 @@ class GarmentLine {
     j['route'] as String? ?? '',
     _i(j['quantity']),
     _i(j['activePieces']),
+    careLevelCode: normalizeCareLevelCode(j['careLevelCode']),
   );
 }
 

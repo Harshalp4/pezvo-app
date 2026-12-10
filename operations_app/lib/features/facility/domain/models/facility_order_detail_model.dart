@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/care/care_levels.dart';
+
 class FacilityOrderDetailModel {
   final String id;
   final String orderNumber;
@@ -26,6 +28,10 @@ class FacilityOrderDetailModel {
   // Golden-hour pickup: the customer earns goldenHourCoins on delivery.
   final bool isGoldenHour;
   final int goldenHourCoins;
+  // Care level ("regular" | "premium" | "express"); null on older orders.
+  final String? careLevelCode;
+  final String? careLevelName;
+  final int? careTurnaroundHours;
 
   FacilityOrderDetailModel({
     required this.id,
@@ -50,6 +56,9 @@ class FacilityOrderDetailModel {
     this.paymentStatus = 'Pending',
     this.isGoldenHour = false,
     this.goldenHourCoins = 0,
+    this.careLevelCode,
+    this.careLevelName,
+    this.careTurnaroundHours,
   });
 
   /// When the bag was collected from the customer (timeline), device-local.
@@ -99,6 +108,9 @@ class FacilityOrderDetailModel {
       paymentStatus: json['paymentStatus'] as String? ?? 'Pending',
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
       goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
+      careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
+      careLevelName: json['careLevelName'] as String?,
+      careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
     );
   }
 }
@@ -110,6 +122,7 @@ class OrderItemModel {
   final double pricePerPiece;
   final double subtotal;
   final String? treatmentName;
+  final String? careLevelCode;
 
   OrderItemModel({
     required this.serviceName,
@@ -118,6 +131,7 @@ class OrderItemModel {
     required this.pricePerPiece,
     required this.subtotal,
     this.treatmentName,
+    this.careLevelCode,
   });
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
@@ -128,6 +142,7 @@ class OrderItemModel {
       pricePerPiece: (json['pricePerPiece'] as num?)?.toDouble() ?? 0.0,
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0.0,
       treatmentName: json['treatmentName'] as String?,
+      careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
     );
   }
 }

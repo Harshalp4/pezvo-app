@@ -12,6 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
@@ -1028,13 +1029,25 @@ class _FacilityDashboardScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '#${o.orderNumber}',
-                  style: const TextStyle(
-                    color: PezvoTokens.primary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '#${o.orderNumber}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: PezvoTokens.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (o.careLevelCode != null) ...[
+                      const SizedBox(width: 6),
+                      CareLevelTag(code: o.careLevelCode),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1063,7 +1076,8 @@ class _FacilityDashboardScreenState
           icon: Icons.priority_high,
           color: PezvoTokens.red,
         ),
-      if (o.isExpressDelivery)
+      // An EXPRESS care level already shows its own tag.
+      if (o.isExpressDelivery && o.careLevelCode != 'express')
         const _Badge(
           label: 'Express',
           icon: Icons.bolt,

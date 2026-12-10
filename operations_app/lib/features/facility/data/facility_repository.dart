@@ -140,13 +140,17 @@ class FacilityRepository {
 
   /// Replace the items on a "rider skipped" order. Triggers a server-side
   /// price recalc and a SignalR OrderUpdated push to the customer.
+  ///
+  /// [careLevel] switches the order's care level; omit to keep the booked
+  /// one (lines of levelled services carry their own `careLevel`).
   Future<void> submitItems(
     String orderId,
-    List<Map<String, dynamic>> items,
-  ) async {
+    List<Map<String, dynamic>> items, {
+    String? careLevel,
+  }) async {
     await _dio.patch(
       '/api/facility/orders/$orderId/items',
-      data: {'items': items},
+      data: {'items': items, 'careLevel': ?careLevel},
     );
   }
 

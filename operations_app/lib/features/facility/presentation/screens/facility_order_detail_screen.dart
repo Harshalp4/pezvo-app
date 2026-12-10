@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_entry_card.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
@@ -151,14 +152,21 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
           data: (detail) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                detail.orderNumber,
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+              Flexible(
+                child: Text(
+                  detail.orderNumber,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
+              if (detail.careLevelCode != null) ...[
+                const SizedBox(width: 8),
+                CareLevelTag(code: detail.careLevelCode, large: true),
+              ],
               const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -237,7 +245,11 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
                     _infoRow('Order Date', _formatDate(detail.createdAt)),
                     if (detail.pickupSlotDisplay != null)
                       _infoRow('Pickup Time', detail.pickupSlotDisplay!),
-                    if (detail.isExpressDelivery)
+                    if (detail.careLevelCode != null)
+                      _careRow(detail),
+                    // An EXPRESS care level already says so in its own row.
+                    if (detail.isExpressDelivery &&
+                        detail.careLevelCode != 'express')
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Container(
@@ -291,13 +303,31 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            item.garmentTypeName,
-                                            style: TextStyle(
-                                              color: AppColors.textPrimary,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w500,
-                                            ),
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  item.garmentTypeName,
+                                                  style: TextStyle(
+                                                    color:
+                                                        AppColors.textPrimary,
+                                                    fontSize: 14,
+                                                    fontWeight:
+                                                        FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                              // Only when the line differs
+                                              // from the order's level.
+                                              if (item.careLevelCode != null &&
+                                                  item.careLevelCode !=
+                                                      detail.careLevelCode) ...[
+                                                const SizedBox(width: 6),
+                                                CareLevelTag(
+                                                  code: item.careLevelCode,
+                                                ),
+                                              ],
+                                            ],
                                           ),
                                           Text(
                                             '${item.serviceName}${item.treatmentName != null ? ' - ${item.treatmentName}' : ''}',
@@ -646,6 +676,44 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// "Care  [PREMIUM] Premium · 48 hrs" row for orders with a care level.
+  Widget _careRow(FacilityOrderDetailModel detail) {
+    final name = detail.careLevelName;
+    final hours = detail.careTurnaroundHours;
+    final text = [
+      if (name != null && name.isNotEmpty) name,
+      if (hours != null && hours > 0) '$hours hrs',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              'Care',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+          ),
+          CareLevelTag(code: detail.careLevelCode),
+          if (text.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

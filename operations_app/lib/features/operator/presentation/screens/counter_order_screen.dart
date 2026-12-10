@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/features/rider/data/rider_repository.dart';
 
 class CounterOrderScreen extends ConsumerStatefulWidget {
@@ -37,6 +39,35 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
   String _payMethod = 'cash'; // 'cash' | 'upi'
   bool _submitting = false;
 
+  // Care level for services that have levels (ironing today). Defaults to
+  // the catalogue's default level; names and prices come from the API.
+  CareCatalog _catalog = const CareCatalog({});
+  List<Map<String, dynamic>>? _catalogSource;
+  String? _level;
+
+  void _syncCatalog(List<Map<String, dynamic>> services) {
+    if (identical(services, _catalogSource)) return;
+    _catalogSource = services;
+    _catalog = CareCatalog.fromServices(services);
+    _level ??= _catalog.levelledService?.defaultLevel?.code;
+  }
+
+  CareLine _line(String key, int qty) {
+    final parts = key.split('|');
+    final sid = parts[0];
+    final gid = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+    return CareLine(
+      serviceId: sid,
+      garmentTypeId: gid,
+      quantity: qty,
+      levelCode: _catalog.serviceHasLevels(sid) ? _level : null,
+      fallbackPrice: _meta[key]?.price ?? 0,
+    );
+  }
+
+  bool get _hasLevelledLines =>
+      _qty.keys.any((k) => _catalog.serviceHasLevels(k.split('|')[0]));
+
   @override
   void initState() {
     super.initState();
@@ -51,11 +82,8 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
     super.dispose();
   }
 
-  double get _total {
-    double t = 0;
-    _qty.forEach((k, q) => t += (_meta[k]?.price ?? 0) * q);
-    return t;
-  }
+  double get _total =>
+      careTotal(_catalog, _qty.entries.map((e) => _line(e.key, e.value)));
 
   int get _itemCount => _qty.values.fold(0, (s, q) => s + q);
 
@@ -84,18 +112,23 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
     }
 
     final items = _qty.entries.map((e) {
-      final parts = e.key.split('|');
-      return {
-        'serviceId': parts[0],
-        if (parts.length > 1 && parts[1].isNotEmpty) 'garmentTypeId': parts[1],
-        'quantity': e.value,
-      };
+      final line = _line(e.key, e.value);
+      final item = careItemPayload(
+        catalog: _catalog,
+        serviceId: line.serviceId,
+        garmentTypeId: line.garmentTypeId,
+        quantity: e.value,
+        levelCode: line.levelCode,
+      );
+      if (line.garmentTypeId == null) item.remove('garmentTypeId');
+      return item;
     }).toList();
 
     final payload = <String, dynamic>{
       'customerName': name,
       'customerPhone': phone,
       'items': items,
+      if (_hasLevelledLines && _level != null) 'careLevel': _level,
       'returnMethod': _returnMethod,
       'paidNow': _paidNow,
       if (_paidNow) 'paymentMethod': _payMethod,
@@ -175,9 +208,14 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
   /// Auto-generates the customer's confirmation message. The operator just taps
   /// send inside WhatsApp — nothing to type.
   String _whatsAppMessage(String orderNo, String name) {
-    final items = _qty.entries
-        .map((e) => '- ${e.value}× ${_meta[e.key]?.label ?? 'Item'}')
-        .join('\n');
+    final items = _qty.entries.map((e) {
+      final level = _line(e.key, e.value).levelCode;
+      final levelName = level == null
+          ? null
+          : _catalog[e.key.split('|')[0]]?.level(level)?.name;
+      return '- ${e.value}× ${_meta[e.key]?.label ?? 'Item'}'
+          '${levelName == null ? '' : ' ($levelName)'}';
+    }).join('\n');
     final total = '₹${_total.toStringAsFixed(0)}';
     final payLine = _paidNow
         ? 'Payment: Paid at counter ✅'
@@ -441,6 +479,7 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
           );
         }
         final services = snap.data!;
+        _syncCatalog(services);
         return Column(
           children: services.map((s) {
             final sid = s['id'] as String;
@@ -467,6 +506,14 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  if (_catalog.serviceHasLevels(sid)) ...[
+                    CareLevelSelector(
+                      levels: _catalog[sid]!.levels,
+                      selected: _level,
+                      onChanged: (code) => setState(() => _level = code),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   ...(garments.isEmpty
                       ? [_garmentRow('$sid|', sname, basePrice)]
                       : garments.map((g) {
@@ -488,6 +535,20 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
 
   Widget _garmentRow(String key, String label, double price) {
     final q = _qty[key] ?? 0;
+    // Shown at the chosen level for levelled services; [price] (plain) is
+    // what's stored and used when there's no level.
+    final shown = careUnitPrice(
+      _catalog,
+      CareLine(
+        serviceId: key.split('|')[0],
+        garmentTypeId: key.split('|').length > 1 && key.split('|')[1].isNotEmpty
+            ? key.split('|')[1]
+            : null,
+        quantity: 1,
+        levelCode: _catalog.serviceHasLevels(key.split('|')[0]) ? _level : null,
+        fallbackPrice: price,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -499,7 +560,7 @@ class _CounterOrderScreenState extends ConsumerState<CounterOrderScreen> {
             ),
           ),
           Text(
-            '₹${price.toStringAsFixed(0)}',
+            '₹${shown.toStringAsFixed(0)}',
             style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
           ),
           const SizedBox(width: 12),

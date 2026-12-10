@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/care/care_levels.dart';
+
 class FacilityOrderModel {
   final String id;
   final String orderNumber;
@@ -33,6 +35,12 @@ class FacilityOrderModel {
   final DateTime? outForDeliveryAt;
   final DateTime? deliveredAt;
 
+  // Care level ("regular" | "premium" | "express"); null on older orders.
+  final String? careLevelCode;
+  final String? careLevelName;
+  // Promised turnaround for the level; null = standard/express hours.
+  final int? careTurnaroundHours;
+
   FacilityOrderModel({
     required this.id,
     required this.orderNumber,
@@ -59,6 +67,9 @@ class FacilityOrderModel {
     this.readyAt,
     this.outForDeliveryAt,
     this.deliveredAt,
+    this.careLevelCode,
+    this.careLevelName,
+    this.careTurnaroundHours,
   });
 
   /// Parsed [pickupDate], or null if missing / malformed.
@@ -109,6 +120,9 @@ class FacilityOrderModel {
       readyAt: _ts(json['readyAt']),
       outForDeliveryAt: _ts(json['outForDeliveryAt']),
       deliveredAt: _ts(json['deliveredAt']),
+      careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
+      careLevelName: _optString(json['careLevelName']),
+      careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
     );
   }
 }

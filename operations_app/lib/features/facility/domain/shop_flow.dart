@@ -223,13 +223,18 @@ final turnaroundHoursProvider = FutureProvider<TurnaroundHours>((ref) async {
   }
 });
 
-/// When the order was promised back: pickup time + standard/express hours.
+/// When the order was promised back: pickup time + the care level's
+/// turnaround hours when the order has one, else standard/express hours.
 /// Null before pickup (pickup lateness is shown separately) or when the API
 /// didn't send timestamps.
 DateTime? promisedBy(FacilityOrderModel o, TurnaroundHours h) {
   final base = o.pickupCompletedAt ?? o.facilityReceivedAt;
   if (base == null) return null;
-  return base.add(Duration(hours: o.isExpressDelivery ? h.express : h.standard));
+  final careHours = o.careTurnaroundHours;
+  final hours = careHours != null && careHours > 0
+      ? careHours
+      : (o.isExpressDelivery ? h.express : h.standard);
+  return base.add(Duration(hours: hours));
 }
 
 bool _finished(FacilityOrderModel o) =>

@@ -85,13 +85,17 @@ class RiderRepository {
   /// Submit items collected at pickup. Replaces the order's item list and
   /// recalculates the bill server-side. Used for "skip count" orders where
   /// the customer left the count to the rider.
+  ///
+  /// [careLevel] is the care level switched to at the door; omit it to keep
+  /// the level the customer booked (lines may carry their own `careLevel`).
   Future<void> submitItems(
     String assignmentId,
-    List<Map<String, dynamic>> items,
-  ) async {
+    List<Map<String, dynamic>> items, {
+    String? careLevel,
+  }) async {
     await _dio.patch(
       '/api/riders/me/job/$assignmentId/items',
-      data: {'items': items},
+      data: {'items': items, 'careLevel': ?careLevel},
     );
   }
 

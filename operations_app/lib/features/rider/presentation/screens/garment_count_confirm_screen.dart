@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/rider/data/rider_repository.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
@@ -48,9 +50,81 @@ class _GarmentCountConfirmScreenState
   String _searchQuery = '';
   String? _selectedServiceId;
 
+  // ── Care level (Regular / Premium / Express) ────────────────────────────────
+  // Catalogue view for level prices, parsed once from _servicesFuture.
+  CareCatalog _catalog = const CareCatalog({});
+  List<Map<String, dynamic>>? _catalogSource;
+  // Level the customer booked (null on older orders).
+  String? _bookedLevel;
+  String? _bookedLevelName;
+  // Level switched to at the door; null = keep the booked level.
+  String? _switchedLevel;
+
+  String? get _orderLevel => _switchedLevel ?? _bookedLevel;
+
+  void _syncCatalog(List<Map<String, dynamic>> services) {
+    if (identical(services, _catalogSource)) return;
+    _catalogSource = services;
+    _catalog = CareCatalog.fromServices(services);
+  }
+
+  String? _lineLevel(_BuilderItem item) => effectiveLineLevel(
+    catalog: _catalog,
+    serviceId: item.serviceId,
+    lineLevel: item.careLevelCode,
+    orderLevel: _bookedLevel,
+    orderLevelOverride: _switchedLevel,
+  );
+
+  CareLine _careLine(String key, _BuilderItem item) => CareLine(
+    serviceId: item.serviceId,
+    garmentTypeId: item.garmentTypeId,
+    quantity: _builderQty[key] ?? 0,
+    levelCode: _lineLevel(item),
+    fallbackPrice: item.pricePerPiece,
+  );
+
+  Iterable<CareLine> get _careLines =>
+      _builderItems.entries.map((e) => _careLine(e.key, e.value));
+
+  /// Counted lines whose service has care levels.
+  bool get _hasLevelledLines => _builderItems.entries.any(
+    (e) =>
+        (_builderQty[e.key] ?? 0) > 0 &&
+        _catalog.serviceHasLevels(e.value.serviceId),
+  );
+
+  double _unitPrice(_BuilderItem item) => careUnitPrice(
+    _catalog,
+    CareLine(
+      serviceId: item.serviceId,
+      garmentTypeId: item.garmentTypeId,
+      quantity: 1,
+      levelCode: _lineLevel(item),
+      fallbackPrice: item.pricePerPiece,
+    ),
+  );
+
+  CareLevel? _catalogLevel(String? code) {
+    final c = normalizeCareLevelCode(code);
+    if (c == null) return null;
+    for (final l in _catalog.levels) {
+      if (l.code == c) return l;
+    }
+    return null;
+  }
+
+  String _levelName(String? code) =>
+      _catalogLevel(code)?.name ??
+      (normalizeCareLevelCode(code) == _bookedLevel ? _bookedLevelName : null) ??
+      careLevelTagText(code) ??
+      '';
+
   void _initItemBuilder(AssignmentModel job) {
     if (_initialized) return;
     _initialized = true;
+    _bookedLevel = job.order?.careLevelCode;
+    _bookedLevelName = job.order?.careLevelName;
     for (final item in job.order?.items ?? const <AssignmentItemModel>[]) {
       final garmentId = item.garmentTypeId;
       if (garmentId == null || garmentId.isEmpty || item.serviceId.isEmpty) {
@@ -68,6 +142,7 @@ class _GarmentCountConfirmScreenState
         garmentName: item.garmentTypeName,
         treatmentName: item.treatmentName,
         pricePerPiece: item.pricePerPiece,
+        careLevelCode: item.careLevelCode,
       );
     }
   }
@@ -191,6 +266,7 @@ class _GarmentCountConfirmScreenState
                 );
               }
               final services = snap.data!;
+              _syncCatalog(services);
               final visibleServices = _visibleServices(services);
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
@@ -203,6 +279,10 @@ class _GarmentCountConfirmScreenState
                     BagPhotosSection(assignmentId: widget.assignmentId),
                     const SizedBox(height: 16),
                     _buildAwaitingHeader(job.order?.isAwaitingCount == true),
+                    if (_bookedLevel != null) ...[
+                      const SizedBox(height: 10),
+                      _buildCareInfo(),
+                    ],
                     const SizedBox(height: 16),
                     _buildSearchField(),
                     const SizedBox(height: 12),
@@ -228,6 +308,11 @@ class _GarmentCountConfirmScreenState
                       ...visibleServices.map(_buildServiceCard),
                     const SizedBox(height: 16),
                     _buildBuilderTotal(),
+                    if (_catalog.anyLevels &&
+                        (_hasLevelledLines || _bookedLevel != null)) ...[
+                      const SizedBox(height: 12),
+                      _buildLevelSwitch(),
+                    ],
                   ],
                 ),
               );
@@ -434,9 +519,16 @@ class _GarmentCountConfirmScreenState
           final item = entry.value;
           final qty = _builderQty[entry.key] ?? 0;
           final original = _originalBuilderQty[entry.key] ?? 0;
+          final lineLevel = _lineLevel(item);
           final detail = [
             item.serviceName,
-            if (item.treatmentName != null) item.treatmentName!,
+            // The level name replaces the booked treatment text (which held
+            // the old level name) for levelled lines.
+            if (lineLevel != null)
+              _levelName(lineLevel)
+            else if (item.treatmentName != null)
+              item.treatmentName!,
+            '\u{20B9}${_unitPrice(item).toStringAsFixed(0)}/pc',
           ].join(' · ');
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -629,9 +721,19 @@ class _GarmentCountConfirmScreenState
     final gid = garment['id'] as String? ?? '';
     final gname = garment['name'] as String? ?? '';
     final priceOverride = (garment['priceOverride'] as num?)?.toDouble();
-    final price = priceOverride ?? servicePrice;
+    final plainPrice = priceOverride ?? servicePrice;
     final key = '$serviceId|$gid|';
     final qty = _builderQty[key] ?? 0;
+    // Shown at the order's level for levelled services; plain otherwise.
+    final level = _catalog.serviceHasLevels(serviceId) ? _orderLevel : null;
+    final price = level == null
+        ? plainPrice
+        : _catalog.price(
+            serviceId: serviceId,
+            garmentTypeId: gid,
+            levelCode: level,
+            fallback: plainPrice,
+          );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -646,7 +748,9 @@ class _GarmentCountConfirmScreenState
                   style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
                 ),
                 Text(
-                  '\u{20B9}${price.toStringAsFixed(0)} each',
+                  level == null
+                      ? '\u{20B9}${price.toStringAsFixed(0)} each'
+                      : '\u{20B9}${price.toStringAsFixed(0)} each · ${_levelName(level)}',
                   style: TextStyle(
                     fontSize: 11,
                     color: AppColors.textSecondary,
@@ -665,7 +769,7 @@ class _GarmentCountConfirmScreenState
               gid,
               serviceName,
               gname,
-              price,
+              plainPrice,
             ),
           ),
           SizedBox(
@@ -690,7 +794,7 @@ class _GarmentCountConfirmScreenState
               gid,
               serviceName,
               gname,
-              price,
+              plainPrice,
             ),
           ),
         ],
@@ -739,7 +843,7 @@ class _GarmentCountConfirmScreenState
         _builderItems.remove(key);
       } else {
         _builderQty[key] = qty;
-        _builderItems[key] = _BuilderItem(
+        _builderItems[key] = _builderItems[key] ?? _BuilderItem(
           serviceId: serviceId,
           garmentTypeId: garmentId,
           serviceName: serviceName,
@@ -753,13 +857,7 @@ class _GarmentCountConfirmScreenState
   }
 
   int get _builderTotalPieces => _builderQty.values.fold(0, (s, v) => s + v);
-  double get _builderTotalAmount {
-    double total = 0;
-    _builderItems.forEach((key, item) {
-      total += item.pricePerPiece * (_builderQty[key] ?? 0);
-    });
-    return total;
-  }
+  double get _builderTotalAmount => careTotal(_catalog, _careLines);
 
   Widget _buildBuilderTotal() {
     final pieces = _builderTotalPieces;
@@ -777,7 +875,9 @@ class _GarmentCountConfirmScreenState
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$pieces ${pieces == 1 ? 'piece' : 'pieces'}',
+              _orderLevel != null && _hasLevelledLines
+                  ? '$pieces ${pieces == 1 ? 'item' : 'items'} · ${_levelName(_orderLevel)}'
+                  : '$pieces ${pieces == 1 ? 'piece' : 'pieces'}',
               style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 14,
@@ -793,6 +893,133 @@ class _GarmentCountConfirmScreenState
               fontWeight: FontWeight.w700,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  static const _gold = Color(0xFFB7791F);
+
+  /// "Customer chose Premium (₹22/pc). Count the bag with them."
+  Widget _buildCareInfo() {
+    final level = _catalogLevel(_bookedLevel);
+    final rate = level?.pricePerPiece ?? level?.fromPrice;
+    final name = _levelName(_bookedLevel);
+    final rateText = rate == null ? '' : ' (\u{20B9}${rate.toStringAsFixed(0)}/pc)';
+    final switched = _switchedLevel != null && _switchedLevel != _bookedLevel;
+    return Container(
+      key: const ValueKey('care-info'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          CareLevelTag(code: _bookedLevel, large: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              switched
+                  ? 'Customer chose $name$rateText. Now billing ${_levelName(_switchedLevel)}.'
+                  : 'Customer chose $name$rateText. Count the bag with them.',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Gold box: "Customer prefers Regular? Switch to Regular · ₹229" for each
+  /// other level. Switching re-prices the levelled lines and is sent with the
+  /// items; the customer still approves the bill as before.
+  Widget _buildLevelSwitch() {
+    final current = _orderLevel;
+    final options = _catalog.levels.where((l) => l.code != current).toList();
+    if (options.isEmpty) return const SizedBox.shrink();
+    final lines = _careLines.toList();
+    return Container(
+      key: const ValueKey('care-switch'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6C344).withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _gold.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (current == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'No care level on this order. Bill at a level only if the customer asks.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              ),
+            ),
+          for (final l in options)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l.code == _bookedLevel
+                          ? 'Back to what the customer chose?'
+                          : 'Customer prefers ${l.name}?',
+                      style: const TextStyle(
+                        color: _gold,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: OutlinedButton(
+                      key: ValueKey('care-switch-${l.code}'),
+                      onPressed: () => setState(() {
+                        _switchedLevel = l.code == _bookedLevel ? null : l.code;
+                      }),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _gold,
+                        side: BorderSide(color: _gold.withValues(alpha: 0.6)),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: Text(
+                        _hasLevelledLines
+                            ? 'Switch to ${l.name} \u00B7 \u{20B9}${careTotal(_catalog, lines, atLevel: l.code).toStringAsFixed(0)}'
+                            : 'Switch to ${l.name}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          // Older order without a level: let the rider undo a pick.
+          if (_bookedLevel == null && _switchedLevel != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const ValueKey('care-switch-none'),
+                onPressed: () => setState(() => _switchedLevel = null),
+                child: const Text('Keep usual prices (no level)'),
+              ),
+            ),
         ],
       ),
     );
@@ -867,18 +1094,22 @@ class _GarmentCountConfirmScreenState
     final messenger = ScaffoldMessenger.of(context);
     try {
       final items = _builderItems.entries.map((e) {
-        return {
-          'serviceId': e.value.serviceId,
-          'garmentTypeId': e.value.garmentTypeId,
-          if (e.value.serviceTreatmentId != null)
-            'serviceTreatmentId': e.value.serviceTreatmentId,
-          'quantity': _builderQty[e.key],
-        };
+        return careItemPayload(
+          catalog: _catalog,
+          serviceId: e.value.serviceId,
+          garmentTypeId: e.value.garmentTypeId,
+          serviceTreatmentId: e.value.serviceTreatmentId,
+          quantity: _builderQty[e.key] ?? 0,
+          levelCode: _lineLevel(e.value),
+        );
       }).toList();
 
-      await ref
-          .read(riderRepositoryProvider)
-          .submitItems(widget.assignmentId, items);
+      await ref.read(riderRepositoryProvider).submitItems(
+        widget.assignmentId,
+        items,
+        // Only when switched at the door; omitted keeps the booked level.
+        careLevel: _switchedLevel,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -1250,6 +1481,8 @@ class _GarmentCountConfirmScreenState
                 if (entry.value.serviceTreatmentId != null)
                   'serviceTreatmentId': entry.value.serviceTreatmentId,
                 'quantity': _counts[entry.key],
+                if (entry.value.careLevelCode != null)
+                  'careLevel': entry.value.careLevelCode,
               },
             )
             .toList();
@@ -1287,6 +1520,8 @@ class _BuilderItem {
   final String? serviceTreatmentId;
   final String? treatmentName;
   final double pricePerPiece;
+  // Level the line was booked at (null for new lines / no levels).
+  final String? careLevelCode;
 
   const _BuilderItem({
     required this.serviceId,
@@ -1296,5 +1531,6 @@ class _BuilderItem {
     this.serviceTreatmentId,
     this.treatmentName,
     required this.pricePerPiece,
+    this.careLevelCode,
   });
 }
