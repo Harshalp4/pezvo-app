@@ -175,13 +175,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         'subtotal': f.subtotal,
         'skip_items': f.isSkippingItems,
       });
-      // Ask about ironing as soon as the summary opens, not only on Confirm.
-      ref
-          .read(bookableServicesProvider.future)
-          .then((_) {
-            if (mounted) _confirmIroningChoice();
-          })
-          .catchError((_) {});
     });
   }
 
@@ -1008,6 +1001,16 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                     // Skip-items flow: show a placeholder explaining the
                     // rider will count at pickup, plus a tap-target to add
                     // items now if the customer wants an exact estimate.
+                    // A plain message about ironing (the level modal only
+                    // opens on Confirm pickup).
+                    if (careService != null && careService.hasCareLevels)
+                      _IroningNotice(
+                        included: ironing != null,
+                        levelName:
+                            ironing == null
+                                ? null
+                                : flowState.careLevelFor(ironing)?.name,
+                      ),
                     // Ironing level: always visible, tap to change.
                     if (ironing != null &&
                         flowState.careLevelFor(ironing) != null)
@@ -3510,6 +3513,62 @@ class _PickupCareCard extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: c.textSecondary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One line at the top of the order details so nobody is unsure about
+/// ironing: what level it will be, or that ironing isn't in this order.
+class _IroningNotice extends StatelessWidget {
+  const _IroningNotice({required this.included, this.levelName});
+
+  final bool included;
+  final String? levelName;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text =
+        included
+            ? 'Ironing in this order: ${levelName ?? 'choose a level'}. '
+                'Care levels are for ironing only. You\'ll confirm the level '
+                'before booking.'
+            : 'Ironing is not included in this order. Your clothes come back '
+                'cleaned as listed, not ironed.';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: included ? c.primary.withValues(alpha: .08) : c.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: included ? c.primary.withValues(alpha: .35) : c.border,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              included ? Icons.iron_outlined : Icons.info_outline,
+              size: 20,
+              color: c.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: c.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
