@@ -10,8 +10,6 @@ using Pezvo.API.Application.Interfaces;
 using Pezvo.API.Application.Services;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Infrastructure.Data;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
 
 /// <summary>
 /// Admin management of app/website banners: create, schedule, pause, upload
@@ -129,53 +127,9 @@ public static class AdminBannerEndpoints
         });
 
         // Upload one media file. Form fields: file, kind = image | wide | video.
-        group.MapPost("/upload", async (HttpRequest request, IAzureBlobService blob, ILogger<Program> log) =>
-        {
-            if (!request.HasFormContentType)
-                return Results.BadRequest(ApiResponse.Fail("Expected multipart form data"));
-            var form = await request.ReadFormAsync();
-            var file = form.Files.GetFile("file");
-            var kind = (form["kind"].FirstOrDefault() ?? "image").Trim().ToLowerInvariant();
-            if (file == null || file.Length == 0)
-                return Results.BadRequest(ApiResponse.Fail("Choose a file to upload"));
-            if (kind is not ("image" or "wide" or "video"))
-                return Results.BadRequest(ApiResponse.Fail("kind must be image, wide or video"));
-
-            var contentType = (file.ContentType ?? string.Empty).ToLowerInvariant();
-
-            if (kind == "video")
-            {
-                if (!BannerPolicy.VideoContentTypes.Contains(contentType))
-                    return Results.BadRequest(ApiResponse.Fail("Video must be MP4 or WebM"));
-                if (file.Length > BannerPolicy.MaxVideoBytes)
-                    return Results.BadRequest(ApiResponse.Fail($"Video must be under {BannerPolicy.MaxVideoBytes / 1024 / 1024} MB. Keep clips to about 6 seconds, silent."));
-                using var stream = file.OpenReadStream();
-                var url = await blob.UploadMediaAsync(stream, file.FileName, contentType, Folder, BannerPolicy.MaxVideoBytes, BannerPolicy.VideoContentTypes);
-                return Results.Ok(ApiResponse<BannerUploadResponse>.Ok(new BannerUploadResponse(url, kind, contentType, file.Length, null, null)));
-            }
-
-            if (!BannerPolicy.ImageContentTypes.Contains(contentType))
-                return Results.BadRequest(ApiResponse.Fail("Image must be JPG, PNG or WebP"));
-            if (file.Length > BannerPolicy.MaxImageBytes)
-                return Results.BadRequest(ApiResponse.Fail($"Image must be under {BannerPolicy.MaxImageBytes / 1024 / 1024} MB. Aim for 300 KB."));
-
-            using var input = file.OpenReadStream();
-            using var image = await Image.LoadAsync(input);
-            if (image.Width > BannerPolicy.MaxImageWidth)
-            {
-                var ratio = (double)BannerPolicy.MaxImageWidth / image.Width;
-                image.Mutate(x => x.Resize(BannerPolicy.MaxImageWidth, (int)Math.Round(image.Height * ratio)));
-            }
-            using var output = new MemoryStream();
-            var format = image.Metadata.DecodedImageFormat ?? SixLabors.ImageSharp.Formats.Jpeg.JpegFormat.Instance;
-            await image.SaveAsync(output, format);
-            output.Position = 0;
-            var outType = format.DefaultMimeType;
-            var name = Path.ChangeExtension(file.FileName, format.FileExtensions.First());
-            var imageUrl = await blob.UploadMediaAsync(output, name, outType, Folder, BannerPolicy.MaxImageBytes * 2, BannerPolicy.ImageContentTypes);
-            log.LogInformation("Banner media uploaded ({Kind}, {Bytes} bytes)", kind, output.Length);
-            return Results.Ok(ApiResponse<BannerUploadResponse>.Ok(new BannerUploadResponse(imageUrl, kind, outType, output.Length, image.Width, image.Height)));
-        }).DisableAntiforgery();
+        group.MapPost("/upload", (HttpRequest request, IAzureBlobService blob, ILogger<Program> log) =>
+            MediaUpload.HandleAsync(request, blob, log, Folder, MediaUpload.BannerKinds))
+            .DisableAntiforgery();
 
         return group;
     }

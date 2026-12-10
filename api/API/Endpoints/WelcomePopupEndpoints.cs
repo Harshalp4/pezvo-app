@@ -25,7 +25,7 @@ public static class WelcomePopupEndpoints
             .RequireAuthorization();
 
         // Should this user see the popup now? Returns { show, ...content }.
-        group.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, AppDbContext db, IWalletService wallet) =>
+        group.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, AppDbContext db, IWalletService wallet, IAzureBlobService blob) =>
         {
             var userId = principal.GetUserId();
             var cfg = await LoadConfigAsync(db);
@@ -84,13 +84,23 @@ public static class WelcomePopupEndpoints
                 Str(cfg, "welcome_popup_title", ""), Str(cfg, "welcome_popup_message", ""),
                 Str(cfg, "welcome_popup_coupon_code", ""), credited);
 
+            var media = ResolveMedia(cfg);
+
             return Results.Ok(ApiResponse<object>.Ok(new
             {
                 show = true,
                 title = content.Title,
                 message = content.Message,
                 emoji = Str(cfg, "welcome_popup_emoji", "🎉"),
-                imageUrl = Str(cfg, "welcome_popup_image_url", ""),
+                // Older apps only read imageUrl: picture / YouTube thumbnail / "" (emoji).
+                imageUrl = AdminBannerEndpoints.Sign(media.LegacyImageUrl, blob),
+                // Newer apps: picture | video | youtube | none (+ media for that type).
+                mediaType = media.MediaType,
+                coverImageUrl = AdminBannerEndpoints.Sign(media.ImageUrl, blob),
+                videoUrl = AdminBannerEndpoints.Sign(media.VideoUrl, blob),
+                youtubeUrl = media.YoutubeUrl,
+                youtubeId = media.YoutubeId,
+                youtubeThumbnailUrl = media.YoutubeThumbnailUrl,
                 celebration = Str(cfg, "welcome_popup_celebration", "confetti"),
                 rewardText = content.RewardText,
                 couponCode = content.CouponCode,
@@ -124,8 +134,9 @@ public static class WelcomePopupEndpoints
             .WithTags("Admin Welcome Popup")
             .RequireAuthorization("AdminOnly");
 
-        group.MapPost("/preview", async (WelcomePopupPreviewRequest req, AppDbContext db, IWalletService wallet) =>
+        group.MapPost("/preview", async (WelcomePopupPreviewRequest req, AppDbContext db, IWalletService wallet, IAzureBlobService blob) =>
         {
+            var media = WelcomePopupMedia.Resolve(req.MediaType, req.ImageUrl, req.VideoUrl, req.YoutubeUrl);
             var rules = await wallet.GetRulesAsync();
             var c = await WelcomePopupContent.BuildAsync(db, rules, "Riya",
                 req.Title ?? "", req.Message ?? "", req.CouponCode ?? "", null);
@@ -138,13 +149,38 @@ public static class WelcomePopupEndpoints
                 couponProblem = c.CouponProblem,
                 welcomeAmount = rules.WelcomeAmount,
                 welcomeExpiryDays = rules.WelcomeExpiryDays,
+                // Media as the app will get it; URLs signed so the admin browser can load them.
+                mediaType = media.MediaType,
+                imageUrl = AdminBannerEndpoints.Sign(media.ImageUrl, blob),
+                videoUrl = AdminBannerEndpoints.Sign(media.VideoUrl, blob),
+                youtubeId = media.YoutubeId,
+                youtubeThumbnailUrl = media.YoutubeThumbnailUrl,
+                youtubeUrlProblem = !string.IsNullOrWhiteSpace(req.YoutubeUrl)
+                    && WelcomePopupMedia.ParseYouTubeId(req.YoutubeUrl) == null
+                    ? "This doesn't look like a YouTube video link." : null,
             }));
         });
+
+        // Upload a picture (JPG/PNG/WebP) or video (MP4/WebM) for the popup.
+        // Same storage and limits as banners. Form fields: file, kind = image | video.
+        group.MapPost("/upload", (HttpRequest request, IAzureBlobService blob, ILogger<Program> log) =>
+            MediaUpload.HandleAsync(request, blob, log, "welcome-popup/", MediaUpload.PictureOrVideoKinds))
+            .DisableAntiforgery();
 
         return group;
     }
 
-    public record WelcomePopupPreviewRequest(string? Title, string? Message, string? CouponCode);
+    public record WelcomePopupPreviewRequest(
+        string? Title, string? Message, string? CouponCode,
+        string? MediaType = null, string? ImageUrl = null, string? VideoUrl = null, string? YoutubeUrl = null);
+
+    public static WelcomePopupMedia.Result ResolveMedia(IReadOnlyDictionary<string, string> cfg)
+    {
+        string Raw(string key) => cfg.TryGetValue(key, out var v) ? v : "";
+        return WelcomePopupMedia.Resolve(
+            Raw("welcome_popup_media_type"), Raw("welcome_popup_image_url"),
+            Raw("welcome_popup_video_url"), Raw("welcome_popup_youtube_url"));
+    }
 
     private static async Task<Dictionary<string, string>> LoadConfigAsync(AppDbContext db)
     {

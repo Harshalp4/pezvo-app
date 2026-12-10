@@ -50,7 +50,7 @@ public record BannerAdminDto(
     DateTime? UpdatedAt,
     string? AuditLog);
 
-public record BannerUploadResponse(string Url, string Kind, string ContentType, long Bytes, int? Width, int? Height);
+public record BannerUploadResponse(string Url, string Kind, string ContentType, long Bytes, int? Width, int? Height, string? PreviewUrl = null);
 
 public record BannerDailyStatDto(DateTime Date, string Surface, int Views, int Clicks);
 
