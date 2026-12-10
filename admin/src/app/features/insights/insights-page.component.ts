@@ -311,7 +311,19 @@ export class InsightsPageComponent implements OnInit {
 
   constructor(private http: HttpClient) {}
 
-  ngOnInit(): void { this.load(7); }
+  ngOnInit(): void { this.load(7); this.loadReadyHours(); }
+
+  /** Standard turnaround from Settings → Delivery times, used in the WhatsApp opener. */
+  readyHours = 48;
+  private loadReadyHours() {
+    this.http.get<{ data: Record<string, string> }>(`${environment.apiBaseUrl}/api/config`).subscribe({
+      next: (r) => {
+        const h = parseInt(r?.data?.['delivery_hours_standard'] ?? '', 10);
+        if (h > 0) this.readyHours = h;
+      },
+      error: () => {},
+    });
+  }
 
   load(d: number) {
     this.days.set(d);
@@ -340,7 +352,7 @@ export class InsightsPageComponent implements OnInit {
       checkout: `${hi}, this is Pezvo. We saw you were booking a pickup. Can we help you finish it?`,
       winback: `${hi}, this is Pezvo. It's been a while! Want us to pick up your laundry this week?`,
       visit: `${hi}, this is Pezvo. Thanks for checking the app! Want us to schedule a pickup for you?`,
-      firstvisit: `${hi}, welcome to Pezvo! Happy to help you book your first pickup. Free pickup and delivery, ready in 48 hours.`,
+      firstvisit: `${hi}, welcome to Pezvo! Happy to help you book your first pickup. Free pickup and delivery, ready in ${this.readyHours} hours.`,
     }[kind];
     return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
   }

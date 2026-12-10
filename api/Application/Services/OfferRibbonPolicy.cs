@@ -103,6 +103,33 @@ public static class OfferRibbonPolicy
         return null;
     }
 
+    /// <summary>
+    /// Placeholders filled from the linked coupon so ribbon wording can't drift
+    /// from the real offer: {discount} (20% / ₹50), {cap} (₹150), {min} (₹199),
+    /// {code}, {offer} (full sentence, e.g. "20% off up to ₹150 on your first order").
+    /// </summary>
+    public static readonly IReadOnlyList<string> PromoPlaceholders =
+        new[] { "{discount}", "{cap}", "{min}", "{code}", "{offer}" };
+
+    public static bool HasPromoPlaceholders(string? s) =>
+        !string.IsNullOrEmpty(s) && PromoPlaceholders.Any(s.Contains);
+
+    public static string? FillFromPromo(string? s, PromoCode p)
+    {
+        if (!HasPromoPlaceholders(s)) return s;
+        static string Rs(decimal v) => "₹" + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var discount = p.Type == Domain.Enums.RewardType.PercentDiscount
+            ? p.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%"
+            : Rs(p.Value);
+        return s!
+            .Replace("{discount}", discount)
+            .Replace("{cap}", p.MaxDiscountAmount is > 0 ? Rs(p.MaxDiscountAmount.Value) : "")
+            .Replace("{min}", p.MinOrderAmount > 0 ? Rs(p.MinOrderAmount) : "")
+            .Replace("{code}", p.Code)
+            .Replace("{offer}", WelcomePopupContent.DescribePromo(p))
+            .Trim();
+    }
+
     /// <summary>"paused" (inactive), "scheduled", "ended" or "live".</summary>
     public static string StatusOf(OfferRibbon r, DateTime nowUtc)
     {

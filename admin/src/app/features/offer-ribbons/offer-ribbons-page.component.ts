@@ -101,9 +101,9 @@ interface RibbonForm {
                 <input
                   [(ngModel)]="form.text"
                   maxlength="90"
-                  placeholder="20% off your first order, up to ₹150"
+                  placeholder="{discount} off your first order, up to {cap}"
                 />
-                <span class="hint">{{ form.text.length }}/90</span>
+                <span class="hint">{{ form.text.length }}/90 · {{ placeholderHint }}</span>
               </label>
               <div class="grid2">
                 <label>
@@ -161,14 +161,14 @@ interface RibbonForm {
               <div class="grid2" *ngIf="form.homeStyle === 'ticket'">
                 <label>
                   Ticket title
-                  <input [(ngModel)]="form.ticketTitle" maxlength="30" placeholder="20% OFF" />
+                  <input [(ngModel)]="form.ticketTitle" maxlength="30" placeholder="{discount} OFF" />
                 </label>
                 <label>
                   Ticket subtitle
                   <input
                     [(ngModel)]="form.ticketSubtitle"
                     maxlength="70"
-                    placeholder="First order · up to ₹150 · till 31 Dec"
+                    placeholder="First order · up to {cap} · till 31 Dec"
                   />
                 </label>
               </div>
@@ -179,7 +179,7 @@ interface RibbonForm {
               <div class="grid2">
                 <label>
                   Corner sash label (optional)
-                  <input [(ngModel)]="form.cornerLabel" maxlength="14" placeholder="SAVE 20%" />
+                  <input [(ngModel)]="form.cornerLabel" maxlength="14" placeholder="SAVE {discount}" />
                   <span class="hint">Leave empty for no sashes.</span>
                 </label>
                 <div class="checks-col" [class.dim]="!form.cornerLabel.trim()">
@@ -338,8 +338,8 @@ interface RibbonForm {
                       [style.color]="colors.fg"
                     >
                       <div class="t-main">
-                        <div class="t-title">{{ form.ticketTitle || 'OFFER' }}</div>
-                        <div class="t-sub">{{ form.ticketSubtitle || form.text || 'Ticket subtitle' }}</div>
+                        <div class="t-title">{{ fill(form.ticketTitle) || 'OFFER' }}</div>
+                        <div class="t-sub">{{ fill(form.ticketSubtitle) || fill(form.text) || 'Ticket subtitle' }}</div>
                       </div>
                       <div class="t-stub" [style.borderColor]="colors.accent">
                         <span>{{ previewCode || 'CLAIM' }}</span>
@@ -347,7 +347,7 @@ interface RibbonForm {
                     </div>
                     <ng-template #ribbonTpl>
                       <div class="ribbon" [style.background]="colors.bg" [style.color]="colors.fg">
-                        <span class="r-text">{{ form.text || 'Your offer text' }}</span>
+                        <span class="r-text">{{ fill(form.text) || 'Your offer text' }}</span>
                         <span class="r-code" *ngIf="previewCode" [style.borderColor]="colors.accent">{{ previewCode }}</span>
                         <span class="r-chip" *ngIf="countdownPreview" [style.borderColor]="colors.accent">{{ countdownPreview }}</span>
                       </div>
@@ -362,7 +362,7 @@ interface RibbonForm {
                     <div class="book-card">
                       <span>Book a pickup</span>
                       <div class="sash big" *ngIf="sashOn && form.cornerOnBookCard" [style.background]="colors.bg" [style.color]="colors.fg">
-                        {{ form.cornerLabel }}
+                        {{ fill(form.cornerLabel) }}
                       </div>
                     </div>
                     <div class="tiles">
@@ -370,7 +370,7 @@ interface RibbonForm {
                         <span>{{ s.emoji || '🧺' }}</span>
                         <small>{{ s.name }}</small>
                         <div class="sash" *ngIf="sashOn && sashOnService(s.id)" [style.background]="colors.bg" [style.color]="colors.fg">
-                          {{ form.cornerLabel }}
+                          {{ fill(form.cornerLabel) }}
                         </div>
                       </div>
                     </div>
@@ -384,7 +384,7 @@ interface RibbonForm {
                     <div class="svc-row" *ngFor="let s of previewServices">
                       <span>{{ s.emoji || '🧺' }} {{ s.name }}</span>
                       <div class="sash" *ngIf="sashOn && sashOnService(s.id)" [style.background]="colors.bg" [style.color]="colors.fg">
-                        {{ form.cornerLabel }}
+                        {{ fill(form.cornerLabel) }}
                       </div>
                     </div>
                   </ng-container>
@@ -740,6 +740,33 @@ export class OfferRibbonsPageComponent implements OnInit {
       new Date(p.expiresAt).getTime() > now &&
       (!p.startsAt || new Date(p.startsAt).getTime() <= now)
     );
+  }
+
+  readonly placeholderHint =
+    'Don’t type amounts: use {discount}, {cap}, {min}, {code} or {offer} and they are filled from the coupon.';
+
+  /** Same placeholder fill the API does (OfferRibbonPolicy.FillFromPromo). */
+  fill(t: string): string {
+    const p = this.selectedPromo;
+    if (!t || !/\{(discount|cap|min|code|offer)\}/.test(t)) return t;
+    if (!p) return t + ' (needs a live coupon)';
+    const rs = (v: number) => `₹${+v.toFixed(2)}`;
+    const discount = p.type === 'PercentDiscount' ? `${+p.value.toFixed(2)}%` : rs(p.value);
+    const scope = p.newCustomersOnly ? 'on your first order' : 'on your order';
+    const min = p.minOrderAmount > 0 ? ` (min order ${rs(p.minOrderAmount)})` : '';
+    const offer =
+      p.type === 'PercentDiscount'
+        ? `${discount} off${p.maxDiscountAmount ? ` up to ${rs(p.maxDiscountAmount)}` : ''} ${scope}${min}`
+        : p.type === 'FlatDiscount'
+          ? `${discount} off ${scope}${min}`
+          : p.type === 'FreeDelivery' ? `Free delivery ${scope}${min}` : '';
+    return t
+      .replace(/\{discount\}/g, discount)
+      .replace(/\{cap\}/g, p.maxDiscountAmount ? rs(p.maxDiscountAmount) : '')
+      .replace(/\{min\}/g, p.minOrderAmount > 0 ? rs(p.minOrderAmount) : '')
+      .replace(/\{code\}/g, p.code)
+      .replace(/\{offer\}/g, offer)
+      .trim();
   }
 
   promoSummary(p: PromoCode): string {

@@ -57,6 +57,13 @@ public static class OfferRibbonEndpoints
             {
                 PromoCode? promo = r.PromoCodeId != null && livePromos.TryGetValue(r.PromoCodeId.Value, out var p) ? p : null;
                 if (r.ActionType == OfferRibbonPolicy.ActionApplyCode && promo == null) continue;
+                // Wording with coupon placeholders needs the live coupon to fill them.
+                var usesPromo = OfferRibbonPolicy.HasPromoPlaceholders(r.Text)
+                    || OfferRibbonPolicy.HasPromoPlaceholders(r.TicketTitle)
+                    || OfferRibbonPolicy.HasPromoPlaceholders(r.TicketSubtitle)
+                    || OfferRibbonPolicy.HasPromoPlaceholders(r.CornerLabel);
+                if (usesPromo && promo == null) continue;
+                string? Fill(string? t) => promo == null ? t : OfferRibbonPolicy.FillFromPromo(t, promo);
 
                 var endsAt = r.EndsAt;
                 if (promo != null && (endsAt == null || promo.ExpiresAt < endsAt)) endsAt = promo.ExpiresAt;
@@ -65,7 +72,7 @@ public static class OfferRibbonEndpoints
                 {
                     r.Id,
                     Version = (r.UpdatedAt ?? r.CreatedAt).Ticks,
-                    r.Text,
+                    Text = Fill(r.Text),
                     Code = promo?.Code,
                     MinOrderAmount = promo?.MinOrderAmount,
                     MaxDiscountAmount = promo?.MaxDiscountAmount,
@@ -75,11 +82,11 @@ public static class OfferRibbonEndpoints
                     r.ActionValue,
                     r.Style,
                     r.HomeStyle,
-                    r.TicketTitle,
-                    r.TicketSubtitle,
+                    TicketTitle = Fill(r.TicketTitle),
+                    TicketSubtitle = Fill(r.TicketSubtitle),
                     Screens = OfferRibbonPolicy.SplitCsv(r.Screens),
                     r.ShowSideTab,
-                    r.CornerLabel,
+                    CornerLabel = Fill(r.CornerLabel),
                     CornerServiceIds = OfferRibbonPolicy.SplitCsv(r.CornerServiceIds),
                     r.CornerOnBookCard,
                     r.CornerOnRewardsCard,

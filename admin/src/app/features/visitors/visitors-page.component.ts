@@ -139,7 +139,20 @@ export class VisitorsPageComponent implements OnInit {
 
   constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router) {}
 
+  /** Standard turnaround from Settings → Delivery times, used in the WhatsApp opener. */
+  readyHours = 48;
+  private loadReadyHours() {
+    this.http.get<{ data: Record<string, string> }>(`${environment.apiBaseUrl}/api/config`).subscribe({
+      next: (r) => {
+        const h = parseInt(r?.data?.['delivery_hours_standard'] ?? '', 10);
+        if (h > 0) this.readyHours = h;
+      },
+      error: () => {},
+    });
+  }
+
   ngOnInit(): void {
+    this.loadReadyHours();
     const qp = this.route.snapshot.queryParamMap;
     if (qp.get('filter')) this.filter.set(qp.get('filter')!);
     this.load();
@@ -183,7 +196,7 @@ export class VisitorsPageComponent implements OnInit {
     const hi = name ? `Hi ${name.split(' ')[0]}` : 'Hi';
     const text = ordered
       ? `${hi}, this is Pezvo. Thanks for checking the app! Want us to schedule a pickup for you?`
-      : `${hi}, welcome to Pezvo! Happy to help you book your first pickup. Free pickup and delivery, ready in 48 hours.`;
+      : `${hi}, welcome to Pezvo! Happy to help you book your first pickup. Free pickup and delivery, ready in ${this.readyHours} hours.`;
     return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
   }
 

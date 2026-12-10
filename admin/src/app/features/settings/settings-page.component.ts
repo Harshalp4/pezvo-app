@@ -62,6 +62,20 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'turnaround', area: 'Operations',
+    title: 'Delivery times',
+    blurb: 'How long orders take. The customer app shows these numbers.',
+    groups: [
+      {
+        fields: [
+          { key: 'delivery_hours_standard', label: 'Standard orders back in', unit: 'hours', hint: 'Shown on Home, service pages and at checkout.', def: '48' },
+          { key: 'delivery_hours_specialty', label: 'Shoes, bags and specialty items back in', unit: 'hours', hint: '', def: '72' },
+          { key: 'delivery_hours_express', label: 'Express orders back in', unit: 'hours', hint: 'Express price is set in Money → Charges & GST.', def: '24' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'urgent', area: 'Operations',
     title: 'Urgent pickup',
     blurb: 'The "As soon as possible" pickup option at booking.',
@@ -118,7 +132,7 @@ const SECTIONS: Section[] = [
       {
         note: 'The wallet is used on the final bill. For rider-counts orders that is at pickup.',
         fields: [
-          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added at sign-up. 0 = stop.', def: '300' },
+          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added at sign-up and shown in the welcome popup. 0 = stop.', def: '300' },
           { key: 'welcome_wallet_expiry_days', label: 'Welcome money expires after', unit: 'days', hint: '0 = never.', def: '90' },
           { key: 'wallet_max_percent_per_order', label: 'Wallet pays up to', unit: '% of items', hint: '0 = no % limit.', def: '20' },
           { key: 'wallet_max_rupees_per_order', label: 'Wallet pays at most', unit: '₹ per order', hint: '0 = no ₹ limit.', def: '75' },
@@ -191,8 +205,8 @@ const SECTIONS: Section[] = [
         fields: [
           { key: 'home_rewards_ribbon_enabled', label: 'Show the rewards ribbon', type: ON_OFF, hint: 'Shows a waiting scratch card, today’s spin, or the text below.', def: 'true' },
           { key: 'home_ribbon_scratch_text', label: 'When a scratch card is waiting', type: 'text', wide: true, hint: '{n} becomes how many cards.', def: 'You have {n} scratch card(s) waiting', dependsOn: 'home_rewards_ribbon_enabled' },
-          { key: 'home_ribbon_spin_text', label: 'When today’s spin is ready', type: 'text', wide: true, hint: '', def: 'Your free spin is ready · win coins', dependsOn: 'home_rewards_ribbon_enabled' },
-          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: 'Blank hides the ribbon when there’s no spin or card.', def: 'Games, coins and your free 6th order', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_spin_text', label: 'When today’s spin is ready', type: 'text', wide: true, hint: 'Don’t type prizes here; the wheel shows them.', def: 'Your daily spin is ready', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: '{free_order} becomes e.g. “6th” from Rewards → Free order card. Blank hides the ribbon when there’s no spin or card.', def: 'Games, coins and your free {free_order} order', dependsOn: 'home_rewards_ribbon_enabled' },
         ],
       },
     ],
