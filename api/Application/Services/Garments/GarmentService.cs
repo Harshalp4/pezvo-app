@@ -75,7 +75,7 @@ public class GarmentService : IGarmentService
     private static string? EnrolBlock(Order o, string mode)
     {
         if (o.GarmentTrackingEnabled) return null;
-        if (mode == "off") return "Garment tags are switched off (Admin → Settings → Shop & riders).";
+        if (mode == "off") return "Garment tags are switched off (Admin → Settings → Garment barcode tags).";
         if (o.Status == OrderStatus.PickedUp) return null;
         if (o.Status == OrderStatus.InProcess &&
             (string.IsNullOrEmpty(o.FacilityStage) || o.FacilityStage == "AtFacility")) return null;
