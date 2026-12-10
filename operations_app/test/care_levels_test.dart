@@ -9,6 +9,7 @@ import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
 import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
 import 'package:pezvo_operations/features/garments/printing/tag_label_data.dart';
 import 'package:pezvo_operations/features/garments/printing/tspl.dart';
+import 'package:pezvo_operations/features/operator/domain/models/operator_order.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 
 const _ironId = '60000000-0000-0000-0000-000000000002';
@@ -172,6 +173,55 @@ void main() {
           'careLevelCode': 'express',
         }).careLevelCode,
         'express',
+      );
+    });
+  });
+
+  group('operator dashboard orders', () {
+    test('every source carries the care level for the card tag', () {
+      AssignmentModel a(String status) => AssignmentModel.fromJson({
+        'id': 'as1',
+        'type': 'Pickup',
+        'status': status,
+        'order': {
+          'id': 'o1',
+          'orderNumber': 'PZV-1',
+          'status': 'Confirmed',
+          'careLevelCode': 'Premium',
+        },
+      });
+      expect(
+        OperatorOrder.fromPickupAssignment(a('Accepted')).careLevelCode,
+        'premium',
+      );
+      expect(
+        OperatorOrder.fromAvailablePickup(a('Pending')).careLevelCode,
+        'premium',
+      );
+      expect(
+        OperatorOrder.fromDeliveryAssignment(a('Accepted')).careLevelCode,
+        'premium',
+      );
+      expect(
+        OperatorOrder.fromFacilityOrder(
+          FacilityOrderModel.fromJson({
+            'id': 'o1',
+            'orderNumber': 'PZV-1',
+            'status': 'Washing',
+            'careLevelCode': 'express',
+          }),
+        ).careLevelCode,
+        'express',
+      );
+      expect(
+        OperatorOrder.fromFacilityOrder(
+          FacilityOrderModel.fromJson({
+            'id': 'o1',
+            'orderNumber': 'PZV-1',
+            'status': 'Washing',
+          }),
+        ).careLevelCode,
+        isNull,
       );
     });
   });

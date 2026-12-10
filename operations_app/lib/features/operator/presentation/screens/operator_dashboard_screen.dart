@@ -22,6 +22,7 @@ import 'package:pezvo_operations/core/services/local_notifications_service.dart'
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/rider/presentation/screens/incoming_alert_screen.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/operator/domain/models/operator_order.dart';
@@ -907,7 +908,12 @@ class _OperatorDashboardScreenState
                 ),
                 const SizedBox(width: 6),
               ],
-              if (o.isExpressDelivery) ...[
+              if (o.careLevelCode != null) ...[
+                // Same REGULAR / PREMIUM / EXPRESS tag as rider jobs and
+                // the shop board.
+                CareLevelTag(code: o.careLevelCode),
+                const SizedBox(width: 6),
+              ] else if (o.isExpressDelivery) ...[
                 const PezvoChip(
                   label: 'EXPRESS',
                   color: PezvoChipColor.red,

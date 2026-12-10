@@ -75,6 +75,8 @@ class OperatorOrder {
 
   final bool isExpressDelivery;
   final bool isUrgent;
+  // Care level ("regular" | "premium" | "express"); null on older orders.
+  final String? careLevelCode;
   // Operational details surfaced on the dashboard card (available for pickup-
   // stage orders; null once on the facility floor).
   final String? pickupSlot; // e.g. "Today · 2–4 PM"
@@ -104,6 +106,7 @@ class OperatorOrder {
     this.facilityStage,
     this.isExpressDelivery = false,
     this.isUrgent = false,
+    this.careLevelCode,
     this.pickupSlot,
     this.area,
     this.addressLine,
@@ -163,6 +166,7 @@ class OperatorOrder {
       orderStatus: orderStatus,
       isExpressDelivery: order?.isExpressDelivery ?? false,
       isUrgent: order?.isUrgent ?? false,
+      careLevelCode: order?.careLevelCode,
       pickupSlot: order?.pickupSlotDisplay,
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
@@ -197,6 +201,7 @@ class OperatorOrder {
       orderStatus: a.order?.status ?? 'OutForDelivery',
       isExpressDelivery: a.order?.isExpressDelivery ?? false,
       isUrgent: a.order?.isUrgent ?? false,
+      careLevelCode: a.order?.careLevelCode,
       pickupSlot: a.order?.pickupSlotDisplay,
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
@@ -256,6 +261,7 @@ class OperatorOrder {
       facilityStage: stage,
       isExpressDelivery: o.isExpressDelivery,
       isUrgent: o.isUrgent,
+      careLevelCode: o.careLevelCode,
       updatedAt: o.statusUpdatedAt?.toLocal(),
       services: o.serviceNames.isEmpty ? null : o.serviceNames.join(', '),
       instructions: o.specialInstructions,
@@ -273,6 +279,7 @@ class OperatorOrder {
       orderStatus: a.order?.status ?? a.status,
       isExpressDelivery: a.order?.isExpressDelivery ?? false,
       isUrgent: a.order?.isUrgent ?? false,
+      careLevelCode: a.order?.careLevelCode,
       pickupSlot: a.order?.pickupSlotDisplay,
       area: a.address?.city,
       addressLine: _composeAddress(a.address),
