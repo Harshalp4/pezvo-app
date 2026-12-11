@@ -25,7 +25,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // All API-owned settings for the shell, cached for 5 minutes (ISR).
   const [config, { services }, festival, banners] = await Promise.all([getSiteConfig(), getServices(), getFestival(), getWebBanners()]);
   const leadServices = leadServiceOptions(services);
-  const organization = { "@context": "https://schema.org", "@type": "Organization", name: "PEZVO", url: site.url, logo: `${site.url}/brand/pezvo-logo-droplet.png`, slogan: site.promise, telephone: config.phones[0], ...(config.email ? { email: config.email } : {}) };
+  // Local laundry business. alternateName covers how people mistype the brand
+  // ("pezo", "peiso") so Google can tie those searches to Pezvo.
+  const organization = {
+    "@context": "https://schema.org", "@type": "DryCleaningOrLaundry", "@id": `${site.url}/#business`,
+    name: "PEZVO", alternateName: ["Pezvo", "Pezvo Laundry", "Pezvo Laundry & Dry Cleaning", "Pezo", "Peiso"],
+    url: site.url, logo: `${site.url}/brand/pezvo-logo-droplet.png`, image: `${site.url}/brand/pezvo-logo-droplet.png`,
+    slogan: site.promise, description: site.description, telephone: config.phones[0], ...(config.email ? { email: config.email } : {}),
+    address: { "@type": "PostalAddress", streetAddress: `${site.address.line1}, ${site.address.line2}`, addressLocality: `${site.address.locality}, ${site.address.city}`, addressRegion: "Maharashtra", postalCode: site.address.pincode, addressCountry: "IN" },
+    areaServed: ["Nerul", "Vashi", "Kharghar", "Panvel", "Navi Mumbai"].map((name) => ({ "@type": "Place", name })),
+    priceRange: "₹₹",
+    sameAs: ["https://play.google.com/store/apps/details?id=com.pezvo.customer"],
+  };
   return <html lang="en-IN"><body>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organization).replace(/</g, "\\u003c") }} />
     <a className="skip-link" href="#main">Skip to content</a>
