@@ -7,6 +7,7 @@ import { AuthService } from '../../core/auth.service';
 import { PermissionsService } from '../../core/permissions.service';
 import { NewLeadNotifierService } from '../../core/new-lead-notifier.service';
 import { ThemeChoice, ThemeService } from '../../core/theme.service';
+import { ReferralCheckCountService } from '../customers/referral-check-count.service';
 
 interface NavItem {
   label: string;
@@ -118,6 +119,7 @@ export class ShellComponent implements OnInit {
     public perms: PermissionsService,
     public leadNotify: NewLeadNotifierService,
     public theme: ThemeService,
+    public referralChecks: ReferralCheckCountService,
     private router: Router
   ) {}
 
@@ -162,15 +164,24 @@ export class ShellComponent implements OnInit {
       .subscribe(() => {
         this.content?.nativeElement.scrollTo({ top: 0, left: 0 });
         this.syncPath();
+        this.refreshReferralChecks();
       });
     this.syncPath();
 
     // Refresh permissions when the shell loads (drives nav + guards), then
     // start the global new-enquiry watcher so alerts fire on ANY page.
     this.perms.load().subscribe({
-      next: () => this.leadNotify.start(),
+      next: () => {
+        this.leadNotify.start();
+        this.refreshReferralChecks();
+      },
       error: () => this.leadNotify.start(),
     });
+  }
+
+  /** Badge on Customers: referrals waiting for an admin check. */
+  private refreshReferralChecks(): void {
+    if (this.perms.has('customers.view')) this.referralChecks.refresh();
   }
 
   /** Jump to the enquiries list from the toast/badge. */

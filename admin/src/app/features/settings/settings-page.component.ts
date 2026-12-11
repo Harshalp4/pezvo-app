@@ -333,6 +333,7 @@ const SECTIONS: Section[] = [
           { key: 'coins_per_rupee', label: 'Coins per ₹1', unit: 'coins', hint: '10 = one coin is worth ₹0.10.', def: '10' },
           { key: 'max_coin_redemption_percent', label: 'Coins can pay up to', unit: '% of bill', hint: 'Works on top of any offer.', def: '10' },
           { key: 'referral_bonus_coins', label: 'Share & earn bonus', unit: 'coins each', hint: 'Both people get it after the friend’s first delivered order.', def: '500', shows: ['Customer app'] },
+          { key: 'referral_requires_review', label: 'Check referrals before paying', type: ON_OFF, hint: 'On: when the friend’s first order is delivered, the reward waits in Customers → Referrals to check until you look at the friend’s mobile number and approve. Off: both people get the coins straight away.', def: 'true' },
           { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'One pickup slot a day earns bonus coins.', def: 'true', shows: ['Customer app'] },
           { key: 'golden_hour_coins', label: 'Golden hour bonus', unit: 'coins', hint: 'Whole number, 0–10000.', def: '20', dependsOn: 'golden_hour_enabled', shows: ['Customer app'] },
         ],

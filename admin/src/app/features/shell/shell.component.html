@@ -21,8 +21,8 @@
             <span class="nav-heading-name">{{ section.name }}</span>
             <span class="nav-heading-about">{{ section.about }}</span>
           </span>
-          @if (!isOpen(section.name) && section.name === 'Customers' && leadNotify.newCount() > 0) {
-            <span class="nav-badge">{{ leadNotify.newCount() }}</span>
+          @if (!isOpen(section.name) && section.name === 'Customers' && (leadNotify.newCount() + referralChecks.count()) > 0) {
+            <span class="nav-badge">{{ leadNotify.newCount() + referralChecks.count() }}</span>
           }
           <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
         </button>
@@ -44,6 +44,9 @@
             </span>
             @if (item.route === '/leads' && leadNotify.newCount() > 0) {
               <span class="nav-badge">{{ leadNotify.newCount() }}</span>
+            }
+            @if (item.route === '/customers' && referralChecks.count() > 0) {
+              <span class="nav-badge" title="Referrals to check">{{ referralChecks.count() }}</span>
             }
           </a>
         }

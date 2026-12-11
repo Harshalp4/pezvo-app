@@ -85,6 +85,32 @@ export interface StudentVerification {
   isStudentVerified: boolean;
 }
 
+/** One automatic pre-check on a referral (shown as a warning chip). */
+export interface ReferralCheckFlag {
+  code: 'phone_missing' | 'phone_invalid' | 'same_as_referrer' | 'phone_used_elsewhere' | 'same_device' | string;
+  label: string;
+}
+
+/** A referral in "Referrals to check" (GET /api/admin/referrals). */
+export interface ReferralCheck {
+  id: string;
+  status: 'Pending' | 'AwaitingCheck' | 'Completed' | 'Rejected' | 'Expired';
+  friendUserId: string;
+  friendName: string | null;
+  /** Full number for staff who can manage customers, masked otherwise. */
+  friendPhone: string | null;
+  referrerUserId: string;
+  referrerName: string | null;
+  firstOrderNumber: string | null;
+  firstOrderDeliveredAt: string | null;
+  createdAt: string;
+  awaitingCheckSince: string | null;
+  checkedAt: string | null;
+  rejectionReason: string | null;
+  coinsEarned: number;
+  flags: ReferralCheckFlag[];
+}
+
 export interface CustomerListQuery {
   page?: number;
   pageSize?: number;
@@ -164,6 +190,35 @@ export class CustomersService {
         `${environment.apiBaseUrl}/api/admin/student-verifications/${id}`,
         { approved, reviewNote }
       )
+      .pipe(map((r) => r.data));
+  }
+
+  /** status: AwaitingCheck (queue, oldest first), Completed, Rejected, Pending or all. */
+  referralChecks(status: string): Observable<ReferralCheck[]> {
+    return this.http
+      .get<ApiEnvelope<ReferralCheck[]>>(`${environment.apiBaseUrl}/api/admin/referrals`, {
+        params: new HttpParams().set('status', status),
+      })
+      .pipe(map((r) => r.data));
+  }
+
+  referralChecksCount(): Observable<number> {
+    return this.http
+      .get<ApiEnvelope<{ awaitingCheck: number }>>(`${environment.apiBaseUrl}/api/admin/referrals/count`)
+      .pipe(map((r) => r.data.awaitingCheck));
+  }
+
+  /** Pays both customers the referral coins. */
+  approveReferral(id: string): Observable<boolean> {
+    return this.http
+      .post<ApiEnvelope<boolean>>(`${environment.apiBaseUrl}/api/admin/referrals/${id}/approve`, {})
+      .pipe(map((r) => r.data));
+  }
+
+  /** No coins; both customers get the reason. */
+  rejectReferral(id: string, reason: string): Observable<boolean> {
+    return this.http
+      .post<ApiEnvelope<boolean>>(`${environment.apiBaseUrl}/api/admin/referrals/${id}/reject`, { reason })
       .pipe(map((r) => r.data));
   }
 
