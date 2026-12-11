@@ -88,10 +88,14 @@ class AuthRemoteDatasource {
   Future<AuthResponse> appleLogin(
     String identityToken, {
     String? fcmToken,
+    String? givenName,
+    String? familyName,
   }) async {
     final body = <String, dynamic>{
       'identityToken': identityToken,
       if (fcmToken != null) 'fcmToken': fcmToken,
+      if (givenName != null && givenName.isNotEmpty) 'givenName': givenName,
+      if (familyName != null && familyName.isNotEmpty) 'familyName': familyName,
     };
 
     final response = await _dio.post(ApiConstants.appleLogin, data: body);

@@ -34,8 +34,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   bool _profileSaved = false;
   String? _errorMessage;
 
+  // Signed in with Apple: Apple already shared the name (or chose not to), so
+  // the name is never required here (App Review guideline 4).
+  bool _appleSignIn = false;
+  bool _nameFromAccount = false;
+
   bool get _canContinue =>
-      _nameController.text.trim().isNotEmpty &&
+      (_appleSignIn || _nameController.text.trim().isNotEmpty) &&
       _phoneController.text.trim().length == 10;
 
   @override
@@ -50,6 +55,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       final name = user.name ?? '';
       if (name.isNotEmpty && _nameController.text.trim().isEmpty) {
         _nameController.text = name;
+        _nameFromAccount = true;
       }
       final digits = user.phone.replaceAll(RegExp(r'\D'), '');
       if (digits.isNotEmpty && _phoneController.text.trim().isEmpty) {
@@ -57,6 +63,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             digits.length > 10 ? digits.substring(digits.length - 10) : digits;
       }
       setState(() {});
+    });
+    AppleSignInMemory.read().then((apple) {
+      if (mounted && apple) setState(() => _appleSignIn = true);
     });
     // A friend's Refer & Earn link (Android) carries their code: fill it in.
     InstallAttribution.referralCode().then((code) {
@@ -85,7 +94,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       _errorMessage = null;
     });
 
-    final name = _nameController.text.trim();
+    final typedName = _nameController.text.trim();
+    final name = typedName.isEmpty ? null : typedName;
     final phone = _phoneController.text.trim();
 
     final container = ProviderScope.containerOf(context);
@@ -216,46 +226,55 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
                         const SizedBox(height: 28),
 
-                        // ── Full Name field ──
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Full Name',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: context.colors.textSecondary,
+                        // Hidden when Apple already gave the name.
+                        if (!(_appleSignIn && _nameFromAccount)) ...[
+                          // ── Full Name field ──
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _appleSignIn
+                                  ? 'Full Name (optional)'
+                                  : 'Full Name',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: context.colors.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _nameController,
-                          focusNode: _nameFocusNode,
-                          keyboardType: TextInputType.name,
-                          textCapitalization: TextCapitalization.words,
-                          textInputAction: TextInputAction.next,
-                          onChanged: (_) => setState(() {}),
-                          onFieldSubmitted:
-                              (_) => _phoneFocusNode.requestFocus(),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Please enter your name';
-                            }
-                            if (value.trim().length < 2) {
-                              return 'Name must be at least 2 characters';
-                            }
-                            return null;
-                          },
-                          style: TextStyle(
-                            color: context.colors.textPrimary,
-                            fontSize: 14,
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _nameController,
+                            focusNode: _nameFocusNode,
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (_) => setState(() {}),
+                            onFieldSubmitted:
+                                (_) => _phoneFocusNode.requestFocus(),
+                            validator: (value) {
+                              if (_appleSignIn &&
+                                  (value == null || value.trim().isEmpty)) {
+                                return null;
+                              }
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Please enter your name';
+                              }
+                              if (value.trim().length < 2) {
+                                return 'Name must be at least 2 characters';
+                              }
+                              return null;
+                            },
+                            style: TextStyle(
+                              color: context.colors.textPrimary,
+                              fontSize: 14,
+                            ),
+                            cursorColor: context.colors.primary,
+                            decoration: _inputDecor('John Doe'),
                           ),
-                          cursorColor: context.colors.primary,
-                          decoration: _inputDecor('John Doe'),
-                        ),
 
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 16),
+                        ],
 
                         // ── Phone field (required) ──
                         Align(

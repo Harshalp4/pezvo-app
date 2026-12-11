@@ -182,11 +182,15 @@ class AuthRepository {
   Future<AuthResponse> loginWithApple(
     String identityToken, {
     String? fcmToken,
+    String? givenName,
+    String? familyName,
   }) async {
     try {
       final authResponse = await _datasource.appleLogin(
         identityToken,
         fcmToken: fcmToken,
+        givenName: givenName,
+        familyName: familyName,
       );
       await _saveTokens(authResponse.accessToken, authResponse.refreshToken);
       await _cacheUser(authResponse.user);

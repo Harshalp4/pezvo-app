@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/core/services/fcm_service.dart';
 import 'package:pezvo_app/features/auth/data/auth_repository.dart';
 import 'package:pezvo_app/features/auth/domain/models/user_model.dart';
@@ -35,16 +36,37 @@ class AuthState {
       status == AuthStatus.loading || status == AuthStatus.initial;
   bool get isUnauthenticated => status == AuthStatus.unauthenticated;
   bool get hasError => status == AuthStatus.error;
+  // Only the phone is compulsory (pickups need it). The name is asked for on
+  // the same screen but Apple sign-in users are never made to type it: Apple
+  // already shares it, and App Review rejects asking again.
   bool get needsProfileSetup =>
-      isAuthenticated &&
-      (user?.name == null ||
-          user!.name!.isEmpty ||
-          user?.phone == null ||
-          user!.phone.isEmpty);
+      isAuthenticated && (user?.phone == null || user!.phone.isEmpty);
 
   @override
   String toString() =>
       'AuthState(status: $status, user: ${user?.id}, error: $errorMessage)';
+}
+
+/// Remembers that this device signed in with Apple, so profile setup never
+/// demands a name Apple already gave (or chose not to give).
+class AppleSignInMemory {
+  AppleSignInMemory._();
+  static const _key = 'signed_in_with_apple';
+  static Future<void> remember(bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_key, value);
+    } catch (_) {}
+  }
+
+  static Future<bool> read() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_key) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 // ─── Auth Notifier ────────────────────────────────────────────────────────────
@@ -112,6 +134,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String otp, {
     String? fcmToken,
   }) async {
+    AppleSignInMemory.remember(false);
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
       final authResponse = await _repository.verifyEmailOtp(
@@ -138,6 +161,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Verify a Google ID token, get JWT + user.
   Future<void> loginWithGoogle(String idToken, {String? fcmToken}) async {
+    AppleSignInMemory.remember(false);
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
       final authResponse = await _repository.loginWithGoogle(
@@ -162,13 +186,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // ─── Login with Apple ─────────────────────────────────────────────────────────
 
   /// Verify an Apple identity token, get JWT + user.
-  Future<void> loginWithApple(String identityToken, {String? fcmToken}) async {
+  Future<void> loginWithApple(
+    String identityToken, {
+    String? fcmToken,
+    String? givenName,
+    String? familyName,
+  }) async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
       final authResponse = await _repository.loginWithApple(
         identityToken,
         fcmToken: fcmToken,
+        givenName: givenName,
+        familyName: familyName,
       );
+      await AppleSignInMemory.remember(true);
       state = AuthState(
         status: AuthStatus.authenticated,
         user: authResponse.user,
@@ -194,6 +226,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? name,
     String? email,
   }) async {
+    AppleSignInMemory.remember(false);
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
       final authResponse = await _repository.login(

@@ -644,18 +644,27 @@ public class AuthService : IAuthService
         if (string.IsNullOrEmpty(email))
             return Result<AuthResponse>.Unauthorized("Apple account has no email");
 
+        // Apple shares the name with the app, not in the token. Use it so the
+        // customer is never asked again for what Apple already gave us.
+        var appleName = string.Join(' ', new[] { request.GivenName, request.FamilyName }
+            .Select(n => n?.Trim()).Where(n => !string.IsNullOrEmpty(n)));
+        if (appleName.Length > 100) appleName = appleName[..100];
+
         var user = await _userRepo.FirstOrDefaultAsync(u => u.Email == email);
+        if (user != null && string.IsNullOrWhiteSpace(user.Name) && appleName.Length > 0)
+        {
+            user.Name = appleName;
+            await _userRepo.SaveChangesAsync();
+        }
         if (user == null)
         {
             user = new User
             {
                 Id = Guid.NewGuid(),
+                Name = appleName.Length > 0 ? appleName : null,
                 FirebaseUid = $"apple_{sub}",
                 Email = email,
                 EmailVerified = true,
-                // Apple returns the name only on the very first authorization via a
-                // separate field, not in the token. Leave Name null — profile setup
-                // collects it (along with the compulsory phone).
                 // Phone is collected later during profile setup and verified via
                 // WhatsApp; it stays "" (partial-index-filtered) until then.
                 Phone = string.Empty,

@@ -285,7 +285,11 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
       if (!mounted) return;
       final container = ProviderScope.containerOf(context);
       final authNotifier = container.read(authProvider.notifier);
-      await authNotifier.loginWithApple(idToken);
+      await authNotifier.loginWithApple(
+        idToken,
+        givenName: cred.givenName,
+        familyName: cred.familyName,
+      );
 
       if (!mounted) return;
       final authState = container.read(authProvider);

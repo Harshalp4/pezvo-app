@@ -11,7 +11,9 @@ public record LoginRequest(
 public record SendEmailOtpRequest(string Email);
 public record EmailLoginRequest(string Email, string Otp, string? FcmToken = null);
 public record GoogleLoginRequest(string IdToken, string? FcmToken = null);
-public record AppleLoginRequest(string IdentityToken, string? FcmToken = null);
+// GivenName/FamilyName: Apple gives the name to the app (only on the first
+// authorization), never in the token, so the app passes it along.
+public record AppleLoginRequest(string IdentityToken, string? FcmToken = null, string? GivenName = null, string? FamilyName = null);
 public record RefreshTokenRequest(string RefreshToken);
 public record AdminLoginRequest(string Username, string Password);
 public record AuthResponse(string AccessToken, string RefreshToken, UserProfileDto User, bool MustChangePassword = false);
