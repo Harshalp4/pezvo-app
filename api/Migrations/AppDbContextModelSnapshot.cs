@@ -210,6 +210,16 @@ namespace Pezvo.API.Migrations
                         },
                         new
                         {
+                            Id = new Guid("f8f7570b-d77c-b5d3-bd0d-29f40a480978"),
+                            Description = "Check the friend's mobile number in admin before paying the referral reward",
+                            IsActive = true,
+                            Key = "referral_requires_review",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "true",
+                            ValueType = "bool"
+                        },
+                        new
+                        {
                             Id = new Guid("0cb65619-72d7-fd58-d2ab-e899c53f268b"),
                             Description = "Percent of order earned as coins",
                             IsActive = true,
@@ -3135,11 +3145,23 @@ namespace Pezvo.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AwaitingCheckSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CheckedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("CoinsEarned")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FirstOrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("ReferralCode")
                         .IsRequired()
@@ -3152,6 +3174,10 @@ namespace Pezvo.API.Migrations
                     b.Property<Guid>("ReferrerUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -3161,6 +3187,8 @@ namespace Pezvo.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ReferredUserId");
+
+                    b.HasIndex("Status");
 
                     b.HasIndex("ReferrerUserId", "ReferredUserId")
                         .IsUnique();

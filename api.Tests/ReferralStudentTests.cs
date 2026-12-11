@@ -88,11 +88,20 @@ public class ReferralStudentDbTests
                 .ApplyReferralCodeAsync(friend, await CodeOfAsync(referrer))).IsSuccess);
 
         var notes = new RecordingNotifications();
-        await using (var db = _pg.NewContext())
-            await NewReferralService(db, notes).RewardReferralAsync(friend);
-        // A second delivery (or a retry) pays nothing more.
-        await using (var db = _pg.NewContext())
-            await NewReferralService(db, notes).RewardReferralAsync(friend);
+        // Automatic mode (the admin check switched off).
+        await ReferralSettings.SetRequiresReviewAsync(_pg, "false");
+        try
+        {
+            await using (var db = _pg.NewContext())
+                await NewReferralService(db, notes).RewardReferralAsync(friend);
+            // A second delivery (or a retry) pays nothing more.
+            await using (var db = _pg.NewContext())
+                await NewReferralService(db, notes).RewardReferralAsync(friend);
+        }
+        finally
+        {
+            await ReferralSettings.SetRequiresReviewAsync(_pg, "true");
+        }
 
         await using var check = _pg.NewContext();
         var bonus = int.Parse((await check.AppConfigs.SingleAsync(c => c.Key == "referral_bonus_coins")).Value);

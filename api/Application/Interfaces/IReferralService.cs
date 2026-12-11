@@ -8,5 +8,10 @@ public interface IReferralService
     Task<Result<ReferralStatsDto>> GetReferralStatsAsync(Guid userId);
     Task<Result<bool>> ApplyReferralCodeAsync(Guid userId, string referralCode);
     Task<Result<List<ReferralHistoryDto>>> GetReferralHistoryAsync(Guid userId);
-    Task RewardReferralAsync(Guid referredUserId);
+    /// <summary>The friend's first order was delivered: pay, or wait for an admin check.</summary>
+    Task RewardReferralAsync(Guid referredUserId, Guid? orderId = null);
+    Task<Result<bool>> ApproveReferralAsync(Guid referralId, Guid adminUserId);
+    Task<Result<bool>> RejectReferralAsync(Guid referralId, Guid adminUserId, string? reason);
+    Task<int> CountAwaitingCheckAsync();
+    Task<Result<List<AdminReferralCheckDto>>> GetReferralsForCheckAsync(string? status, bool showFullPhone);
 }

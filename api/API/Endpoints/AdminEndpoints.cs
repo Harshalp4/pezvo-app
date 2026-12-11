@@ -1,9 +1,11 @@
 namespace Pezvo.API.API.Endpoints;
 
+using System.Security.Claims;
 using Pezvo.API.API.Filters;
 using Pezvo.API.Application.Authorization;
 using Pezvo.API.Application.DTOs.Admin;
 using Pezvo.API.Application.DTOs.Common;
+using Pezvo.API.Application.DTOs.Referral;
 using Pezvo.API.Application.Interfaces;
 using Pezvo.API.Application.Services;
 using Pezvo.API.Infrastructure.Data;
@@ -120,6 +122,33 @@ public static class AdminEndpoints
         group.MapPatch("/student-verifications/{id:guid}", async (Guid id, ReviewStudentVerificationRequest request, IAdminService adminService) =>
         {
             var result = await adminService.ReviewStudentVerificationAsync(id, request);
+            return result.ToResult();
+        });
+
+        // Referrals to check: the friend's first order was delivered and the
+        // reward waits for an admin to check the friend's mobile number.
+        // status: AwaitingCheck (default), Pending, Completed, Rejected, Expired or all.
+        // Full phone numbers only for staff who can manage customers.
+        group.MapGet("/referrals", async (string? status, ClaimsPrincipal user, IReferralService referrals) =>
+        {
+            var perms = user.FindAll("perm").Select(c => c.Value).ToHashSet();
+            var full = perms.Contains(Permissions.Wildcard) || perms.Contains("customers.manage");
+            var result = await referrals.GetReferralsForCheckAsync(status, full);
+            return result.ToResult();
+        });
+
+        group.MapGet("/referrals/count", async (IReferralService referrals) =>
+            Results.Ok(ApiResponse<object>.Ok(new { awaitingCheck = await referrals.CountAwaitingCheckAsync() })));
+
+        group.MapPost("/referrals/{id:guid}/approve", async (Guid id, ClaimsPrincipal user, IReferralService referrals) =>
+        {
+            var result = await referrals.ApproveReferralAsync(id, user.GetUserId());
+            return result.ToResult();
+        });
+
+        group.MapPost("/referrals/{id:guid}/reject", async (Guid id, RejectReferralRequest request, ClaimsPrincipal user, IReferralService referrals) =>
+        {
+            var result = await referrals.RejectReferralAsync(id, user.GetUserId(), request.Reason);
             return result.ToResult();
         });
 

@@ -25,6 +25,7 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             Cfg("delivery_hours_specialty", "72", "int", "Specialty (shoes/bags) delivery hours", ts),
             Cfg("delivery_hours_express", "24", "int", "Express delivery hours", ts),
             Cfg("referral_bonus_coins", "500", "int", "Coins awarded per referral (both sides, after the first delivered order)", ts),
+            Cfg("referral_requires_review", "true", "bool", "Check the friend's mobile number in admin before paying the referral reward", ts),
             Cfg("coins_earned_percent", "5", "int", "Percent of order earned as coins", ts),
             Cfg("min_order_items", "3", "int", "Minimum garments per order", ts),
             Cfg("loyalty_gold_threshold", "500", "int", "Coins needed for Gold tier", ts),

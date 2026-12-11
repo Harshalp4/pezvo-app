@@ -361,12 +361,13 @@ public class RewardsService : IRewardsService
             _logger.LogError(ex, "Delivery rewards: loyalty card failed for order {OrderNumber}", order.OrderNumber);
         }
 
-        // 4. Share & earn: a pending referral pays both sides when the friend's
-        //    first order is delivered. Only Pending referrals pay, so this runs
-        //    at most once per friend.
+        // 4. Share & earn: when the friend's first order is delivered a pending
+        //    referral either waits for an admin check (referral_requires_review,
+        //    default) or pays both sides. Only Pending referrals move, so this
+        //    runs at most once per friend.
         try
         {
-            await _referrals.RewardReferralAsync(order.UserId);
+            await _referrals.RewardReferralAsync(order.UserId, order.Id);
         }
         catch (Exception ex)
         {

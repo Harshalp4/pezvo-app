@@ -11,6 +11,8 @@ public class ReferralConfiguration : IEntityTypeConfiguration<Referral>
         builder.HasKey(r => r.Id);
         builder.HasIndex(r => new { r.ReferrerUserId, r.ReferredUserId }).IsUnique();
         builder.Property(r => r.ReferralCode).HasMaxLength(8).IsRequired();
+        builder.Property(r => r.RejectionReason).HasMaxLength(300);
+        builder.HasIndex(r => r.Status);
 
         builder.HasOne(r => r.ReferrerUser)
             .WithMany()
