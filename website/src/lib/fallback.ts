@@ -473,46 +473,18 @@ export const FALLBACK_SERVICES: Service[] = [
 
 export const FALLBACK_ZONES: ServiceZone[] = [
   {
-    "id": "84abf8eb-fca1-48d6-9f0e-b6db94a3acba",
-    "name": "Kharghar / Belapur",
-    "pincode": "400706",
-    "city": "Navi Mumbai",
+    "id": "641ff7f5-9229-4780-87a6-a07c2b6e61a3",
+    "name": "Dombivli",
+    "pincode": "421204",
+    "city": "Dombivli",
     "area": null,
     "description": null,
     "isActive": true,
     "sortOrder": 0,
     "assignedStoreId": null,
     "assignedStoreName": null,
-    "createdAt": "2026-04-26T10:15:59.499012Z",
-    "updatedAt": "2026-04-26T10:15:59.499012Z"
-  },
-  {
-    "id": "9c4322a6-8840-42e1-8e91-d4c763fbba02",
-    "name": "Nerul / Seawoods",
-    "pincode": "400705",
-    "city": "Navi Mumbai",
-    "area": null,
-    "description": null,
-    "isActive": true,
-    "sortOrder": 0,
-    "assignedStoreId": null,
-    "assignedStoreName": null,
-    "createdAt": "2026-04-26T10:16:02.037322Z",
-    "updatedAt": "2026-04-26T10:16:02.037322Z"
-  },
-  {
-    "id": "de6ea2ff-3383-4aa3-8119-db2b3bbcdeea",
-    "name": "Vashi",
-    "pincode": "400614",
-    "city": "Navi Mumbai",
-    "area": null,
-    "description": null,
-    "isActive": true,
-    "sortOrder": 0,
-    "assignedStoreId": null,
-    "assignedStoreName": null,
-    "createdAt": "2026-04-26T10:16:00.916811Z",
-    "updatedAt": "2026-04-26T10:16:00.916811Z"
+    "createdAt": "2026-12-07T07:22:59.026324Z",
+    "updatedAt": "2026-12-07T07:22:59.026324Z"
   }
 ];
 

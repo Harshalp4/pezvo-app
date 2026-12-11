@@ -6,7 +6,7 @@ import { whatsappHref } from "@/lib/site-config";
 
 export const revalidate = 300;
 
-export const metadata: Metadata = { title: "PEZVO for business", description: "Discuss garment and linen care for your business, residential community or team with PEZVO in Navi Mumbai.", alternates: { canonical: "/business" } };
+export const metadata: Metadata = { title: "PEZVO for business", description: "Discuss garment and linen care for your business, residential community or team with PEZVO in Kalyan and Dombivli.", alternates: { canonical: "/business" } };
 export default async function Business() {
   const config = await getSiteConfig();
   return <>

@@ -28,7 +28,7 @@ export const ARTICLES: Article[] = [
     ],
   },
   {
-    slug: "monsoon-wardrobe-navi-mumbai", title: "A calmer wardrobe routine for Navi Mumbai's monsoon.",
+    slug: "monsoon-wardrobe-kalyan-dombivli", title: "A calmer wardrobe routine for the Kalyan Dombivli monsoon.",
     category: "Seasonal care", image: "/gallery/dryclean-rack.webp", alt: "Clothes spaced along a garment rail", service: "Home Linen",
     excerpt: "Keep moisture out of storage and give everyday clothes room to dry completely.",
     takeaway: "Only put completely dry clothes and linen into storage, even when they feel almost ready.",

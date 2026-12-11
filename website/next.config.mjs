@@ -20,6 +20,12 @@ const nextConfig = {
          both the visitor and whatever ranking they carry. Ordered most
          specific first — Next matches in order. */
       {
+        // Journal article renamed when the service area moved to Kalyan Dombivli.
+        source: "/blog/monsoon-wardrobe-navi-mumbai",
+        destination: "/blog/monsoon-wardrobe-kalyan-dombivli",
+        permanent: true,
+      },
+      {
         source: "/corporate",
         destination: "/business",
         permanent: true,

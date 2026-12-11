@@ -60,7 +60,7 @@ export const STORY = {
     "Your clothes should look pressed on the day you wear them — not just on the day they come back.",
 
   vision:
-    "We are not trying to be the biggest cleaner in Navi Mumbai. We are trying to be the one whose work is still visible a week later.",
+    "We are not trying to be the biggest cleaner in Kalyan Dombivli. We are trying to be the one whose work is still visible a week later.",
 } as const;
 
 export type Milestone = { year: string; title: string; body: string; done: boolean };
@@ -69,7 +69,7 @@ export const MILESTONES: Milestone[] = [
   {
     year: String(FOUNDED_YEAR),
     title: `Started as ${PREVIOUS_NAME}`,
-    body: "Doorstep collection across a handful of Navi Mumbai buildings, run out of one unit in Mahape.",
+    body: "Doorstep collection across a handful of buildings, run out of a single unit.",
     done: true,
   },
   {
@@ -87,7 +87,7 @@ export const MILESTONES: Milestone[] = [
   {
     year: String(FOUNDED_YEAR + 2),
     title: "Became PEZVO",
-    body: `Same team, same facility, a new name and an app with OTP handover and six live tracking stages. Now serving ${site.city}.`,
+    body: `Same team, same facility, a new name and an app with OTP handover and six live tracking stages. Now serving ${site.serviceArea}.`,
     done: true,
   },
   {

@@ -63,7 +63,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
   String? _locationPreview; // the address read from the pin, as filled below
 
   // Pincode set from the map: its post-office lookup must not overwrite the
-  // city/area the map gave (it says "Thane" where the map says Navi Mumbai).
+  // city/area the map gave (it says "Thane" where the map says Dombivli).
   bool _pincodeFromMap = false;
   // Last values the map filled, so moving the pin only replaces map-filled
   // text and never what the customer typed themselves.
@@ -236,7 +236,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
         SnackBar(
           content: Text(
             _serviceabilityMessage ??
-                'We don\'t currently serve this pincode. Please use a Navi Mumbai pincode.',
+                'We don\'t currently serve this pincode. We currently serve Kalyan and Dombivli.',
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -499,9 +499,9 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                                 _latitude != null && _longitude != null
                                     ? LatLng(_latitude!, _longitude!)
                                     : const LatLng(
-                                      19.0330,
-                                      73.0297,
-                                    ), // Navi Mumbai default
+                                      19.2183,
+                                      73.0868,
+                                    ), // Dombivli default
                             initialZoom: 15,
                             interactionOptions: const InteractionOptions(
                               flags:

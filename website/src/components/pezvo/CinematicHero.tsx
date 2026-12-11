@@ -51,7 +51,7 @@ export default function CinematicHero() {
       {i===active&&item.video&&!reduce&&<video ref={video} src={item.video} poster={item.poster} muted playsInline loop preload="auto" aria-hidden="true" />}
     </div>)}
     <div className="pz-hero-shade"/>
-    <div className="pz-hero-top"><span>PREMIUM LAUNDRY & DRY CLEANING</span><span className="pz-hero-place"><i/> NAVI MUMBAI</span></div>
+    <div className="pz-hero-top"><span>PREMIUM LAUNDRY & DRY CLEANING</span><span className="pz-hero-place"><i/> KALYAN DOMBIVLI</span></div>
     <div className="pz-hero-copy" key={active} aria-live={!rotating?"polite":"off"}>
       <p className="pz-eyebrow">{scene.eyebrow}</p>
       <h1><span>{scene.headline}</span><em>{scene.accent}</em></h1>

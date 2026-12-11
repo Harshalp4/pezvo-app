@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     url: site.url, logo: `${site.url}/brand/pezvo-logo-droplet.png`, image: `${site.url}/brand/pezvo-logo-droplet.png`,
     slogan: site.promise, description: site.description, telephone: config.phones[0], ...(config.email ? { email: config.email } : {}),
     address: { "@type": "PostalAddress", streetAddress: `${site.address.line1}, ${site.address.line2}`, addressLocality: `${site.address.locality}, ${site.address.city}`, addressRegion: "Maharashtra", postalCode: site.address.pincode, addressCountry: "IN" },
-    areaServed: ["Nerul", "Vashi", "Kharghar", "Panvel", "Navi Mumbai"].map((name) => ({ "@type": "Place", name })),
+    areaServed: site.serviceAreaPlaces.map((name) => ({ "@type": "Place", name })),
     priceRange: "₹₹",
     sameAs: ["https://play.google.com/store/apps/details?id=com.pezvo.customer"],
   };

@@ -11,7 +11,7 @@ import { displayPhone, hoursDisplay, whatsappHref } from "@/lib/site-config";
 export const revalidate = 300;
 export const metadata: Metadata = {
   title: "Contact & service areas",
-  description: "Talk to PEZVO about bulk laundry, commercial garment and linen care, or a personal pickup in Navi Mumbai.",
+  description: "Talk to PEZVO about bulk laundry, commercial garment and linen care, or a personal pickup in Kalyan and Dombivli.",
   alternates: { canonical: "/contact" },
 };
 

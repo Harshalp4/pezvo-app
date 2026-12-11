@@ -57,7 +57,7 @@ export default function BannerHero({ banners }: { banners: Banner[] }) {
       </div>;
     })}
     <div className="pz-hero-shade" />
-    <div className="pz-hero-top"><span>PREMIUM LAUNDRY & DRY CLEANING</span><span className="pz-hero-place"><i /> NAVI MUMBAI</span></div>
+    <div className="pz-hero-top"><span>PREMIUM LAUNDRY & DRY CLEANING</span><span className="pz-hero-place"><i /> KALYAN DOMBIVLI</span></div>
     <div className="pz-hero-copy" key={banner.id} aria-live={hold || paused ? "polite" : "off"}>
       <p className="pz-eyebrow">PEZVO {banner.emoji ? <span aria-hidden="true">{banner.emoji}</span> : null}</p>
       <h1><span>{banner.title}</span></h1>
