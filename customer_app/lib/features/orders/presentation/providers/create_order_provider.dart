@@ -46,6 +46,12 @@ class CreateOrderFlowState {
   /// Coupon / promo code the customer entered at checkout (validated server-side).
   final String? couponCode;
 
+  /// One offer per order. A verified student keeps the student discount
+  /// unless they pick the coupon in the order summary; only then is
+  /// [couponCode] sent (see [CreateOrderFlowNotifier.buildRequest]). Goes back
+  /// to false whenever the code changes.
+  final bool couponOverStudent;
+
   // ─── Treatment selections ──────────────────────────────────────────────
   // Key: "{serviceId}_{garmentTypeId}" → treatmentId
   final Map<String, String> treatmentSelections;
@@ -88,6 +94,7 @@ class CreateOrderFlowState {
     this.paymentMethod = 'online',
     this.viewMode = GarmentViewMode.list,
     this.couponCode,
+    this.couponOverStudent = false,
     this.treatmentSelections = const {},
     this.careLevels = const {},
     this.careLevelConfirmed = false,
@@ -110,6 +117,7 @@ class CreateOrderFlowState {
     GarmentViewMode? viewMode,
     String? couponCode,
     bool clearCoupon = false,
+    bool? couponOverStudent,
     Map<String, String>? treatmentSelections,
     Map<String, String>? careLevels,
     bool? careLevelConfirmed,
@@ -133,6 +141,7 @@ class CreateOrderFlowState {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       viewMode: viewMode ?? this.viewMode,
       couponCode: clearCoupon ? null : (couponCode ?? this.couponCode),
+      couponOverStudent: couponOverStudent ?? this.couponOverStudent,
       treatmentSelections: treatmentSelections ?? this.treatmentSelections,
       careLevels: careLevels ?? this.careLevels,
       careLevelConfirmed: careLevelConfirmed ?? this.careLevelConfirmed,
@@ -693,13 +702,26 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
   }
 
   /// Stores a coupon/promo code (uppercased). Pass null/empty to clear it.
+  /// A new code starts on the student discount again for verified students
+  /// (they choose in the order summary).
   void setCouponCode(String? code) {
     final trimmed = code?.trim();
     if (trimmed == null || trimmed.isEmpty) {
-      state = state.copyWith(clearCoupon: true);
+      state = state.copyWith(clearCoupon: true, couponOverStudent: false);
     } else {
-      state = state.copyWith(couponCode: trimmed.toUpperCase());
+      final upper = trimmed.toUpperCase();
+      state = state.copyWith(
+        couponCode: upper,
+        couponOverStudent:
+            upper == state.couponCode ? state.couponOverStudent : false,
+      );
     }
+  }
+
+  /// Verified students: use the coupon (true) or the student discount (false)
+  /// on this order. One offer per order.
+  void chooseCouponOverStudent(bool coupon) {
+    state = state.copyWith(couponOverStudent: coupon);
   }
 
   // ─── Care levels ───────────────────────────────────────────────────────
@@ -780,9 +802,16 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
   /// [careService] is the service with care levels whose level applies to a
   /// booking without items (the rider counts); ignored when items are listed
   /// (each line then carries its own level).
+  ///
+  /// [studentVerified]: one offer per order, so a verified student's coupon
+  /// is only sent when they picked it over the student discount
+  /// ([CreateOrderFlowState.couponOverStudent], or [couponOverStudent] to
+  /// price the other option).
   CreateOrderRequest buildRequest({
     String? acceptedTermsVersion,
     ServiceModel? careService,
+    bool studentVerified = false,
+    bool? couponOverStudent,
   }) {
     if (state.selectedAddress == null) {
       throw StateError('No address selected');
@@ -812,7 +841,10 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       // ("redeem up to my balance") and the backend caps it to the max-
       // redemption-% of the final bill once the rider counts the items.
       coinsToRedeem: state.coinsToRedeem,
-      couponCode: state.couponCode,
+      couponCode:
+          !studentVerified || (couponOverStudent ?? state.couponOverStudent)
+              ? state.couponCode
+              : null,
       acceptedTermsVersion: acceptedTermsVersion,
       careLevel: pickupLevel?.code,
       careServiceId: pickupLevel == null ? null : ironing!.id,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:pezvo_app/core/errors/app_exception.dart' as errs;
 
 import 'package:pezvo_app/core/utils/slot_format.dart';
 import 'package:pezvo_app/features/orders/data/orders_repository.dart';
@@ -103,9 +104,20 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
   String? _shownSig;
   Timer? _previewTimer;
 
+  // Verified student with a coupon: the bill for the option NOT chosen (one
+  // offer per order), so both savings can be shown. [_couponError] is why the
+  // server won't take the coupon on this order, if it won't.
+  OrderPreview? _altPreview;
+  String? _altSig;
+  String? _couponError;
+
   /// Asks the server for the bill whenever the order's inputs change
   /// (items, levels, coins, coupon, wallet, express, urgent, slot), debounced.
-  void _schedulePreview(CreateOrderFlowState flow, ServiceModel? careService) {
+  void _schedulePreview(
+    CreateOrderFlowState flow,
+    ServiceModel? careService, {
+    bool student = false,
+  }) {
     final address = flow.selectedAddress;
     if (address == null ||
         address.id.startsWith(PendingCheckout.guestAddressPrefix) ||
@@ -113,31 +125,60 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       _previewSig = null;
       return;
     }
+    final notifier = ref.read(createOrderFlowProvider.notifier);
     final CreateOrderRequest request;
+    CreateOrderRequest? other;
     try {
-      request = ref
-          .read(createOrderFlowProvider.notifier)
-          .buildRequest(careService: careService);
+      request = notifier.buildRequest(
+        careService: careService,
+        studentVerified: student,
+      );
+      // Student + coupon: also price the option not chosen.
+      if (student && flow.couponCode != null) {
+        other = notifier.buildRequest(
+          careService: careService,
+          studentVerified: true,
+          couponOverStudent: !flow.couponOverStudent,
+        );
+      }
     } catch (_) {
       _previewSig = null;
       return;
     }
-    final body = request.toJson()..remove('specialInstructions');
-    final sig = jsonEncode(body);
+    Map<String, dynamic> bodyOf(CreateOrderRequest r) =>
+        r.toJson()..remove('specialInstructions');
+    final sig = jsonEncode([bodyOf(request), if (other != null) bodyOf(other)]);
     if (sig == _previewSig) return;
     _previewSig = sig;
     _previewTimer?.cancel();
     _previewTimer = Timer(const Duration(milliseconds: 350), () async {
-      OrderPreview? result;
-      try {
-        result = await ref.read(orderPreviewFetcherProvider)(request);
-      } catch (_) {
-        result = null; // Offline or a 400: keep the local figures.
+      final fetch = ref.read(orderPreviewFetcherProvider);
+      String? couponError;
+      Future<OrderPreview?> price(CreateOrderRequest r) async {
+        try {
+          return await fetch(r);
+        } on errs.NetworkException {
+          return null;
+        } on errs.TimeoutException {
+          return null;
+        } on errs.AppException catch (e) {
+          // A 400 on the request carrying the coupon: say why.
+          if (r.couponCode != null) couponError = e.message;
+          return null;
+        } catch (_) {
+          return null; // Offline or a 400: keep the local figures.
+        }
       }
+
+      final result = await price(request);
+      final alt = other == null ? null : await price(other);
       if (!mounted || _previewSig != sig) return;
       setState(() {
         _preview = result;
         _shownSig = result == null ? null : sig;
+        _altPreview = alt;
+        _altSig = sig;
+        _couponError = couponError;
       });
     });
   }
@@ -154,10 +195,14 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     required double? base,
     double? itemsTotal,
     double beats = 0,
+    bool student = false,
   }) {
     if (_autoCouponTried || coupons == null) return;
     _autoCouponTried = true;
     if (currentCode != null) return;
+    // Verified students keep the student discount unless they pick a coupon
+    // themselves (one offer per order).
+    if (student) return;
     final best = bestCoupon(coupons, base: base, itemsTotal: itemsTotal);
     if (best == null) return;
     // One offer per order: never swap a bigger student discount for a
@@ -264,6 +309,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final request = flowNotifier.buildRequest(
       acceptedTermsVersion: config.careTermsVersion,
       careService: _pickupCareService(),
+      studentVerified: ref.read(authProvider).user?.isStudentVerified ?? false,
     );
     // Express surcharge only on lines without a care level (same as the API).
     final expressAmount = config.expressChargeFor(
@@ -289,11 +335,14 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         'order_id': order.id,
         'order_number': order.orderNumber,
         'total': order.totalAmount,
-        'coupon_code': flowState.couponCode,
+        'coupon_code': request.couponCode,
         'items': flowState.totalItemCount,
         'services': flowState.selectedServices.length,
         'subtotal': flowState.subtotal,
-        'coupon': flowState.couponCode != null,
+        'coupon': request.couponCode != null,
+        if (flowState.couponCode != null &&
+            (ref.read(authProvider).user?.isStudentVerified ?? false))
+          'offer_choice': request.couponCode != null ? 'coupon' : 'student',
         'coins': flowState.coinsToRedeem > 0,
         'wallet': flowState.useWallet,
         'skip_items': flowState.isSkippingItems,
@@ -321,7 +370,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       final error = ref.read(createOrderProvider).error;
       Analytics().track('order_failed', {'reason': error?.toString()});
       if (error != null) {
-        final appliedCode = flowState.couponCode;
+        final appliedCode = request.couponCode;
         if (appliedCode != null && error.toLowerCase().contains('coupon')) {
           // The coupon is used, expired or not valid for this order. Remove
           // it so the next tap books without it, and refresh the list.
@@ -376,7 +425,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     const needsConsent = true;
     {
       final f = ref.read(createOrderFlowProvider);
-      if (config.walletCouponExclusive && f.couponCode != null && f.useWallet) {
+      final couponOn =
+          f.couponCode != null &&
+          (f.couponOverStudent ||
+              !(ref.read(authProvider).user?.isStudentVerified ?? false));
+      if (config.walletCouponExclusive && couponOn && f.useWallet) {
         ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
       }
     }
@@ -739,9 +792,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       minOrderValue: config.minOrderValue,
     );
     // One offer per order: the student discount counts as the order's
-    // offer, so an applied coupon replaces it (same as OrderService).
+    // offer, so an applied coupon replaces it (same as OrderService). A
+    // verified student with a coupon chooses which one (default: student).
+    final offerChoice = isStudentVerified && flowState.couponCode != null;
+    final appliedCouponCode =
+        !isStudentVerified || flowState.couponOverStudent
+            ? flowState.couponCode
+            : null;
     final studentFull = isStudentVerified ? subtotal * studentDiscountPct : 0.0;
-    var studentDiscount = flowState.couponCode == null ? studentFull : 0.0;
+    var studentDiscount = appliedCouponCode == null ? studentFull : 0.0;
     // Opt-in coin redemption: how many coins the user *could* redeem on this
     // bill (min of balance and the backend's 10%-of-bill cap, in coins).
     final coinBalance =
@@ -795,16 +854,18 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
     // The server's bill for exactly these choices (debounced). While it
     // loads, or offline / signed out, the local figures below stand in.
-    _schedulePreview(flowState, careService);
+    _schedulePreview(flowState, careService, student: isStudentVerified);
     final preview = _previewSig == _shownSig ? _preview : null;
+    final altPreview = _previewSig == _altSig ? _altPreview : null;
+    final couponError = _previewSig == _altSig ? _couponError : null;
     final serverBill = preview != null && !flowState.isSkippingItems;
 
     // Coupon preview. When the order already has items the backend applies the
     // coupon at creation (the bill is known), so we show the exact discount here
     // too. Skip-count orders have no bill yet, so we defer (see the coupon card).
-    final appliedCouponCode = flowState.couponCode;
     _maybeAutoApplyCoupon(
-      currentCode: appliedCouponCode,
+      currentCode: flowState.couponCode,
+      student: isStudentVerified,
       // Wait for the refetch to finish: while refreshing, valueOrNull is
       // still the old list, which may include a coupon that's now used.
       coupons:
@@ -850,6 +911,35 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       careHours = preview.careTurnaroundHours ?? careHours;
     }
     final billSubtotal = serverBill ? preview.subTotal : subtotal;
+
+    // Student + coupon: what each option saves, from the server's bill for
+    // each (local estimate while it loads). Null on rider-count orders (no
+    // bill yet) and for a coupon the server won't take.
+    double? studentSaves;
+    double? couponSaves;
+    _Offer? choiceOffer;
+    if (offerChoice) {
+      choiceOffer = _resolveOffer(
+        flowState.couponCode!,
+        ref.watch(couponsProvider).valueOrNull ?? const <CouponModel>[],
+        ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[],
+      );
+      if (!flowState.isSkippingItems) {
+        final studentPv = flowState.couponOverStudent ? altPreview : preview;
+        final couponPv = flowState.couponOverStudent ? preview : altPreview;
+        studentSaves = studentPv?.studentDiscount ?? studentFull;
+        if (couponError == null) {
+          couponSaves =
+              couponPv?.couponDiscount ??
+              choiceOffer?.discountFor(
+                (subtotal - coinDiscount)
+                    .clamp(0.0, double.infinity)
+                    .toDouble(),
+                subtotal,
+              );
+        }
+      }
+    }
 
     final total =
         serverBill
@@ -1469,13 +1559,41 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                       subtotal: subtotal,
                       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     ),
-                    _CouponAccordion(
-                      controller: _couponController,
-                      autoAppliedCode: _autoAppliedCode,
-                      walletBalance: walletBalance,
-                      walletOn: walletActive && !flowState.isSkippingItems,
-                      exclusive: exclusive,
-                    ),
+                    if (offerChoice)
+                      OfferChoiceCard(
+                        studentPercent: config.studentDiscountPercent,
+                        couponCode: flowState.couponCode!,
+                        couponChosen: flowState.couponOverStudent,
+                        awaitingCount: flowState.isSkippingItems,
+                        studentSaves: studentSaves,
+                        couponSaves: couponSaves,
+                        couponDescription: choiceOffer?.describe(),
+                        couponError: couponError,
+                        onChoose: (coupon) {
+                          ref
+                              .read(createOrderFlowProvider.notifier)
+                              .chooseCouponOverStudent(coupon);
+                          Analytics().track('offer_choice', {
+                            'choice': coupon ? 'coupon' : 'student',
+                            'code': flowState.couponCode,
+                          });
+                        },
+                        onRemoveCoupon: () {
+                          ref
+                              .read(createOrderFlowProvider.notifier)
+                              .setCouponCode(null);
+                          _couponController.clear();
+                        },
+                      )
+                    else
+                      _CouponAccordion(
+                        controller: _couponController,
+                        autoAppliedCode: _autoAppliedCode,
+                        walletBalance: walletBalance,
+                        walletOn: walletActive && !flowState.isSkippingItems,
+                        exclusive: exclusive,
+                        student: isStudentVerified,
+                      ),
                     const SizedBox(height: 12),
 
                     // ── USE PEZVO COINS (opt-in) ──
@@ -1921,6 +2039,277 @@ class _SendingSheet extends ConsumerWidget {
   }
 }
 
+// ─── Student discount or coupon ──────────────────────────────────────────────
+
+/// One offer per order. A verified student who adds a coupon picks which one
+/// this order uses; the student discount stays on until they switch. Shows
+/// what each saves on this bill (from the server), or on rider-count orders
+/// (no bill yet) what each will take off.
+class OfferChoiceCard extends StatelessWidget {
+  const OfferChoiceCard({
+    super.key,
+    required this.studentPercent,
+    required this.couponCode,
+    required this.couponChosen,
+    required this.awaitingCount,
+    required this.onChoose,
+    required this.onRemoveCoupon,
+    this.studentSaves,
+    this.couponSaves,
+    this.couponDescription,
+    this.couponError,
+  });
+
+  final int studentPercent;
+  final String couponCode;
+
+  /// True: the coupon is applied. False: the student discount is.
+  final bool couponChosen;
+
+  /// Rider-count order: the bill is worked out at pickup.
+  final bool awaitingCount;
+  final double? studentSaves;
+  final double? couponSaves;
+
+  /// "10% off · min ₹299", when the code is one of ours we can describe.
+  final String? couponDescription;
+
+  /// Why the coupon can't be used on this order (server's words).
+  final String? couponError;
+  final ValueChanged<bool> onChoose;
+  final VoidCallback onRemoveCoupon;
+
+  static String _rs(double v) => '\u{20B9}${v.toStringAsFixed(0)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final studentText =
+        awaitingCount
+            ? '$studentPercent% off your bill after the count'
+            : studentSaves == null
+            ? '$studentPercent% off'
+            : 'saves ${_rs(studentSaves!)}';
+    final couponText =
+        couponError != null
+            ? 'Can\u2019t be used: $couponError'
+            : awaitingCount || couponSaves == null
+            ? (couponDescription == null
+                ? 'Taken off your bill'
+                : '$couponDescription${awaitingCount ? ', after the count' : ''}')
+            : 'saves ${_rs(couponSaves!)}';
+
+    // Nudge when the other option saves more on this bill.
+    String? better;
+    if (!awaitingCount &&
+        couponError == null &&
+        studentSaves != null &&
+        couponSaves != null) {
+      final diff =
+          couponChosen
+              ? studentSaves! - couponSaves!
+              : couponSaves! - studentSaves!;
+      if (diff >= 1) {
+        better =
+            couponChosen
+                ? 'Student discount saves ${_rs(diff)} more'
+                : '$couponCode saves ${_rs(diff)} more';
+      }
+    }
+
+    Widget option({
+      required Key key,
+      required bool selected,
+      required String title,
+      required String detail,
+      required bool enabled,
+      required VoidCallback onTap,
+      bool error = false,
+    }) {
+      final c = context.colors;
+      return InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(10),
+        onTap: selected || !enabled ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: selected ? c.green.withOpacity(0.08) : Colors.transparent,
+            border: Border.all(
+              color: selected ? c.green : c.border,
+              width: selected ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 18,
+                color: selected ? c.green : c.textHint,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: enabled ? c.textPrimary : c.textHint,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      detail,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color:
+                            error
+                                ? c.amber
+                                : selected
+                                ? c.green
+                                : c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.green,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Applied',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final canSwitch = couponChosen || couponError == null;
+    return Container(
+      key: const Key('offer-choice'),
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 12),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.local_offer_rounded,
+                size: 18,
+                color: context.colors.green,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Choose your offer',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'One offer per order',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (canSwitch)
+                TextButton(
+                  key: const Key('offer-switch'),
+                  onPressed: () => onChoose(!couponChosen),
+                  child: const Text('Switch'),
+                ),
+              IconButton(
+                key: const Key('offer-remove-coupon'),
+                tooltip: 'Remove $couponCode',
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: context.colors.textHint,
+                ),
+                onPressed: onRemoveCoupon,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Column(
+              children: [
+                option(
+                  key: const Key('offer-student'),
+                  selected: !couponChosen,
+                  title: 'Student discount $studentPercent%',
+                  detail: studentText,
+                  enabled: true,
+                  onTap: () => onChoose(false),
+                ),
+                const SizedBox(height: 6),
+                option(
+                  key: const Key('offer-coupon'),
+                  selected: couponChosen,
+                  title: 'Coupon $couponCode',
+                  detail: couponText,
+                  enabled: couponChosen || couponError == null,
+                  error: couponError != null,
+                  onTap: () => onChoose(true),
+                ),
+                if (better != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      better,
+                      key: const Key('offer-better'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.amber,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── Coupon accordion ────────────────────────────────────────────────────────
 
 class _CouponAccordion extends ConsumerStatefulWidget {
@@ -1931,8 +2320,13 @@ class _CouponAccordion extends ConsumerStatefulWidget {
     this.walletBalance = 0,
     this.walletOn = false,
     this.exclusive = true,
+    this.student = false,
   });
   final String? autoAppliedCode;
+
+  /// Verified student: a new code doesn't replace the student discount until
+  /// they choose it (see [OfferChoiceCard]), so the wallet isn't parked here.
+  final bool student;
 
   /// Customer's wallet balance, and whether it's paying this bill.
   final double walletBalance;
@@ -1961,7 +2355,7 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
   /// Coupon OR wallet: applying a coupon switches the wallet off and says
   /// so. The balance isn't lost; it's kept for the next order.
   void _parkWallet(String code) {
-    if (!widget.exclusive || !widget.walletOn) return;
+    if (!widget.exclusive || !widget.walletOn || widget.student) return;
     ref.read(createOrderFlowProvider.notifier).setUseWallet(false);
     Analytics().track('wallet_parked_for_coupon', {'code': code});
     ScaffoldMessenger.of(context)
@@ -3306,6 +3700,20 @@ class _Offer {
     if (max != null && d > max!) d = max!;
     return d < 0 ? 0 : d;
   }
+
+  /// "10% off (up to ₹100) · min ₹299" — for bills not known yet.
+  String describe() {
+    final what =
+        percent
+            ? '${_n(value)}% off${max != null ? ' (up to \u{20B9}${_n(max!)})' : ''}'
+            : value > 0
+            ? '\u{20B9}${_n(value)} off'
+            : 'Free delivery';
+    return min > 0 ? '$what \u00B7 min \u{20B9}${_n(min)}' : what;
+  }
+
+  static String _n(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 }
 
 _Offer? _resolveOffer(
