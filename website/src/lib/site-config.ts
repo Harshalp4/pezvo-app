@@ -46,10 +46,10 @@ export function displayPhone(e164: string): string {
   return d ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : e164;
 }
 
-/** Only addresses on the brand's own domain are published. */
+/** Only the brand's own addresses are published: @pezvo.in, or the official Pezvo Gmail. */
 export function brandEmail(value: string | null | undefined): string | null {
   const email = (value || "").trim().toLowerCase();
-  return /^[^\s@]+@pezvo\.in$/.test(email) ? email : null;
+  return /^[^\s@]+@pezvo\.in$/.test(email) || email === "pezvo.official@gmail.com" ? email : null;
 }
 
 function hhmm(value: string | null | undefined): string | null {

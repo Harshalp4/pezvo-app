@@ -379,6 +379,20 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'support-contact', area: 'Website',
+    title: 'Support contact',
+    blurb: 'The phone and email customers see on Help & Support in the app and on the website contact page.',
+    shows: ['Customer app', 'Website'],
+    groups: [
+      {
+        fields: [
+          { key: 'contact_email', label: 'Support email', type: 'text', wide: true, hint: 'A mailbox someone reads, e.g. pezvo.official@gmail.com.', def: '' },
+          { key: 'contact_phone', label: 'Support phone', type: 'text', hint: 'With country code, e.g. +918828676480 (also used for WhatsApp).', def: '' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'enquiry-emails', area: 'Website',
     title: 'New enquiry emails',
     blurb: 'Who gets an email when someone asks for a callback on the website.',
