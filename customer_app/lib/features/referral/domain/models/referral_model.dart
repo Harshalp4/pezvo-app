@@ -114,6 +114,7 @@ class ReferralHistory {
     if (isExpired) return 'This invite expired';
     return 'Waiting for their first delivery';
   }
+
   bool get isNotOrdered => status.toLowerCase() == 'not_ordered';
 
   @override
