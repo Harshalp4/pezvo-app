@@ -97,6 +97,65 @@ void main() {
     });
   });
 
+  group('referral status on Refer & Earn', () {
+    ReferralHistory entry(String status, {int coins = 0, String? reason}) =>
+        ReferralHistory.fromJson({
+          'referredUserName': 'Esha Test',
+          'status': status,
+          'coinsEarned': coins,
+          'createdAt': '2026-12-10T16:24:10Z',
+          'rejectionReason': reason,
+        });
+
+    Future<void> pumpRow(WidgetTester tester, ReferralHistory e) async {
+      await tester.pumpWidget(_host(ReferralRow(entry: e), const []));
+      await tester.pump();
+    }
+
+    testWidgets('delivered first order waits for the review', (tester) async {
+      await pumpRow(tester, entry('AwaitingCheck'));
+      expect(
+        find.text('Order delivered \u2014 reward under review'),
+        findsOneWidget,
+      );
+      expect(find.text('Under review'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('a paid referral shows the coins', (tester) async {
+      await pumpRow(tester, entry('Completed', coins: 500));
+      expect(find.text('Rewarded +500'), findsOneWidget);
+      expect(find.text('Joined 10 Dec'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('a rejected referral shows the reason', (tester) async {
+      await pumpRow(
+        tester,
+        entry('Rejected', reason: 'Same mobile number as yours'),
+      );
+      expect(
+        find.text('Not rewarded: Same mobile number as yours'),
+        findsOneWidget,
+      );
+      expect(find.text('Not rewarded'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('before the first delivery it is pending', (tester) async {
+      await pumpRow(tester, entry('Pending'));
+      expect(find.text('Waiting for their first delivery'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    test('reason is only kept when there is one', () {
+      expect(entry('Rejected', reason: '  ').rejectionReason, isNull);
+      expect(entry('Rejected').detail(''), 'Not rewarded');
+      expect(entry('AwaitingCheck').isPaid, isFalse);
+    });
+  });
+
   group('sharing', () {
     test('share text uses the configured reward and store links', () {
       final text = referralShareText(

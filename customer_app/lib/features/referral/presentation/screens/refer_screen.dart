@@ -341,7 +341,7 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
                                               i < state.history.length;
                                               i++
                                             ) ...[
-                                              _ReferralRow(
+                                              ReferralRow(
                                                 entry: state.history[i],
                                               ),
                                               if (i < state.history.length - 1)
@@ -565,12 +565,12 @@ class _EmptyReferrals extends StatelessWidget {
   }
 }
 
-// ─── Referral row matching mockup ────────────────────────────────────────────
+// ─── One referred friend: name, status line and chip ─────────────────────────
 
-class _ReferralRow extends StatelessWidget {
+class ReferralRow extends StatelessWidget {
   final ReferralHistory entry;
 
-  const _ReferralRow({required this.entry});
+  const ReferralRow({required this.entry});
 
   @override
   Widget build(BuildContext context) {
@@ -580,20 +580,18 @@ class _ReferralRow extends StatelessWidget {
             : '?';
 
     final isCompleted = entry.isPaid;
-    final statusLabel = isCompleted ? '\u2713 Completed' : 'Pending';
+    final statusLabel = entry.statusLabel;
     final statusColor =
-        isCompleted ? const Color(0xFF059669) : const Color(0xFFD97706);
-    final avatarBg =
         isCompleted
-            ? const Color(0xFF059669).withOpacity(0.1)
-            : const Color(0xFFD97706).withOpacity(0.1);
+            ? const Color(0xFF059669)
+            : entry.isUnderReview
+            ? const Color(0xFF2563EB)
+            : entry.isRejected || entry.isExpired
+            ? const Color(0xFFDC2626)
+            : const Color(0xFFD97706);
+    final avatarBg = statusColor.withOpacity(0.1);
 
-    String subtitle;
-    if (isCompleted) {
-      subtitle = 'Joined ${_formatDate(entry.createdAt)}';
-    } else {
-      subtitle = 'Waiting for their first delivery';
-    }
+    final subtitle = entry.detail(_formatDate(entry.createdAt));
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
