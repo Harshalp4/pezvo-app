@@ -179,14 +179,15 @@ public class ReferralService : IReferralService
         if (claimed == 0) return Result<bool>.Failure("This referral was already checked by someone else.");
 
         var referred = await _dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == referral.ReferredUserId);
+        var said = why.TrimEnd('.', ' ');
         _logger.LogInformation("Referral {ReferralId} rejected by {AdminId}", referralId, adminUserId);
 
         await _notifications.SendNotificationAsync(referral.ReferrerUserId, "About your referral reward",
-            $"We checked {FirstName(referred?.Name) ?? "your friend"}'s referral and couldn't give a reward this time. Reason: {why}. " +
+            $"We checked {FirstName(referred?.Name) ?? "your friend"}'s referral and couldn't give a reward this time. Reason: {said}. " +
             "If you think this is a mistake, please contact us.",
             NotificationType.Referral);
         await _notifications.SendNotificationAsync(referral.ReferredUserId, "About your referral bonus",
-            $"Thanks for joining Pezvo. We couldn't give the referral bonus this time. Reason: {why}. " +
+            $"Thanks for joining Pezvo. We couldn't give the referral bonus this time. Reason: {said}. " +
             "If you think this is a mistake, please contact us.",
             NotificationType.Referral);
         return Result<bool>.Success(true);
