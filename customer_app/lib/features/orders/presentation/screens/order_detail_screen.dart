@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:pezvo_app/core/services/store_review.dart';
 
 import '../../../../core/widgets/pezvo_extras.dart';
 import 'package:flutter/material.dart';
@@ -82,7 +83,19 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _activeOrderId.state = widget.orderId;
     });
+    // Delivered order on screen: a good moment to ask for a store rating.
+    ref.listenManual(orderDetailProvider(widget.orderId), (_, next) {
+      final order = next.valueOrNull;
+      if (_reviewChecked || order == null) return;
+      if (order.effectiveStatus != 'delivered') return;
+      _reviewChecked = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) StoreReview.onDeliveredOrderViewed(order.id);
+      });
+    }, fireImmediately: true);
   }
+
+  bool _reviewChecked = false;
 
   @override
   void dispose() {
