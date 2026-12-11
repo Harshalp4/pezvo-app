@@ -615,7 +615,10 @@ public class AuthService : IAuthService
         try
         {
             var jwks = new JsonWebKeySet(jwksJson);
-            var handler = new JwtSecurityTokenHandler();
+            // Keep Apple's claim names as they are ("email", "sub"). By default
+            // the handler renames them to long XML-schema names, so reading
+            // "email" below found nothing and every Apple sign-in was refused.
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
             principal = handler.ValidateToken(
                 request.IdentityToken,
                 new TokenValidationParameters
