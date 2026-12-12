@@ -15,3 +15,6 @@ tsconfig.tsbuildinfo
 *.key
 *.p12
 *.pfx
+
+# Retired production link backup; never upload or restore for deployment.
+.vercel-retired

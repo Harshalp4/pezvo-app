@@ -2,7 +2,7 @@
   "name": "pezvo-web",
   "version": "1.0.0",
   "private": true,
-  "description": "PEZVO — Premium Laundry & Dry Cleaning. Freshness, Delivered.",
+  "description": "PEZVO \u2014 Premium Laundry & Dry Cleaning. Freshness, Delivered.",
   "engines": {
     "node": "22.x"
   },
@@ -12,7 +12,8 @@
     "start": "next start -p ${PORT:-3100}",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/lead-delivery.cjs && node tests/coverage.cjs && node tests/site-config.cjs && node tests/attribution.cjs && node tests/banners.cjs && node tests/festival.cjs && node tests/business-enquiry.cjs && node tests/care-levels.cjs"
+    "test": "node tests/lead-delivery.cjs && node tests/coverage.cjs && node tests/site-config.cjs && node tests/attribution.cjs && node tests/banners.cjs && node tests/festival.cjs && node tests/business-enquiry.cjs && node tests/care-levels.cjs",
+    "prebuild": "node scripts/block-retired-deployment.cjs --if-vercel"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.3",
