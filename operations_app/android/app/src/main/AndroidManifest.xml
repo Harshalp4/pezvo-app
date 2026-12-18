@@ -17,6 +17,10 @@
          can revoke it in Settings — declared here + justified in the Play
          Console "full-screen intent" declaration. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="merge"/>
+    <!-- Lets the app ask to be left out of battery optimisation, so job
+         pushes arrive at once even when the app is closed. Allowed because
+         this app is handed out as an APK, not through Play Store. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- Google Play rejects READ_MEDIA_IMAGES/VIDEO for infrequent photo use.
          image_picker (Android) can merge these in, so strip them explicitly —
          camera capture doesn't need them. -->

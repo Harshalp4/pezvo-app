@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/core/services/battery_exemption.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
@@ -55,6 +56,9 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
     // grounded). hydrate() also seeds the online toggle from the backend.
     Future.microtask(() async {
       await ref.read(riderProvider.notifier).hydrate();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) BatteryExemption.askIfNeeded(context);
     });
   }
 

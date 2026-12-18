@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/core/services/battery_exemption.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
@@ -91,6 +92,9 @@ class _OperatorDashboardScreenState
     WidgetsBinding.instance.addObserver(this);
     _connectSignalR();
     _reloadInbox();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) BatteryExemption.askIfNeeded(context);
+    });
     // Re-check every minute: "pickup in 15 min" and "overdue" become true
     // with time, not only when the list changes.
     _alertTimer = Timer.periodic(

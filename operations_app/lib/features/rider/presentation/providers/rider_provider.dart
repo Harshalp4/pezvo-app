@@ -77,6 +77,8 @@ class RiderNotifier extends StateNotifier<RiderState> {
   void setForegrounded(bool foregrounded) {
     _appForegrounded = foregrounded;
     if (foregrounded && state.isOnline) {
+      // Back from the background: fetch now rather than after 15 seconds.
+      loadJobs();
       _startPolling();
     } else if (!foregrounded) {
       _stopPolling();

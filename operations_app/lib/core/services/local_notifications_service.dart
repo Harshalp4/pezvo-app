@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:developer' as dev;
 
@@ -155,25 +156,25 @@ class LocalNotificationsService {
   }) async {
     if (!_ready) await init();
     try {
+      // Every job alert rings like an incoming call, not only urgent ones:
+      // riders don't watch the app, so a single "ding" is easy to miss. The
+      // loud channel + full-screen intent light up the lock screen, and
+      // FLAG_INSISTENT (4) repeats the sound until someone taps or clears it.
+      // timeoutAfter stops it after 2 minutes in case nobody does.
       final androidDetails = AndroidNotificationDetails(
-        isUrgent ? urgentJobsChannelId : newJobsChannelId,
-        isUrgent ? 'Urgent pickups' : 'New pickups',
-        channelDescription:
-            isUrgent ? 'Urgent (ASAP) pickups' : 'New pickups',
-        importance: isUrgent ? Importance.max : Importance.high,
-        priority: isUrgent ? Priority.max : Priority.high,
-        // Urgent jobs ring like an incoming call: a full-screen intent lights
-        // up the screen over the lock screen, categorised as a call so the OS
-        // treats it as time-critical. A normal pickup stays a heads-up banner.
-        fullScreenIntent: isUrgent,
-        category: isUrgent ? AndroidNotificationCategory.call : null,
-        sound: isUrgent
-            ? const RawResourceAndroidNotificationSound('urgent_alert')
-            : null,
+        urgentJobsChannelId,
+        'Urgent pickups',
+        channelDescription: 'Loud, full-screen alerts for new pickups.',
+        importance: Importance.max,
+        priority: Priority.max,
+        fullScreenIntent: true,
+        category: AndroidNotificationCategory.call,
+        sound: const RawResourceAndroidNotificationSound('urgent_alert'),
         enableVibration: true,
-        // Urgent alert can't be swiped away without acknowledging it.
+        additionalFlags: Int32List.fromList(<int>[4]),
+        timeoutAfter: 120000,
         ongoing: isUrgent,
-        autoCancel: !isUrgent,
+        autoCancel: true,
         visibility: NotificationVisibility.public,
       );
       final iosDetails = DarwinNotificationDetails(

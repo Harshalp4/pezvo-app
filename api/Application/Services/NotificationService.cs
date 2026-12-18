@@ -299,6 +299,8 @@ public class NotificationService : INotificationService
                         ["area"] = area ?? "",
                         ["address"] = address ?? "",
                         ["itemCount"] = itemCount > 0 ? itemCount.ToString() : "",
+                        ["title"] = title,
+                        ["body"] = body,
                     };
 
                     var message = new MulticastMessage
@@ -308,21 +310,10 @@ public class NotificationService : INotificationService
                         Android = new AndroidConfig
                         {
                             Priority = Priority.High,
-                            // URGENT is DATA-ONLY: no AndroidNotification here, so
-                            // the OS does NOT draw its own plain notification and
-                            // instead wakes the ops app's background handler, which
-                            // builds the FULL-SCREEN-INTENT notification (rings like
-                            // an incoming call over the lock screen). A normal
-                            // pickup keeps a standard OS notification.
-                            Notification = isUrgent
-                                ? null
-                                : new AndroidNotification
-                                {
-                                    ChannelId = channel,
-                                    Priority = NotificationPriority.MAX,
-                                    Sound = "default",
-                                    DefaultSound = true,
-                                },
+                            // Every job push is DATA-ONLY on Android: the OS draws
+                            // nothing itself and wakes the ops app, which raises a
+                            // full-screen alert that keeps ringing until a rider
+                            // taps it (like an incoming call), even when closed.
                         },
                         Apns = new ApnsConfig
                         {
@@ -337,17 +328,6 @@ public class NotificationService : INotificationService
                             },
                         },
                     };
-
-                    // Normal pickups still carry a Notification block for the
-                    // OS to display when the app is closed; urgent ones don't.
-                    if (!isUrgent)
-                    {
-                        message.Notification = new FirebaseAdmin.Messaging.Notification
-                        {
-                            Title = title,
-                            Body = body,
-                        };
-                    }
 
                     await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
                 }
@@ -460,15 +440,7 @@ public class NotificationService : INotificationService
                     Android = new AndroidConfig
                     {
                         Priority = Priority.High,
-                        // Siren rounds are data-only so the ops app raises its own
-                        // full-screen/loud alert; normal reminders carry a notification.
-                        Notification = siren ? null : new AndroidNotification
-                        {
-                            ChannelId = channel,
-                            Priority = NotificationPriority.MAX,
-                            Sound = "default",
-                            DefaultSound = true,
-                        },
+                        // Data-only: the ops app raises its own ringing alert.
                     },
                     Apns = new ApnsConfig
                     {
@@ -480,14 +452,6 @@ public class NotificationService : INotificationService
                         },
                     },
                 };
-                if (!siren)
-                {
-                    message.Notification = new FirebaseAdmin.Messaging.Notification
-                    {
-                        Title = title,
-                        Body = body,
-                    };
-                }
                 await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
             }
             catch (Exception ex)
