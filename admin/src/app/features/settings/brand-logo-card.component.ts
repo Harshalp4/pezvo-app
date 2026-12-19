@@ -8,8 +8,8 @@ import { SettingsService } from './settings.service';
 interface UploadResult { url: string; previewUrl?: string; width?: number; height?: number }
 
 /**
- * Settings → Brand logo. Uploads a new logo and makes it live everywhere:
- * customer app, ops app, website, invoices and this portal.
+ * Settings → Brand logo. Uploads a new logo for the customer app, ops app
+ * and invoices. The website and this portal keep their own built-in logo.
  */
 @Component({
   selector: 'app-brand-logo-card',
@@ -23,7 +23,7 @@ interface UploadResult { url: string; previewUrl?: string; width?: number; heigh
       <div class="side">
         <p class="state">
           <b>{{ logo.custom() ? 'Uploaded logo is live' : 'Using the built-in logo' }}</b>
-          <span>Apps and the website pick up a new logo within a few minutes. Customers who are offline keep the built-in logo until they reconnect.</span>
+          <span>The apps pick up a new logo within a few minutes. Customers who are offline keep the built-in logo until they reconnect.</span>
         </p>
         <ul class="rules">
           <li>PNG or WebP with a <b>transparent background</b>, under 2 MB.</li>
@@ -113,7 +113,7 @@ export class BrandLogoCardComponent implements OnInit {
   }
 
   reset(): void {
-    if (!confirm('Go back to the logo built into the apps and website?')) return;
+    if (!confirm('Go back to the logo built into the apps?')) return;
     this.busy.set(true);
     this.save({ brand_logo_blob: '', brand_logo_version: String(Date.now()) }, 'Built-in logo restored.');
   }

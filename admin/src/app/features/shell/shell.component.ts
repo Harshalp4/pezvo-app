@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
-import { BrandLogoService } from '../../core/brand-logo.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -128,7 +127,6 @@ export class ShellComponent implements OnInit {
   @ViewChild('content', { static: true }) private content?: ElementRef<HTMLElement>;
   @ViewChild('sidebar', { static: true }) private sidebar?: ElementRef<HTMLElement>;
   private destroyRef = inject(DestroyRef);
-  readonly brandLogo = inject(BrandLogoService);
 
   /** Current path (no query or hash), used to highlight the menu item. */
   private path = signal('');
@@ -160,7 +158,6 @@ export class ShellComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.brandLogo.load();
     // Every new page opens at the top; the menu keeps its own scroll position.
     this.router.events
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
