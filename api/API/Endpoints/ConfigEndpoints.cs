@@ -31,6 +31,14 @@ public static class ConfigEndpoints
             configs["coin_value_rupees"] = (1.0 / coinsPerRupee)
                 .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+            // Admin-uploaded brand logo: a stable path on this API, never the
+            // private storage link. Absent = use the logo built into the app.
+            var brandRows = await db.AppConfigs.AsNoTracking()
+                .Where(c => c.IsActive && (c.Key == BrandEndpoints.BlobKey || c.Key == BrandEndpoints.VersionKey))
+                .ToDictionaryAsync(c => c.Key, c => c.Value);
+            var logoPath = BrandEndpoints.PublicLogoPath(brandRows);
+            if (logoPath != null) configs["brand_logo_url"] = logoPath;
+
             return Results.Ok(ApiResponse<Dictionary<string, string>>.Ok(configs));
         });
 

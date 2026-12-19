@@ -81,7 +81,10 @@ export async function getConfig(): Promise<Record<string, string>> {
  * public config. Live values win field by field; see src/lib/site-config.ts.
  */
 export async function getSiteConfig(): Promise<SiteConfig> {
-  return parseSiteConfig(await get<Record<string, string>>("/api/config"), FALLBACK_SITE_CONFIG);
+  const config = parseSiteConfig(await get<Record<string, string>>("/api/config"), FALLBACK_SITE_CONFIG);
+  // The admin logo comes as a path on the API; the browser needs the full address.
+  if (config.logoUrl.startsWith("/")) config.logoUrl = BASE ? `${BASE}${config.logoUrl}` : "";
+  return config;
 }
 
 /**

@@ -26,6 +26,7 @@ export const FALLBACK_SITE_CONFIG: SiteConfig = {
   deliveryHours: { standard: 48, express: 24, specialty: 72 },
   expressCharge: 30,
   announcement: "",
+  logoUrl: "",
 };
 
 /**

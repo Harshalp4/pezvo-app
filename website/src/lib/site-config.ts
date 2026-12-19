@@ -25,6 +25,8 @@ export type SiteConfig = {
   expressCharge: number;
   /** Optional site-wide notice set in admin (announcement_text). */
   announcement: string;
+  /** Logo uploaded in admin (brand_logo_url): an API path or https URL. "" = built-in logo. */
+  logoUrl: string;
 };
 
 export type RawConfig = Record<string, string> | null | undefined;
@@ -76,6 +78,12 @@ export function hoursDisplay(c: Pick<SiteConfig, "hoursOpen" | "hoursClose">): s
   return `${clock(c.hoursOpen)}–${clock(c.hoursClose)}, every day`;
 }
 
+/** Only the API's own logo path or an https link; anything else = built-in logo. */
+export function logoUrl(value: string | null | undefined): string {
+  const v = (value || "").trim();
+  return v.startsWith("/api/brand/logo") || v.startsWith("https://") ? v : "";
+}
+
 export function parseSiteConfig(raw: RawConfig, fallback: SiteConfig): SiteConfig {
   if (!raw || typeof raw !== "object") return { ...fallback, live: false };
   const phone = indianMobile(raw.contact_phone);
@@ -97,6 +105,7 @@ export function parseSiteConfig(raw: RawConfig, fallback: SiteConfig): SiteConfi
     },
     expressCharge: raw.express_charge !== undefined && Number.isFinite(charge) && charge >= 0 ? charge : fallback.expressCharge,
     announcement: typeof raw.announcement_text === "string" ? raw.announcement_text.trim().slice(0, 240) : "",
+    logoUrl: logoUrl(raw.brand_logo_url),
   };
 }
 

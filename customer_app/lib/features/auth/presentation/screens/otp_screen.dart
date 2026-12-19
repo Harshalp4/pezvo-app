@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -185,10 +186,8 @@ class _OtpScreenState extends State<OtpScreen> {
                 const SizedBox(height: 52),
 
                 // ── Branding (same as phone auth) ──
-                Image.asset(
-                  'assets/logo/pezvo_logo.png',
+                BrandLogo(
                   width: 220,
-                  fit: BoxFit.contain,
                 ),
                 const SizedBox(height: 4),
                 Text(

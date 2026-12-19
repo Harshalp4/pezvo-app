@@ -18,6 +18,7 @@ public static class MediaUpload
 {
     public static readonly IReadOnlySet<string> BannerKinds = new HashSet<string> { "image", "wide", "video" };
     public static readonly IReadOnlySet<string> PictureOrVideoKinds = new HashSet<string> { "image", "video" };
+    public static readonly IReadOnlySet<string> LogoKinds = new HashSet<string> { "image" };
 
     public static async Task<IResult> HandleAsync(
         HttpRequest request, IAzureBlobService blob, ILogger log, string folder, IReadOnlySet<string> kinds)

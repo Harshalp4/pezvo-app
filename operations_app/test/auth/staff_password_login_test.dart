@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pezvo_operations/core/theme/app_theme.dart';
+import 'package:pezvo_operations/core/widgets/brand_logo.dart';
 import 'package:pezvo_operations/features/auth/presentation/screens/change_password_screen.dart';
 import 'package:pezvo_operations/features/auth/presentation/screens/login_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// The logo would otherwise ask the API for settings; tests stay offline.
 Widget _wrap(Widget child) => ProviderScope(
+      overrides: [brandLogoUrlProvider.overrideWithValue(null)],
       child: MaterialApp(theme: AppTheme.light, home: child),
     );
 

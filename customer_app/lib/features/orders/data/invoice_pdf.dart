@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'package:pezvo_app/core/providers/app_config_provider.dart';
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_item_model.dart';
 
@@ -41,13 +43,30 @@ Future<Uint8List> buildInvoicePdf({
     );
     bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Poppins-Bold.ttf'));
   } catch (_) {}
-  try {
-    logo = pw.MemoryImage(
-      (await rootBundle.load(
-        'assets/logo/pezvo_logo.png',
-      )).buffer.asUint8List(),
-    );
-  } catch (_) {}
+  // The logo uploaded in admin when there is one, else the built-in logo.
+  final logoUrl = config.brandLogoUrl;
+  if (logoUrl != null) {
+    try {
+      final res = await Dio().get<List<int>>(
+        logoUrl,
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 8),
+        ),
+      );
+      final bytes = res.data;
+      if (bytes != null && bytes.isNotEmpty) {
+        logo = pw.MemoryImage(Uint8List.fromList(bytes));
+      }
+    } catch (_) {}
+  }
+  if (logo == null) {
+    try {
+      logo = pw.MemoryImage(
+        (await rootBundle.load(BrandLogo.asset)).buffer.asUint8List(),
+      );
+    } catch (_) {}
+  }
 
   final theme =
       (regular != null && bold != null)

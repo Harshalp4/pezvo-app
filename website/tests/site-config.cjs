@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),ts=require('typescript');
 const code=ts.transpileModule(fs.readFileSync('src/lib/site-config.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const box={exports:{}};vm.runInNewContext(code,box);const c=box.exports;
-const fallback={live:false,phones:['+918828676480','+919326954087'],whatsapp:'918828676480',email:'',hoursOpen:'09:00',hoursClose:'21:00',deliveryHours:{standard:48,express:24,specialty:72},expressCharge:0,announcement:''};
+const fallback={live:false,phones:['+918828676480','+919326954087'],whatsapp:'918828676480',email:'',hoursOpen:'09:00',hoursClose:'21:00',deliveryHours:{standard:48,express:24,specialty:72},expressCharge:0,announcement:'',logoUrl:''};
 let r=c.parseSiteConfig(null,fallback);assert.equal(r.live,false);assert.deepEqual([...r.phones],fallback.phones);
 r=c.parseSiteConfig({contact_phone:'+91 77777 12345',contact_email:'Hello@pezvo.in',operating_start:'08:00',operating_end:'20:30',delivery_hours_standard:'36',delivery_hours_express:'12',delivery_hours_specialty:'96',express_charge:'40',announcement_text:' Closed on Diwali '},fallback);
 assert.equal(r.live,true);assert.deepEqual([...r.phones],['+917777712345']);assert.equal(r.whatsapp,'917777712345');assert.equal(r.email,'hello@pezvo.in');

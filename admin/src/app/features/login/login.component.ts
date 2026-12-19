@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { BrandLogoService } from '../../core/brand-logo.service';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
@@ -19,7 +20,11 @@ export class LoginComponent {
   error = signal<string | null>(null);
   info = signal<string | null>(null);
 
-  constructor(private auth: AuthService, private router: Router) {}
+  readonly brandLogo = inject(BrandLogoService);
+
+  constructor(private auth: AuthService, private router: Router) {
+    this.brandLogo.load();
+  }
 
   /** Step 1 — request a one-time code for an allowlisted admin email. */
   sendCode() {

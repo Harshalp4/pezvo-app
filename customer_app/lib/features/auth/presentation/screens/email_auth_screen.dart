@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -750,12 +751,9 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
     height: compact ? 40 : 54,
     width: double.infinity,
     child: Center(
-      child: Image.asset(
-        'assets/logo/pezvo_logo.png',
+      child: BrandLogo(
         width: compact ? 104 : 136,
         height: compact ? 32 : 46,
-        fit: BoxFit.contain,
-        semanticLabel: 'Pezvo. Freshness, delivered.',
       ),
     ),
   );

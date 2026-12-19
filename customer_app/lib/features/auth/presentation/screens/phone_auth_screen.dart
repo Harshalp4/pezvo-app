@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -234,10 +235,8 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                 const SizedBox(height: 40),
 
                 // ── Branding ──
-                Image.asset(
-                  'assets/logo/pezvo_logo.png',
+                BrandLogo(
                   width: 220,
-                  fit: BoxFit.contain,
                 ),
                 const SizedBox(height: 4),
                 Text(

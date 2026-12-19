@@ -15,7 +15,7 @@ import 'package:pezvo_operations/core/network/dio_client.dart';
 ///   ops_ios_app_store_id      — App Store numeric id (if distributed on iOS)
 /// Kept separate from the customer app's keys because the two apps version
 /// independently (customer builds are ~27+, ops builds are ~5).
-final _opsConfigProvider = FutureProvider<Map<String, String>>((ref) async {
+final opsConfigProvider = FutureProvider<Map<String, String>>((ref) async {
   try {
     final dio = ref.watch(dioProvider);
     final res = await dio.get('/api/config');
@@ -41,7 +41,7 @@ int _cfgInt(Map<String, String> cfg, String key) => int.tryParse(cfg[key] ?? '')
 
 /// True when the installed build is below ops_min_supported_build → hard block.
 final opsForceUpdateProvider = Provider<bool>((ref) {
-  final cfg = ref.watch(_opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = ref.watch(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
   final minBuild = _cfgInt(cfg, 'ops_min_supported_build');
   if (minBuild <= 0) return false;
   final current = ref.watch(_currentBuildProvider).maybeWhen(data: (v) => v, orElse: () => 0);
@@ -51,7 +51,7 @@ final opsForceUpdateProvider = Provider<bool>((ref) {
 
 /// True when at/above the minimum but below ops_recommended_build → soft nudge.
 final opsSoftUpdateProvider = Provider<bool>((ref) {
-  final cfg = ref.watch(_opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = ref.watch(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
   final recommended = _cfgInt(cfg, 'ops_recommended_build');
   final minBuild = _cfgInt(cfg, 'ops_min_supported_build');
   if (recommended <= 0) return false;
@@ -62,7 +62,7 @@ final opsSoftUpdateProvider = Provider<bool>((ref) {
 });
 
 Future<void> _openStore(WidgetRef ref) async {
-  final cfg = ref.read(_opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = ref.read(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
   Uri? uri;
   if (Platform.isIOS) {
     final id = (cfg['ops_ios_app_store_id'] ?? '').trim();
@@ -79,7 +79,7 @@ Future<void> _openStore(WidgetRef ref) async {
 /// Show the soft "Update available" sheet at most once per recommended build.
 Future<void> maybeShowOpsSoftUpdate(BuildContext context, WidgetRef ref) async {
   if (!ref.read(opsSoftUpdateProvider)) return;
-  final cfg = ref.read(_opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = ref.read(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
   final recommended = _cfgInt(cfg, 'ops_recommended_build');
   final prefs = await SharedPreferences.getInstance();
   final key = 'ops_soft_update_dismissed_$recommended';

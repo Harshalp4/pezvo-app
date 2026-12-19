@@ -65,6 +65,7 @@ flutter:
 
   assets:
     - assets/sounds/
+    - assets/logo/pezvo_logo.png
 
   fonts:
     - family: Rubik

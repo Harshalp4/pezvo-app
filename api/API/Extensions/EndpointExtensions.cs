@@ -28,6 +28,7 @@ public static class EndpointExtensions
         app.MapStoreEndpoints();
         app.MapAdminStoreEndpoints();
         app.MapConfigEndpoints();
+        app.MapBrandEndpoints();
         app.MapWelcomePopupEndpoints();
         app.MapAdminWelcomePopupEndpoints();
         app.MapServiceZoneEndpoints();

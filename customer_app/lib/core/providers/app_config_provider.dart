@@ -4,6 +4,7 @@ import '../services/reverse_geocode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
 import 'package:pezvo_app/core/network/dio_client.dart';
+import 'package:pezvo_app/core/config/api_env.dart';
 
 /// When the customer app asks "How should we iron your clothes?" (admin →
 /// Care levels → Booking questions, AppConfig care_level_prompt).
@@ -286,6 +287,15 @@ class AppConfigState {
   String get contactPhone =>
       getString('contact_phone') ??
       const String.fromEnvironment('SUPPORT_PHONE');
+  /// Logo uploaded in admin (Settings → Brand logo), as a full URL. Null when
+  /// none is uploaded: show the logo built into the app.
+  String? get brandLogoUrl {
+    final raw = getString('brand_logo_url')?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('http')) return raw;
+    return '${ApiEnv.baseUrl}$raw';
+  }
+
   String get contactEmail =>
       getString('contact_email') ??
       const String.fromEnvironment('SUPPORT_EMAIL');

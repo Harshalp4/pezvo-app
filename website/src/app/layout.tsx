@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const organization = {
     "@context": "https://schema.org", "@type": "DryCleaningOrLaundry", "@id": `${site.url}/#business`,
     name: "PEZVO", alternateName: ["Pezvo", "Pezvo Laundry", "Pezvo Laundry & Dry Cleaning", "Pezo", "Peiso"],
-    url: site.url, logo: `${site.url}/brand/pezvo-logo-droplet.png`, image: `${site.url}/brand/pezvo-logo-droplet.png`,
+    url: site.url, logo: `${site.url}/brand/pezvo-logo.png`, image: `${site.url}/brand/pezvo-logo.png`,
     slogan: site.promise, description: site.description, telephone: config.phones[0], ...(config.email ? { email: config.email } : {}),
     address: { "@type": "PostalAddress", streetAddress: `${site.address.line1}, ${site.address.line2}`, addressLocality: `${site.address.locality}, ${site.address.city}`, addressRegion: "Maharashtra", postalCode: site.address.pincode, addressCountry: "IN" },
     areaServed: site.serviceAreaPlaces.map((name) => ({ "@type": "Place", name })),

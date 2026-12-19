@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { CatalogService } from '../catalog/catalog.service';
 import { SettingsService, ConfigMap } from './settings.service';
+import { BrandLogoCardComponent } from './brand-logo-card.component';
 
 type FieldType = 'number' | 'text' | 'bool' | 'select' | 'textarea' | 'date';
 
@@ -47,7 +48,7 @@ interface Section {
   shows: Where[];
   groups: Group[];
   /** A pointer card to another admin page instead of fields. */
-  link?: 'care-levels';
+  link?: 'care-levels' | 'brand-logo';
 }
 
 const ON_OFF = 'bool' as const;
@@ -218,6 +219,15 @@ const SECTIONS: Section[] = [
     shows: ['Customer app'],
     groups: [],
     link: 'care-levels',
+  },
+
+  {
+    id: 'brand-logo', area: 'Website',
+    title: 'Brand logo',
+    blurb: 'The Pezvo logo on the customer app, ops app, website, invoices and this portal. Change it here only.',
+    shows: ['Customer app', 'Ops app', 'Website', 'Bills & invoices', 'Admin'],
+    groups: [],
+    link: 'brand-logo',
   },
 
   // ── Orders & delivery ────────────────────────────────────────────────────
@@ -444,7 +454,7 @@ const WHERE_CLASS: Record<Where, string> = {
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, BrandLogoCardComponent],
   template: `
     <div class="page">
       <header class="top">
@@ -465,7 +475,7 @@ const WHERE_CLASS: Record<Where, string> = {
             <button *ngFor="let s of sectionsIn(a.name)" type="button" class="tab"
               [class.active]="!query() && active() === s.id" [attr.aria-current]="!query() && active() === s.id ? 'page' : null"
               (click)="open(s.id)">
-              <span class="t">{{ s.title }}<span class="ext" *ngIf="s.link" aria-hidden="true"> →</span></span>
+              <span class="t">{{ s.title }}<span class="ext" *ngIf="s.link === 'care-levels'" aria-hidden="true"> →</span></span>
               <span class="dot" *ngIf="sectionDirty(s)" title="Unsaved changes" aria-label="unsaved changes"></span>
             </button>
           </div>
@@ -481,6 +491,8 @@ const WHERE_CLASS: Record<Where, string> = {
                 <span class="where-l">Shows in:</span>
                 <span *ngFor="let w of s.shows" class="chip" [ngClass]="whereClass(w)">{{ w }}</span>
               </p>
+
+              <app-brand-logo-card *ngIf="s.link === 'brand-logo'"></app-brand-logo-card>
 
               <div class="linkcard" *ngIf="s.link === 'care-levels'">
                 <div>

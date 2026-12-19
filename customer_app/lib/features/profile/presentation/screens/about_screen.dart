@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -51,10 +52,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             const SizedBox(height: 24),
             // Logo
             Center(
-              child: Image.asset(
-                'assets/logo/pezvo_logo.png',
+              child: BrandLogo(
                 width: 220,
-                fit: BoxFit.contain,
               ),
             ),
             const SizedBox(height: 8),

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:pezvo_app/core/widgets/brand_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -153,10 +154,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 // Animated logo
                 ScaleTransition(
                   scale: _logoScaleAnim,
-                  child: Image.asset(
-                    'assets/logo/pezvo_logo.png',
+                  child: BrandLogo(
                     width: 240,
-                    fit: BoxFit.contain,
                   ),
                 ),
                 const SizedBox(height: 16),
