@@ -1,7 +1,7 @@
 name: pezvo_operations
 description: Pezvo Operations - Rider & Facility Staff App
 publish_to: 'none'
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.8.0
@@ -54,11 +54,11 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/icon/pezvo_icon.png"
+  image_path: "assets/icon/ops_icon.png"
   min_sdk_android: 21
   remove_alpha_ios: true
-  adaptive_icon_background: "#F7F5EF"
-  adaptive_icon_foreground: "assets/icon/pezvo_icon.png"
+  adaptive_icon_background: "#00556F"
+  adaptive_icon_foreground: "assets/icon/ops_icon_foreground.png"
 
 flutter:
   uses-material-design: true
