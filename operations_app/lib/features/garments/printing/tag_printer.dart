@@ -1,4 +1,6 @@
 import 'package:printing/printing.dart';
+import 'package:pezvo_operations/features/garments/printing/bag_label.dart';
+import 'package:pezvo_operations/features/garments/printing/bag_label_data.dart';
 import 'package:pezvo_operations/features/garments/printing/bluetooth_transport.dart';
 import 'package:pezvo_operations/features/garments/printing/printer_settings.dart';
 import 'package:pezvo_operations/features/garments/printing/tag_label.dart';
@@ -126,6 +128,15 @@ class BluetoothTsplPrinter implements TagPrinter {
     return _send([b.header(), ...tags.map(b.label)], labels: tags.length);
   }
 
+  /// The order bag label (QR of the order) on the same stock.
+  Future<PrintAttempt> printBagLabel(BagLabelData bag, LabelSpec spec) {
+    final b = TsplBagLabelBuilder(
+      widthMm: spec.widthMm,
+      heightMm: spec.heightMm,
+    );
+    return _send([b.base.header(), b.label(bag)], labels: 1);
+  }
+
   /// One label for lining up the stock and checking darkness.
   Future<PrintAttempt> printTest(LabelSpec spec) {
     final b = TsplLabelBuilder(widthMm: spec.widthMm, heightMm: spec.heightMm);
@@ -172,3 +183,29 @@ TagPrinter activePrinter(PrinterSettings s) => s.usesBluetooth
         printerName: s.bluetoothName ?? 'Bluetooth printer',
       )
     : const PdfTagPrinter();
+
+/// Prints the order bag label on this phone's printer: the paired Bluetooth
+/// label printer, else the phone print dialog (PDF).
+Future<PrintAttempt> printBagLabelOn(
+  PrinterSettings s,
+  BagLabelData bag,
+) async {
+  final printer = activePrinter(s);
+  if (printer is BluetoothTsplPrinter) {
+    return printer.printBagLabel(bag, s.spec);
+  }
+  try {
+    final pdf = await buildBagLabelPdf(bag, s.spec);
+    final ok = await Printing.layoutPdf(
+      name: 'pezvo-bag-${bag.orderNumber}',
+      format: s.spec.format,
+      usePrinterSettings: true,
+      onLayout: (_) async => pdf,
+    );
+    return ok
+        ? const PrintAttempt.submitted()
+        : const PrintAttempt.failed('Cancelled in the print dialog');
+  } catch (e) {
+    return PrintAttempt.failed('Print dialog error: $e');
+  }
+}

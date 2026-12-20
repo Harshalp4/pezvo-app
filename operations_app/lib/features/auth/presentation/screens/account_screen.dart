@@ -7,7 +7,10 @@ import '../providers/auth_provider.dart';
 import '../widgets/test_alarm_card.dart';
 
 class AccountScreen extends ConsumerWidget {
-  const AccountScreen({super.key});
+  const AccountScreen({super.key, this.focusAlarm = false});
+
+  /// Opened from the daily "Check today's alarm" card: scroll to Test alarm.
+  final bool focusAlarm;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -172,7 +175,7 @@ class AccountScreen extends ConsumerWidget {
           const SizedBox(height: 24),
 
           // Check that new job alerts really ring on this device.
-          const TestAlarmCard(),
+          _ScrollIntoView(enabled: focusAlarm, child: const TestAlarmCard()),
 
           const SizedBox(height: 24),
 
@@ -511,4 +514,43 @@ class _WorkAreaSwitcher extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls its child into view once after the first frame (when enabled).
+class _ScrollIntoView extends StatefulWidget {
+  const _ScrollIntoView({required this.enabled, required this.child});
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_ScrollIntoView> createState() => _ScrollIntoViewState();
+}
+
+class _ScrollIntoViewState extends State<_ScrollIntoView> {
+  final _key = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _scroll();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScrollIntoView old) {
+    super.didUpdateWidget(old);
+    // The Account tab may already be open (kept alive by the bottom nav).
+    if (widget.enabled && !old.enabled) _scroll();
+  }
+
+  void _scroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _key.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), alignment: 0.05);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => KeyedSubtree(key: _key, child: widget.child);
 }

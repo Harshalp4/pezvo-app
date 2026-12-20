@@ -12,6 +12,31 @@
   <div class="alert">{{ e }}</div>
 }
 
+@if (missing().length) {
+  <section class="missing-card">
+    <h2>⚠ Orders with missing items <span class="count">{{ missing().length }}</span></h2>
+    <ul>
+      @for (m of missing(); track m.pieceId) {
+        <li>
+          <span class="state" [class.ret]="m.state === 'return_pending'">{{ m.state === 'return_pending' ? 'To return' : 'Missing' }}</span>
+          <div class="what">
+            <div class="name">{{ m.label || 'Garment' }}{{ m.colour ? ', ' + m.colour : '' }} <span class="code">{{ m.pieceCode }}</span></div>
+            <div class="sub">
+              {{ m.customerName || 'Customer' }}@if (m.customerPhone) { · <a [href]="'tel:' + m.customerPhone">{{ m.customerPhone }}</a>}
+              @if (m.state === 'return_pending') {
+                · Found {{ ago(m.foundAt) }} — take it back
+              } @else {
+                · {{ m.missingReasonLabel || 'No reason' }} · {{ ago(m.missingAt) }}
+              }
+            </div>
+          </div>
+          <a class="order" [routerLink]="['/orders', m.orderId]">{{ m.orderNumber }} →</a>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 <section class="kpi-grid">
   <div class="kpi">
     <div class="kpi-label">Total orders</div>

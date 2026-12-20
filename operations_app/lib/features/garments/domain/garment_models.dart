@@ -6,6 +6,9 @@ DateTime? _date(dynamic v) =>
     v is String ? DateTime.tryParse(v)?.toLocal() : null;
 String? _s(dynamic v) => v is String && v.isNotEmpty ? v : null;
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
+// Tolerant readers for fields an older server may not send.
+bool _b(dynamic v) => v == true || v == 'true';
+int _n(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
 class PieceModel {
   final String id;
@@ -46,6 +49,27 @@ class PieceModel {
   /// null for services without levels and older orders.
   final String? careLevel;
 
+  // Missing / found / manual checks (absent on older servers).
+  final bool isMissing;
+  final DateTime? missingAt;
+  final String? missingReason;
+  final String? missingReasonLabel;
+  final String? missingNote;
+  final String? missingPhotoUrl;
+  final String? missingByName;
+  final DateTime? foundAt;
+  final String? foundByName;
+  final bool isLost;
+  final DateTime? lostConfirmedAt;
+  final String? lostResolution;
+  final bool packedManually;
+  final String? packedManualReason;
+  final bool handedOverManually;
+  final String? handedOverManualReason;
+
+  /// Found after the order was delivered: take it back to the customer.
+  final bool returnPending;
+
   const PieceModel({
     required this.id,
     required this.pieceCode,
@@ -81,6 +105,23 @@ class PieceModel {
     this.lastActorName,
     this.nextSteps = const [],
     this.careLevel,
+    this.isMissing = false,
+    this.missingAt,
+    this.missingReason,
+    this.missingReasonLabel,
+    this.missingNote,
+    this.missingPhotoUrl,
+    this.missingByName,
+    this.foundAt,
+    this.foundByName,
+    this.isLost = false,
+    this.lostConfirmedAt,
+    this.lostResolution,
+    this.packedManually = false,
+    this.packedManualReason,
+    this.handedOverManually = false,
+    this.handedOverManualReason,
+    this.returnPending = false,
   });
 
   bool get isVerified => tagStatus == 'Verified';
@@ -128,6 +169,23 @@ class PieceModel {
         .whereType<String>()
         .toList(),
     careLevel: normalizeCareLevelCode(j['careLevel']),
+    isMissing: _b(j['isMissing']),
+    missingAt: _date(j['missingAt']),
+    missingReason: _s(j['missingReason']),
+    missingReasonLabel: _s(j['missingReasonLabel']),
+    missingNote: _s(j['missingNote']),
+    missingPhotoUrl: _s(j['missingPhotoUrl']),
+    missingByName: _s(j['missingByName']),
+    foundAt: _date(j['foundAt']),
+    foundByName: _s(j['foundByName']),
+    isLost: _b(j['isLost']),
+    lostConfirmedAt: _date(j['lostConfirmedAt']),
+    lostResolution: _s(j['lostResolution']),
+    packedManually: _b(j['packedManually']),
+    packedManualReason: _s(j['packedManualReason']),
+    handedOverManually: _b(j['handedOverManually']),
+    handedOverManualReason: _s(j['handedOverManualReason']),
+    returnPending: _b(j['returnPending']),
   );
 }
 
@@ -192,6 +250,10 @@ class Discrepancy {
 
 class GarmentSummary {
   final int expected, active, printed, verified, released, onHold, voided;
+
+  /// Open missing / closed as lost / found after delivery (to return) /
+  /// packed without a scan. 0 on older servers.
+  final int missing, lost, returnPending, packedManually;
   const GarmentSummary(
     this.expected,
     this.active,
@@ -199,8 +261,12 @@ class GarmentSummary {
     this.verified,
     this.released,
     this.onHold,
-    this.voided,
-  );
+    this.voided, {
+    this.missing = 0,
+    this.lost = 0,
+    this.returnPending = 0,
+    this.packedManually = 0,
+  });
   factory GarmentSummary.fromJson(Map<String, dynamic> j) => GarmentSummary(
     _i(j['expected']),
     _i(j['active']),
@@ -209,6 +275,10 @@ class GarmentSummary {
     _i(j['released']),
     _i(j['onHold']),
     _i(j['voided']),
+    missing: _n(j['missing']),
+    lost: _n(j['lost']),
+    returnPending: _n(j['returnPending']),
+    packedManually: _n(j['packedManually']),
   );
 }
 

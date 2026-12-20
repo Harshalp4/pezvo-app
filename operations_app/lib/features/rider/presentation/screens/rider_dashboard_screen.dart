@@ -6,6 +6,7 @@
 // been rebuilt on top of the shared Pezvo UI kit.
 
 import 'dart:async';
+import 'package:pezvo_operations/core/widgets/daily_alarm_check_card.dart';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -263,6 +264,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
           child: ListView(
             padding: const EdgeInsets.only(top: 14, bottom: 80),
             children: [
+              const DailyAlarmCheckCard(accountRoute: '/rider/account'),
               _todaySummary(jobs),
               _searchBar(),
               PezvoTabRow(

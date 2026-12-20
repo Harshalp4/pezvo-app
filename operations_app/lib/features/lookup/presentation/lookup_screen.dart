@@ -8,6 +8,7 @@ import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_operations/features/garments/domain/tag_check.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/code_scanner_view.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_issues_card.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/scan_cues.dart';
 import 'package:pezvo_operations/features/lookup/data/lookup_repository.dart';
 import 'package:pezvo_operations/features/lookup/domain/lookup_models.dart';
@@ -29,6 +30,12 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
   bool _busy = false;
   bool get _scanning => _result == null;
 
+  /// Code behind the shown result, to refresh it after Found it / Returned.
+  String? _lastCode;
+
+  /// Piece ids with a Found it / Returned call in flight.
+  final _acting = <String>{};
+
   bool get _isRider => ref.read(authProvider).isRider;
 
   Future<void> _lookup(String code) async {
@@ -45,11 +52,16 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
       if (!mounted) return;
       if (r.found) {
         ScanCues.play(
-          r.matchedPiece?.isVoided == true ? ScanTone.info : ScanTone.ok,
+          r.recovered
+              ? (r.recoveredNeedsReturn ? ScanTone.info : ScanTone.ok)
+              : r.matchedPiece?.isVoided == true
+              ? ScanTone.info
+              : ScanTone.ok,
         );
         setState(() {
           _busy = false;
           _result = r;
+          _lastCode = c;
         });
       } else {
         ScanCues.play(ScanTone.problem);
@@ -75,7 +87,31 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
   void _scanNext() => setState(() {
     _result = null;
     _error = null;
+    _lastCode = null;
   });
+
+  /// Re-reads the shown order after a change (keeps the result on error).
+  Future<void> _refresh() async {
+    final c = _lastCode;
+    if (c == null) return;
+    try {
+      final r = await ref
+          .read(lookupRepositoryProvider)
+          .lookup(c, rider: _isRider);
+      if (mounted && r.found) setState(() => _result = r);
+    } catch (_) {}
+  }
+
+  Future<void> _pieceAction(
+    LookupPiece p,
+    Future<bool> Function() action,
+  ) async {
+    if (_acting.contains(p.id)) return;
+    setState(() => _acting.add(p.id));
+    final ok = await action();
+    if (ok) await _refresh();
+    if (mounted) setState(() => _acting.remove(p.id));
+  }
 
   void _openOrder(LookupResult r) {
     final o = r.order!;
@@ -250,7 +286,11 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        _header(o),
+        if (r.recoveredText != null) ...[
+          _recoveredBanner(r),
+          const SizedBox(height: 12),
+        ],
+        _header(o, r.orderFlags),
         if (match != null) ...[const SizedBox(height: 12), _youScanned(match)],
         const SizedBox(height: 16),
         if (r.pieces.isNotEmpty) ...[
@@ -319,7 +359,43 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
   static final _when = DateFormat('d MMM, HH:mm');
   String _fmt(DateTime? d) => d == null ? '' : _when.format(d);
 
-  Widget _header(LookupOrder o) {
+  Widget _recoveredBanner(LookupResult r) {
+    final amber = r.recoveredNeedsReturn;
+    final color = amber ? PezvoTokens.amber : PezvoTokens.green;
+    return Container(
+      key: const ValueKey('lookup-recovered'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color, width: 2),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            amber ? Icons.assignment_return_outlined : Icons.task_alt,
+            color: color,
+            size: 34,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              r.recoveredText!,
+              style: const TextStyle(
+                color: PezvoTokens.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(LookupOrder o, List<String> flags) {
     Widget fact(String k, String? v, {Widget? trailing}) =>
         v == null || v.isEmpty
         ? const SizedBox.shrink()
@@ -376,6 +452,13 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
                 CareLevelTag(code: o.careKind, large: true),
               if (o.isUrgent)
                 const PezvoChip(label: 'Urgent', color: PezvoChipColor.red),
+              for (final f in flags)
+                PezvoChip(
+                  label: f,
+                  color: f.endsWith('to return')
+                      ? PezvoChipColor.amber
+                      : PezvoChipColor.red,
+                ),
             ],
           ),
           fact('Customer', o.customerName),
@@ -568,8 +651,28 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
                       'On hold${p.holdReason != null ? ': ${p.holdReason}' : ''}',
                   color: PezvoChipColor.amber,
                 ),
+              if (p.problemFlag != null)
+                PezvoChip(label: p.problemFlag!, color: PezvoChipColor.red),
+              if (p.returnPending)
+                const PezvoChip(
+                  label: 'Found · to return',
+                  color: PezvoChipColor.amber,
+                )
+              else if (p.foundAt != null && p.problemFlag == null)
+                const PezvoChip(label: 'Found', color: PezvoChipColor.green),
+              if (p.packedManually)
+                const PezvoChip(
+                  label: 'Packed by hand',
+                  color: PezvoChipColor.grey,
+                ),
+              if (p.handedOverManually)
+                const PezvoChip(
+                  label: 'Handed over by hand',
+                  color: PezvoChipColor.grey,
+                ),
             ],
           ),
+          if (p.isMissing || p.isLost) _missingDetail(p),
           const SizedBox(height: 4),
           Text(
             [p.label, p.colour].whereType<String>().join(' · '),
@@ -617,10 +720,99 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
             const SizedBox(height: 8),
             _thumbs(p.photoUrls, size: 60),
           ],
+          if (!_isRider && (p.canMarkFound || p.returnPending)) ...[
+            const SizedBox(height: 10),
+            _pieceButton(p),
+          ],
         ],
       ),
     );
     return p.isVoided ? Opacity(opacity: .55, child: card) : card;
+  }
+
+  Widget _missingDetail(LookupPiece p) {
+    final who = [
+      if (p.missingReasonLabel != null) p.missingReasonLabel!,
+      if (p.missingByName != null) 'by ${p.missingByName}',
+      if (p.missingAt != null) _fmt(p.missingAt),
+    ].join(' · ');
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: PezvoTokens.red.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            p.isLost ? 'Closed as lost' : 'Reported missing',
+            style: const TextStyle(
+              color: PezvoTokens.red,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (who.isNotEmpty)
+            Text(who, style: const TextStyle(fontSize: 13)),
+          if (p.missingNote != null)
+            Text(
+              '“${p.missingNote}”',
+              style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic),
+            ),
+          if (p.isLost && p.lostResolution != null)
+            Text(
+              p.lostResolution!,
+              style: const TextStyle(fontSize: 13),
+            ),
+          if (p.missingPhotoUrl != null) ...[
+            const SizedBox(height: 6),
+            _thumbs([p.missingPhotoUrl!], size: 60),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pieceButton(LookupPiece p) {
+    final busy = _acting.contains(p.id);
+    final found = p.canMarkFound;
+    final color = found ? PezvoTokens.green : PezvoTokens.primary;
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: FilledButton.icon(
+        key: ValueKey('lookup-${found ? 'found' : 'returned'}-${p.pieceCode}'),
+        onPressed: busy
+            ? null
+            : () => _pieceAction(
+                p,
+                () => found
+                    ? markPieceFound(context, ref, p.id)
+                    : markPieceReturned(context, ref, p.id),
+              ),
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+        ),
+        icon: busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(found ? Icons.task_alt : Icons.assignment_return_outlined),
+        label: Text(
+          found ? 'Found it' : 'Returned to customer',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+      ),
+    );
   }
 
   Widget _tick(String label, DateTime? at, String? by) {

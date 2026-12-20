@@ -2,6 +2,7 @@ namespace Pezvo.API.API.Endpoints;
 
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Pezvo.API.API.Extensions;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Garments;
 using Pezvo.API.Application.Interfaces;
@@ -134,22 +135,52 @@ public static class GarmentEndpoints
         });
 
         // Pack check: before Ready, scan every tag going into the bag.
-        g.MapGet("/orders/{id:guid}/garments/pack", async (Guid id, IGarmentService svc) =>
+        g.MapGet("/orders/{id:guid}/garments/pack", async (Guid id, IGarmentService svc, IAzureBlobService blob) =>
         {
             var list = await svc.GetCheckListAsync(id, handover: false);
             return list == null ? Result<CheckListDto>.NotFound("Order not found").ToResult()
-                : Result<CheckListDto>.Success(list).ToResult();
+                : Result<CheckListDto>.Success(SasCheck(list, blob)).ToResult();
         });
 
         g.MapPost("/orders/{id:guid}/garments/pack-scan", async (Guid id, CheckScanRequest req, ClaimsPrincipal user,
-            IGarmentService svc) =>
-            (await svc.CheckScanAsync(id, user.GetUserId(), req.Code, handover: false)).ToResult());
+            IGarmentService svc, IAzureBlobService blob) =>
+            SasCheck(await svc.CheckScanAsync(id, user.GetUserId(), req.Code, handover: false), blob).ToResult());
+
+        // Can't scan the tag: check this garment into the bag by hand (reason required).
+        g.MapPost("/orders/{id:guid}/garments/{pieceId:guid}/pack-manual", async (Guid id, Guid pieceId,
+            ManualCheckRequest req, ClaimsPrincipal user, IGarmentService svc, IAzureBlobService blob) =>
+            SasCheck(await svc.ManualCheckAsync(id, pieceId, user.GetUserId(), req.Reason, handover: false), blob).ToResult());
+
+        // Missing garment: stops blocking Ready; operators and admins get a loud alert.
+        g.MapPost("/garments/{pieceId:guid}/missing", async (Guid pieceId, MarkMissingRequest req, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            Sas(await svc.MarkMissingAsync(pieceId, user.GetUserId(), req), blob).ToResult());
+
+        g.MapPost("/garments/{pieceId:guid}/missing-photo", async (Guid pieceId, HttpRequest request, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+        {
+            var (url, error) = await UploadPhotoAsync(request, blob, $"garment-missing/{pieceId}/");
+            if (error != null) return error;
+            return Sas(await svc.SetMissingPhotoAsync(pieceId, user.GetUserId(), url!), blob).ToResult();
+        }).DisableAntiforgery();
+
+        g.MapPost("/garments/{pieceId:guid}/found", async (Guid pieceId, MarkFoundRequest? req, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            SasFound(await svc.MarkFoundAsync(pieceId, user.GetUserId(), req?.Note), blob).ToResult());
+
+        g.MapPost("/garments/{pieceId:guid}/returned", async (Guid pieceId, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            Sas(await svc.MarkReturnedAsync(pieceId, user.GetUserId()), blob).ToResult());
+
+        // Order bag label (QR pezvo:v1:order:<id>), printed at intake and on demand.
+        g.MapGet("/orders/{id:guid}/bag-label", async (Guid id, IGarmentService svc) =>
+            (await svc.GetBagLabelAsync(id)).ToResult());
 
         // Typed lookup for the scanner: garment tag, typed piece code or order
         // number. Always 200 with a kind so the app can explain each failure.
-        g.MapPost("/scan", async (ScanRequest req, IGarmentService svc, IAzureBlobService blob) =>
+        g.MapPost("/scan", async (ScanRequest req, ClaimsPrincipal user, IGarmentService svc, IAzureBlobService blob) =>
         {
-            var r = await svc.ScanAsync(req.Code);
+            var r = await svc.ScanAsync(req.Code, user.GetUserId());
             var v = r.Value!;
             return Result<ScanResultDto>.Success(v.Piece == null ? v : v with { Piece = Sas(v.Piece, blob) }).ToResult();
         });
@@ -157,21 +188,58 @@ public static class GarmentEndpoints
         return g;
     }
 
+    internal static async Task<(string? Url, IResult? Error)> UploadPhotoAsync(HttpRequest request, IAzureBlobService blob, string folder)
+    {
+        if (!request.HasFormContentType)
+            return (null, Results.BadRequest(ApiResponse.Fail("Content-Type must be multipart/form-data")));
+        var file = (await request.ReadFormAsync()).Files.GetFile("photo");
+        if (file == null) return (null, Results.BadRequest(ApiResponse.Fail("No photo provided")));
+        if (file.Length > 5 * 1024 * 1024) return (null, Results.BadRequest(ApiResponse.Fail("Photo exceeds 5MB")));
+        if (file.ContentType?.ToLowerInvariant() is not ("image/jpeg" or "image/png" or "image/webp"))
+            return (null, Results.BadRequest(ApiResponse.Fail("Photo must be jpeg, png or webp")));
+        using var input = file.OpenReadStream();
+        using var image = await Image.LoadAsync(input);
+        if (image.Width > 1200) image.Mutate(x => x.Resize(1200, (int)(image.Height * (1200.0 / image.Width))));
+        using var output = new MemoryStream();
+        await image.SaveAsJpegAsync(output);
+        output.Position = 0;
+        return (await blob.UploadPhotoAsync(output, file.FileName, "image/jpeg", folder), null);
+    }
+
+    internal static Result<CheckScanResultDto> SasCheck(Result<CheckScanResultDto> r, IAzureBlobService blob) =>
+        r.IsSuccess ? Result<CheckScanResultDto>.Success(SasCheck(r.Value!, blob)) : r;
+
+    internal static CheckScanResultDto SasCheck(CheckScanResultDto d, IAzureBlobService blob) =>
+        d with { Pieces = SasCheckPieces(d.Pieces, blob) };
+
+    internal static CheckListDto SasCheck(CheckListDto d, IAzureBlobService blob) =>
+        d with { Pieces = SasCheckPieces(d.Pieces, blob) };
+
+    private static List<CheckPieceDto> SasCheckPieces(List<CheckPieceDto> pieces, IAzureBlobService blob) =>
+        pieces.Select(p => p.PhotoUrl == null ? p : p with { PhotoUrl = SafeSas(p.PhotoUrl, blob) }).ToList();
+
+    internal static Result<FoundResultDto> SasFound(Result<FoundResultDto> r, IAzureBlobService blob) =>
+        r.IsSuccess ? Result<FoundResultDto>.Success(r.Value! with { Piece = Sas(r.Value.Piece, blob) }) : r;
+
     private static string? Key(string? k)
     {
         k = k?.Trim();
         return string.IsNullOrEmpty(k) ? null : (k.Length > 60 ? k[..60] : k);
     }
 
-    private static PieceDto Sas(PieceDto p, IAzureBlobService blob) =>
-        p.PhotoUrls.Count == 0 ? p : p with { PhotoUrls = p.PhotoUrls.Select(u => SafeSas(u, blob)).ToList() };
+    internal static PieceDto Sas(PieceDto p, IAzureBlobService blob)
+    {
+        if (p.PhotoUrls.Count > 0) p = p with { PhotoUrls = p.PhotoUrls.Select(u => SafeSas(u, blob)).ToList() };
+        if (p.MissingPhotoUrl != null) p = p with { MissingPhotoUrl = SafeSas(p.MissingPhotoUrl, blob) };
+        return p;
+    }
 
-    private static string SafeSas(string url, IAzureBlobService blob)
+    internal static string SafeSas(string url, IAzureBlobService blob)
     {
         try { return blob.GenerateSasUrl(url); } catch { return url; }
     }
 
-    private static Result<PieceDto> Sas(Result<PieceDto> r, IAzureBlobService blob) =>
+    internal static Result<PieceDto> Sas(Result<PieceDto> r, IAzureBlobService blob) =>
         r.IsSuccess ? Result<PieceDto>.Success(Sas(r.Value!, blob)) : r;
 
     private static Result<GarmentOrderDto> Sas(Result<GarmentOrderDto> r, IAzureBlobService blob) =>
@@ -196,14 +264,39 @@ public static class AdminGarmentEndpoints
             var r = await svc.GetOrderAsync(id);
             if (!r.IsSuccess) return Result<AdminGarmentsDto>.Failure(r.Error!, r.StatusCode).ToResult();
             var o = r.Value!;
-            o = o with
-            {
-                Pieces = o.Pieces.Select(p => p.PhotoUrls.Count == 0 ? p : p with
-                {
-                    PhotoUrls = p.PhotoUrls.Select(u => { try { return blob.GenerateSasUrl(u); } catch { return u; } }).ToList()
-                }).ToList()
-            };
+            o = o with { Pieces = o.Pieces.Select(p => GarmentEndpoints.Sas(p, blob)).ToList() };
             return Result<AdminGarmentsDto>.Success(new AdminGarmentsDto(o, await svc.GetHandoverModeAsync())).ToResult();
         }).RequireAuthorization("AdminOnly").WithTags("Garments");
+
+        // Missing / found / lost / returned from the admin order page and lookup.
+        // RBAC: GET → orders.view, POST → orders.edit (path /admin/orders).
+        var a = routes.MapGroup("/api/admin/orders").WithTags("Garments")
+            .RequireAuthorization("AdminOnly").AddEndpointFilter(RbacEndpointFilter.Enforce);
+
+        a.MapGet("/{id:guid}/bag-label", async (Guid id, IGarmentService svc) =>
+            (await svc.GetBagLabelAsync(id)).ToResult());
+
+        a.MapGet("/missing-items", async (IGarmentService svc, IAzureBlobService blob) =>
+            Result<List<MissingItemDto>>.Success((await svc.GetMissingItemsAsync()).Select(m => m with
+            {
+                PhotoUrl = m.PhotoUrl == null ? null : GarmentEndpoints.SafeSas(m.PhotoUrl, blob),
+                MissingPhotoUrl = m.MissingPhotoUrl == null ? null : GarmentEndpoints.SafeSas(m.MissingPhotoUrl, blob),
+            }).ToList()).ToResult());
+
+        a.MapPost("/garments/{pieceId:guid}/missing", async (Guid pieceId, MarkMissingRequest req, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            GarmentEndpoints.Sas(await svc.MarkMissingAsync(pieceId, user.GetUserId(), req), blob).ToResult());
+
+        a.MapPost("/garments/{pieceId:guid}/found", async (Guid pieceId, MarkFoundRequest? req, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            GarmentEndpoints.SasFound(await svc.MarkFoundAsync(pieceId, user.GetUserId(), req?.Note, "admin"), blob).ToResult());
+
+        a.MapPost("/garments/{pieceId:guid}/lost", async (Guid pieceId, ConfirmLostRequest req, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            GarmentEndpoints.Sas(await svc.ConfirmLostAsync(pieceId, user.GetUserId(), req.Resolution), blob).ToResult());
+
+        a.MapPost("/garments/{pieceId:guid}/returned", async (Guid pieceId, ClaimsPrincipal user,
+            IGarmentService svc, IAzureBlobService blob) =>
+            GarmentEndpoints.Sas(await svc.MarkReturnedAsync(pieceId, user.GetUserId()), blob).ToResult());
     }
 }

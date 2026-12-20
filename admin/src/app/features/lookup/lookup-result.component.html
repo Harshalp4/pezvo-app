@@ -1,4 +1,10 @@
 @if (order(); as o) {
+  @if (result().recovered) {
+    <div class="recovered" role="status">
+      <strong>✓ Missing item found</strong>
+      <span>{{ result().recoveredMessage || 'This garment was marked missing. It is now marked found.' }}</span>
+    </div>
+  }
   <!-- Header -->
   <section class="card head-card">
     <div class="head-top">
@@ -14,6 +20,9 @@
           <span class="chip care" [class.express]="o.careKind === 'express'" [class.premium]="o.careKind === 'premium'">{{ care }}</span>
         }
         @if (o.isUrgent) { <span class="chip urgent">Urgent</span> }
+        @if (o.missingCount > 0) { <span class="chip missing">⚠ {{ plural(o.missingCount, 'item', 'items') }} missing</span> }
+        @if (o.returnCount > 0) { <span class="chip to-return">↩ {{ plural(o.returnCount, 'item', 'items') }} to return</span> }
+        @if (o.lostCount > 0) { <span class="chip lost">{{ plural(o.lostCount, 'item', 'items') }} lost</span> }
       </div>
       <a class="btn primary" [routerLink]="['/orders', o.id]">Open full order →</a>
     </div>
@@ -55,6 +64,9 @@
           @if (m.parentPieceCode) { <div class="dim">Part of {{ m.parentPieceCode }}</div> }
           @if (m.isVoided && m.voidReason) { <div class="void-note">Voided: {{ m.voidReason }}</div> }
           @if (m.isOnHold) { <div class="hold">On hold{{ m.holdReason ? ': ' + m.holdReason : '' }}</div> }
+          @if (m.isMissing) { <div class="miss-line">Marked missing{{ m.missingReasonLabel ? ' — ' + m.missingReasonLabel : '' }}</div> }
+          @if (m.isLost) { <div class="miss-line">Closed as lost{{ m.lostResolution ? ' — ' + m.lostResolution : '' }}</div> }
+          @if (m.returnPending) { <div class="ret-line">Found after delivery — take it back to the customer</div> }
         </div>
       </div>
     </section>
@@ -65,9 +77,11 @@
     <section class="card garments">
       <h2>Garments ({{ activeCount() }})</h2>
       <p class="g-summary">{{ summary() }}</p>
+      @if (actionError(); as e) { <div class="act-err">{{ e }}</div> }
       <ul class="pieces">
         @for (p of pieces(); track p.id) {
-          <li class="piece" [class.voided]="p.isVoided" [class.match]="p.isMatch">
+          <li class="piece" [class.voided]="p.isVoided" [class.match]="p.isMatch"
+              [class.missing]="p.isMissing && !p.isVoided" [class.returning]="p.returnPending && !p.isVoided">
             <div class="p-main">
               <div class="p-top">
                 <span class="code">{{ p.pieceCode }}</span>
@@ -77,7 +91,63 @@
                 @if (p.isVoided) { <span class="void-badge">VOIDED</span> }
                 @if (p.isMatch) { <span class="match-badge">Scanned</span> }
                 @if (p.isOnHold && !p.isVoided) { <span class="hold">On hold{{ p.holdReason ? ': ' + p.holdReason : '' }}</span> }
+                @if (!p.isVoided) {
+                  @if (p.isMissing) { <span class="st-badge red">MISSING</span> }
+                  @if (p.isLost) { <span class="st-badge grey">LOST</span> }
+                  @if (p.returnPending) { <span class="st-badge amber">TO RETURN</span> }
+                }
               </div>
+              @if (!p.isVoided && p.isMissing) {
+                <div class="state-box red">
+                  <div class="sb-main">
+                    <strong>Missing{{ p.missingReasonLabel ? ' — ' + p.missingReasonLabel : '' }}</strong>
+                    @if (p.missingNote) { <div>“{{ p.missingNote }}”</div> }
+                    <div class="sb-sub">Marked{{ p.missingByName ? ' by ' + p.missingByName : '' }}@if (p.missingAt) {, {{ p.missingAt | date:'d MMM, HH:mm' }}}</div>
+                  </div>
+                  @if (p.missingPhotoUrl) {
+                    <button type="button" class="sb-photo" (click)="photo.emit(p.missingPhotoUrl)" title="Open photo">
+                      <img [src]="p.missingPhotoUrl" alt="Photo when marked missing" loading="lazy" />
+                    </button>
+                  }
+                </div>
+              }
+              @if (!p.isVoided && p.isLost) {
+                <div class="state-box grey"><strong>Lost{{ p.lostResolution ? ' — ' + p.lostResolution : '' }}</strong></div>
+              }
+              @if (!p.isVoided && p.returnPending) {
+                <div class="state-box amber"><strong>Found after delivery — take it back to the customer</strong>
+                  @if (p.foundAt) { <div class="sb-sub">Found {{ p.foundAt | date:'d MMM, HH:mm' }}</div> }
+                </div>
+              } @else if (!p.isVoided && p.foundAt && !p.isMissing) {
+                <div class="p-note found">✓ Found {{ p.foundAt | date:'d MMM, HH:mm' }}</div>
+              }
+              @if (!p.isVoided && p.packedManually) {
+                <div class="p-note manual">✋ Packed by hand{{ p.packedManualReason ? ' — ' + p.packedManualReason : '' }}</div>
+              }
+              @if (!p.isVoided && p.handedOverManually) {
+                <div class="p-note manual">✋ Handed over by hand{{ p.handedOverManualReason ? ' — ' + p.handedOverManualReason : '' }}</div>
+              }
+              @if (!p.isVoided && p.isMissing) {
+                <div class="p-actions">
+                  <button class="btn act green" type="button" [disabled]="!!busyPiece()" (click)="markFound(p)">
+                    {{ busyPiece() === p.id && lostFor() !== p.id ? 'Saving…' : 'Mark found' }}
+                  </button>
+                  <button class="btn act red" type="button" [disabled]="!!busyPiece()" (click)="openLost(p)">Confirm lost</button>
+                </div>
+                @if (lostFor() === p.id) {
+                  <div class="lost-form">
+                    <label>What did you do for the customer? (required)
+                      <textarea rows="2" maxlength="300" [(ngModel)]="lostNote" placeholder="e.g. Refunded ₹200 to wallet"></textarea>
+                    </label>
+                    <div class="p-actions">
+                      <button class="btn act" type="button" (click)="lostFor.set(null)" [disabled]="!!busyPiece()">Cancel</button>
+                      <button class="btn act red" type="button" (click)="confirmLost(p)" [disabled]="!!busyPiece()">
+                        {{ busyPiece() === p.id ? 'Saving…' : 'Close as lost' }}
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
               <div class="p-note dim">
                 {{ p.lineLabel || 'No bill line' }}@if (p.parentPieceCode) { · part of {{ p.parentPieceCode }} } · {{ p.stage }}
               </div>

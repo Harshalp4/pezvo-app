@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_entry_card.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_issues_card.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
@@ -539,6 +540,11 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
               ],
 
               GarmentEntryCard(orderId: orderId),
+              GarmentIssuesCard(orderId: orderId),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: BagLabelButton(orderId: orderId),
+              ),
               // Timeline
               _buildSection(
                 'Status Timeline',

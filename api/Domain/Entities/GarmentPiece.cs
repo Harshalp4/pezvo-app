@@ -59,6 +59,30 @@ public class GarmentPiece
     public Guid? PackedBy { get; set; }
     public DateTime? HandedOverAt { get; set; }
     public Guid? HandedOverBy { get; set; }
+    // Checked by hand (tag couldn't be scanned): counts as packed / handed
+    // over, but stays visible to the admin as "not scanned".
+    public bool PackedManually { get; set; }
+    public string? PackedManualReason { get; set; }
+    public bool HandedOverManually { get; set; }
+    public string? HandedOverManualReason { get; set; }
+
+    // Missing: the garment can't be found. Open while MissingAt is set and
+    // LostConfirmedAt is null; it no longer blocks packing or handover.
+    // Found clears MissingAt (history stays in PieceEvents). An admin can
+    // close it as lost with a resolution note (no money moves).
+    public DateTime? MissingAt { get; set; }
+    public Guid? MissingBy { get; set; }
+    public string? MissingReason { get; set; }   // cant_find | damaged | customer_took | other
+    public string? MissingNote { get; set; }
+    public string? MissingPhotoUrl { get; set; }
+    public DateTime? FoundAt { get; set; }
+    public Guid? FoundBy { get; set; }
+    public DateTime? LostConfirmedAt { get; set; }
+    public Guid? LostConfirmedBy { get; set; }
+    public string? LostResolution { get; set; }
+    // Found after the order was delivered: keep it aside for a return trip.
+    public bool ReturnPending { get; set; }
+
     public string? VoidReason { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

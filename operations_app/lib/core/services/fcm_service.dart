@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pezvo_operations/core/constants/api_constants.dart';
 import 'package:pezvo_operations/core/services/local_notifications_service.dart';
+import 'package:pezvo_operations/core/services/staff_alert_routing.dart';
 
 /// FCM client for the operations app — mirrors the customer app so riders and
 /// facility staff get closed-app push notifications.
@@ -36,11 +37,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     final isUrgent = data['urgent'] == 'true' || data['urgent'] == true;
     // Render for job pushes ("NewJob") + pickup reminders / escalations. Anything
     // clearly unrelated (e.g. a future "chat") is left to the OS.
+    // Also staff alerts: garment_missing, pickup_no_accept.
     final type = (data['type'] ?? '').toString().toLowerCase();
-    final isOurs = type.isEmpty ||
-        type.contains('job') ||
-        type.contains('pickup'); // pickup_reminder / pickup_escalation
-    if (!isOurs) return;
+    if (!StaffAlertRouting.isOurPushType(type)) return;
     await LocalNotificationsService.instance.showJobAlert(
       isUrgent: isUrgent,
       title: (data['title'] as String?)?.isNotEmpty == true
@@ -61,6 +60,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
       careKind: data['careKind'] as String?,
       isTest: data['test'] == 'true',
+      kind: type,
     );
   } catch (e) {
     dev.log('[FCM] background handler skipped: $e', name: 'FCM');
@@ -164,6 +164,7 @@ class FcmService {
           itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
           careKind: data['careKind'],
           isTest: data['test'] == 'true',
+          kind: data['type']?.toString(),
         );
       });
 

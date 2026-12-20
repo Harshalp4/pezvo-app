@@ -23,7 +23,10 @@ public record LookupResultDto(
     List<LookupEventDto> Timeline,
     // Rider route only: the rider's own assignment for this order, so the app
     // can open the job screen.
-    Guid? RiderAssignmentId = null)
+    Guid? RiderAssignmentId = null,
+    // The scanned tag was a missing garment: it is now marked found.
+    bool Recovered = false,
+    string? RecoveredMessage = null)
 {
     public bool Found => Outcome == "found";
 
@@ -70,7 +73,10 @@ public record LookupOrderDto(
     string? DeliveryRiderName,
     string? StoreName,
     bool GarmentTrackingEnabled,
-    int ItemCount);
+    int ItemCount,
+    int MissingCount = 0,
+    int LostCount = 0,
+    int ReturnCount = 0);
 
 public record LookupLineDto(
     Guid Id,
@@ -114,7 +120,21 @@ public record LookupPieceDto(
     string? PackedByName,
     DateTime? HandedOverAt,
     string? HandedOverByName,
-    bool IsMatch);
+    bool IsMatch,
+    bool IsMissing = false,
+    DateTime? MissingAt = null,
+    string? MissingReasonLabel = null,
+    string? MissingNote = null,
+    string? MissingPhotoUrl = null,
+    string? MissingByName = null,
+    bool IsLost = false,
+    string? LostResolution = null,
+    DateTime? FoundAt = null,
+    bool PackedManually = false,
+    string? PackedManualReason = null,
+    bool HandedOverManually = false,
+    string? HandedOverManualReason = null,
+    bool ReturnPending = false);
 
 /// <summary>Shoes aren't a separate entity yet: their photos live in the
 /// order's pickup photos under shoe-photos/{orderId}/{shoeItemId}/.</summary>

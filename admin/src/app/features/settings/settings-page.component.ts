@@ -93,6 +93,13 @@ const SECTIONS: Section[] = [
           { key: 'pickup_reminder_escalation_threshold', label: 'Alert the admin after', unit: 'missed rings', hint: 'After this many unanswered rings, the admin is told.', def: '3', dependsOn: 'pickup_reminder_enabled', shows: ['Ops app', 'Admin'] },
         ],
       },
+      {
+        title: 'When nobody accepts a new pickup',
+        fields: [
+          { key: 'pickup_escalation_minutes', label: 'Alert after', unit: 'min', hint: 'Alert operators and admins when nobody accepts a new pickup for this many minutes. 0 = off.', def: '5', shows: ['Ops app', 'Admin'] },
+          { key: 'ops_alert_emails', label: 'Also email', type: 'text', wide: true, hint: 'Also email these when nobody accepts a pickup. Blank = use the new-enquiry emails.', def: '', shows: ['Admin'] },
+        ],
+      },
     ],
   },
   {
@@ -103,10 +110,11 @@ const SECTIONS: Section[] = [
     groups: [
       {
         fields: [
-          { key: 'ops_min_supported_build', label: 'Block builds older than', unit: 'build', hint: 'Forced update. 0 = off. Ops builds are numbered separately.', def: '0' },
+          { key: 'ops_min_supported_build', label: 'Block ops app builds older than', unit: 'build', hint: 'Older ops apps show “Update required” and can’t be used until updated. 0 = off. Ops builds are numbered separately from the customer app.', def: '0' },
           { key: 'ops_recommended_build', label: 'Suggest update below', unit: 'build', hint: '0 = off.', def: '0' },
           { key: 'ops_android_package_name', label: 'Android package', type: 'text', hint: 'Used by the Update button. Only change if the app’s store listing changes.', def: 'in.pezvo.pezvo_operations' },
           { key: 'ops_ios_app_store_id', label: 'iOS App Store ID', type: 'text', hint: 'If distributed on iOS.', def: '' },
+          { key: 'ops_apk_url', label: 'Ops app download link', type: 'text', wide: true, hint: 'Shown on the Update required screen. Blank = Play Store.', def: '' },
         ],
       },
     ],

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 import 'package:pezvo_operations/features/garments/presentation/screens/garment_check_screen.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
 
 /// Shop "Pack check": scan every garment tag into the bag, then mark the
 /// order Ready from here. Pops `true` once the order is Ready.
@@ -24,6 +26,33 @@ class PackCheckScreen extends ConsumerWidget {
       load: () => garments.getPackList(orderId),
       scan: (code) => garments.packScan(orderId, code),
       gateOf: packGate,
+      reprintTag: (p) => reprintDamagedTag(context, ref, p.id),
+      confirmByHand: (p, reason) =>
+          garments.packManual(orderId, p.id, reason),
+      missingPhoto: true,
+      reportMissing: (p, report) async {
+        await garments.markMissing(
+          p.id,
+          reason: report.reasonCode,
+          note: report.note,
+        );
+        final photo = report.photoPath;
+        if (photo != null) {
+          // The report is saved; a failed photo upload must not undo it.
+          try {
+            await garments.uploadMissingPhoto(p.id, XFile(photo));
+          } catch (_) {}
+        }
+        ref.read(facilityOrdersProvider.notifier).loadOrders();
+        ref.invalidate(garmentOrderProvider(orderId));
+        return null; // reload the pack list
+      },
+      markFound: (p) async {
+        final r = await garments.markFound(p.id);
+        ref.read(facilityOrdersProvider.notifier).loadOrders();
+        ref.invalidate(garmentOrderProvider(orderId));
+        return r.message;
+      },
       finishLabel: 'All packed — Mark Ready',
       onFinish: () async {
         final messenger = ScaffoldMessenger.of(context);

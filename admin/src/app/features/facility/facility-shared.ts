@@ -388,3 +388,73 @@ export class FacilityLabelPrint {
 }
 
 export type { Lang };
+
+// ── Bag label (one per order bag: QR of the order + big order number) ──────
+export interface BagLabelData {
+  orderNumber: string;
+  payload: string;
+  customerFirstName: string | null;
+  garmentCount: number;
+  careLabel: string | null;
+  isExpressDelivery: boolean;
+  pickupDateLabel: string | null;
+}
+
+/** Label size index last used on this computer (shared with garment tags). */
+export function savedLabelSizeIdx(): number {
+  try {
+    const v = Number(localStorage.getItem(SIZE_KEY));
+    if (Number.isInteger(v) && v >= 0 && v < LABEL_SIZES.length) return v;
+  } catch {}
+  return 0;
+}
+
+export function saveLabelSizeIdx(idx: number) {
+  try { localStorage.setItem(SIZE_KEY, String(idx)); } catch {}
+}
+
+/** Open the print window straight from the click (before any await) so pop-up blockers allow it. */
+export function openLabelWindow(): Window | null {
+  const w = window.open('', '_blank', 'width=480,height=360');
+  w?.document.write('<p style="font-family:Arial;padding:12px">Preparing label…</p>');
+  return w;
+}
+
+/**
+ * Prints one bag label sized to the label stock, into `win` (see openLabelWindow)
+ * or a new window. Returns false when the browser blocked the window.
+ */
+export async function printBagLabel(b: BagLabelData, size: LabelSize = LABEL_SIZES[savedLabelSizeIdx()], win?: Window | null): Promise<boolean> {
+  const w = win ?? window.open('', '_blank', 'width=480,height=360');
+  if (!w || w.closed) return false;
+  const qr = await QRCode.toDataURL(b.payload, { errorCorrectionLevel: 'M', margin: 0, width: 300 });
+  const s = size;
+  const num = plain(b.orderNumber);
+  // Text column ≈ label width − QR (label height) − padding; fit the number on one line.
+  const textW = Math.max(10, s.w - s.h - 5);
+  const numMm = Math.min(s.h * 0.22, textW / Math.max(6, num.length * 0.58)).toFixed(1);
+  const small = (s.h / 25 * 2.4).toFixed(1);
+  const n = Math.max(0, b.garmentCount || 0);
+  const marks = [b.careLabel ? plain(b.careLabel) : '', b.isExpressDelivery && b.careLabel !== 'EXPRESS' ? 'EXPRESS DELIVERY' : '']
+    .filter(Boolean).join(' · ');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Pezvo bag label</title><style>
+    @page { size: ${s.w}mm ${s.h}mm; margin: 0; }
+    html,body { margin:0; padding:0; font-family: Arial, Helvetica, sans-serif; color:#000; }
+    .l { width:${s.w}mm; height:${s.h}mm; box-sizing:border-box; padding:1.5mm; display:flex; gap:1.5mm; align-items:center; overflow:hidden; }
+    .l img { height:100%; aspect-ratio:1; }
+    .t { display:flex; flex-direction:column; min-width:0; line-height:1.12; }
+    .t b.n { font-size:${numMm}mm; white-space:nowrap; letter-spacing:-.1mm; }
+    .t small { font-size:${small}mm; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .t .m { font-size:${small}mm; font-weight:700; background:#000; color:#fff; padding:0 1mm; align-self:flex-start; margin-top:.4mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  </style></head><body><div class="l"><img src="${qr}"><div class="t">
+    <small>PEZVO · BAG</small>
+    <b class="n">${num}</b>
+    <small><b>${plain(b.customerFirstName || '')}</b>${b.customerFirstName ? ' · ' : ''}${n} garment${n === 1 ? '' : 's'}</small>
+    ${b.pickupDateLabel ? `<small>Picked up ${plain(b.pickupDateLabel)}</small>` : ''}
+    ${marks ? `<span class="m">${marks}</span>` : ''}
+  </div></div><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  return true;
+}

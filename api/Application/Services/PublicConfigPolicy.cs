@@ -63,6 +63,7 @@ public static class PublicConfigPolicy
         "operating_end",
         "operating_start",
         "ops_android_package_name",
+        "ops_apk_url",
         "ops_ios_app_store_id",
         "ops_min_supported_build",
         "ops_recommended_build",

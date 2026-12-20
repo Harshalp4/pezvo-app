@@ -1,7 +1,11 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { OrdersService, OrderDetail, OrderGarments, GarmentPiece } from './orders.service';
+import {
+  OrdersService, OrderDetail, OrderGarments, GarmentPiece, MISSING_REASONS, orderApiError,
+} from './orders.service';
+import { LABEL_SIZES, openLabelWindow, printBagLabel, saveLabelSizeIdx, savedLabelSizeIdx } from '../facility/facility-shared';
 import { statusLabel, statusColor, ORDER_TIMELINE_STEPS } from '../../shared/order-status';
 
 interface TimelineEntry {
@@ -15,7 +19,7 @@ interface TimelineEntry {
 @Component({
   selector: 'app-order-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, DatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe],
   templateUrl: './order-detail.component.html',
   styleUrl: './order-detail.component.scss',
 })
@@ -24,6 +28,21 @@ export class OrderDetailComponent implements OnInit {
   loading = signal(true);
   error = signal<string | null>(null);
   garments = signal<OrderGarments | null>(null);
+
+  // ── Missing / lost / return actions ─────────────────────────────
+  readonly missingReasons = MISSING_REASONS;
+  readonly labelSizes = LABEL_SIZES;
+  labelSizeIdx = savedLabelSizeIdx();
+  /** Piece id with a request in flight. */
+  busyPiece = signal<string | null>(null);
+  /** Result line after an action (green ok / red error). */
+  actionMsg = signal<{ ok: boolean; text: string } | null>(null);
+  /** Open dialog: mark missing or confirm lost, for one piece. */
+  dialog = signal<{ kind: 'missing' | 'lost'; piece: GarmentPiece } | null>(null);
+  dlgReason = 'cant_find';
+  dlgNote = '';
+  dlgError = signal<string | null>(null);
+  printingBag = signal(false);
 
   /** Non-null accessor for use in templates where we've already guarded on order(). */
   o = computed<OrderDetail>(() => this.order()!);
@@ -50,11 +69,7 @@ export class OrderDetailComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.garments.set(null);
-    this.ordersService.garments(id).subscribe({
-      next: (g) => this.garments.set(g),
-      // Orders without garment tags are normal (404): just hide the card.
-      error: () => this.garments.set(null),
-    });
+    this.loadGarments(id);
     this.ordersService.detail(id).subscribe({
       next: (o) => {
         this.order.set(o);
@@ -65,6 +80,127 @@ export class OrderDetailComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  private loadGarments(id: string): void {
+    this.ordersService.garments(id).subscribe({
+      next: (g) => this.garments.set(g),
+      // Orders without garment tags are normal (404): just hide the card.
+      error: () => this.garments.set(null),
+    });
+  }
+
+  private reloadGarments(): void {
+    const id = this.order()?.id ?? this.route.snapshot.paramMap.get('id');
+    if (id) this.loadGarments(id);
+  }
+
+  private say(ok: boolean, text: string) {
+    this.actionMsg.set({ ok, text });
+  }
+
+  markFound(p: GarmentPiece): void {
+    if (this.busyPiece()) return;
+    this.busyPiece.set(p.id);
+    this.ordersService.markFound(p.id).subscribe({
+      next: (r) => {
+        this.busyPiece.set(null);
+        this.say(true, r.message || `${p.pieceCode} marked found.`);
+        this.reloadGarments();
+      },
+      error: (e) => {
+        this.busyPiece.set(null);
+        this.say(false, orderApiError(e, 'Could not mark it found. Try again.'));
+      },
+    });
+  }
+
+  markReturned(p: GarmentPiece): void {
+    if (this.busyPiece()) return;
+    this.busyPiece.set(p.id);
+    this.ordersService.markReturned(p.id).subscribe({
+      next: () => {
+        this.busyPiece.set(null);
+        this.say(true, `${p.pieceCode} returned to the customer.`);
+        this.reloadGarments();
+      },
+      error: (e) => {
+        this.busyPiece.set(null);
+        this.say(false, orderApiError(e, 'Could not save. Try again.'));
+      },
+    });
+  }
+
+  openDialog(kind: 'missing' | 'lost', piece: GarmentPiece): void {
+    this.dlgReason = 'cant_find';
+    this.dlgNote = '';
+    this.dlgError.set(null);
+    this.dialog.set({ kind, piece });
+  }
+
+  closeDialog(): void {
+    if (!this.busyPiece()) this.dialog.set(null);
+  }
+
+  submitDialog(): void {
+    const d = this.dialog();
+    if (!d || this.busyPiece()) return;
+    const note = this.dlgNote.trim();
+    if (d.kind === 'lost' && !note) {
+      this.dlgError.set('Write what you did for the customer, e.g. “Refunded ₹200 to wallet”.');
+      return;
+    }
+    this.busyPiece.set(d.piece.id);
+    this.dlgError.set(null);
+    const req = d.kind === 'lost'
+      ? this.ordersService.confirmLost(d.piece.id, note)
+      : this.ordersService.markMissing(d.piece.id, this.dlgReason, note || null);
+    req.subscribe({
+      next: () => {
+        this.busyPiece.set(null);
+        this.dialog.set(null);
+        this.say(true, d.kind === 'lost'
+          ? `${d.piece.pieceCode} closed as lost.`
+          : `${d.piece.pieceCode} marked missing. Operators are alerted.`);
+        this.reloadGarments();
+      },
+      error: (e) => {
+        this.busyPiece.set(null);
+        this.dlgError.set(orderApiError(e, 'Could not save. Try again.'));
+      },
+    });
+  }
+
+  async printBag(): Promise<void> {
+    const o = this.order();
+    if (!o || this.printingBag()) return;
+    saveLabelSizeIdx(this.labelSizeIdx);
+    const win = openLabelWindow(); // before any await, so pop-up blockers allow it
+    this.printingBag.set(true);
+    this.ordersService.bagLabel(o.id).subscribe({
+      next: async (b) => {
+        const ok = await printBagLabel(b, LABEL_SIZES[this.labelSizeIdx], win);
+        this.printingBag.set(false);
+        if (!ok) this.say(false, 'The browser blocked the print window. Allow pop-ups for this site and try again.');
+      },
+      error: (e) => {
+        win?.close();
+        this.printingBag.set(false);
+        this.say(false, orderApiError(e, 'Could not load the bag label. Try again.'));
+      },
+    });
+  }
+
+  scrollToTags(): void {
+    document.getElementById('garment-tags')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  reasonLabel(code: string | null): string {
+    return MISSING_REASONS.find(([c]) => c === code)?.[1] ?? code ?? '';
+  }
+
+  plural(n: number, one: string, many: string): string {
+    return `${n} ${n === 1 ? one : many}`;
   }
 
   /**
@@ -123,7 +259,22 @@ export class OrderDetailComponent implements OnInit {
   /** Active pieces first, voided ones at the bottom. */
   garmentPieces = computed<GarmentPiece[]>(() => {
     const pieces = this.garments()?.order.pieces ?? [];
-    return [...pieces.filter((p) => !p.isVoided), ...pieces.filter((p) => p.isVoided)];
+    const rank = (p: GarmentPiece) => (p.isVoided ? 3 : p.isMissing || p.returnPending ? 0 : p.isLost ? 1 : 2);
+    return [...pieces].sort((a, b) => rank(a) - rank(b));
+  });
+
+  /** Open missing / lost / to-return counts (summary, or counted from pieces as a fallback). */
+  missingCount = computed<number>(() => {
+    const g = this.garments()?.order;
+    return g?.summary?.missing || (g?.pieces ?? []).filter((p) => p.isMissing && !p.isVoided).length;
+  });
+  lostCount = computed<number>(() => {
+    const g = this.garments()?.order;
+    return g?.summary?.lost || (g?.pieces ?? []).filter((p) => p.isLost && !p.isVoided).length;
+  });
+  returnCount = computed<number>(() => {
+    const g = this.garments()?.order;
+    return g?.summary?.returnPending || (g?.pieces ?? []).filter((p) => p.returnPending && !p.isVoided).length;
   });
 
   activeGarmentCount = computed<number>(

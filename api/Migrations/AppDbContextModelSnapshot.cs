@@ -1482,6 +1482,12 @@ namespace Pezvo.API.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<DateTime?>("FoundAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FoundBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("GarmentTypeName")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -1491,6 +1497,13 @@ namespace Pezvo.API.Migrations
 
                     b.Property<Guid?>("HandedOverBy")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("HandedOverManualReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("HandedOverManually")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("HoldReason")
                         .HasMaxLength(300)
@@ -1513,6 +1526,34 @@ namespace Pezvo.API.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<DateTime?>("LostConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LostConfirmedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LostResolution")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("MissingAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("MissingBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MissingNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("MissingPhotoUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("MissingReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
@@ -1524,6 +1565,13 @@ namespace Pezvo.API.Migrations
 
                     b.Property<Guid?>("PackedBy")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PackedManualReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("PackedManually")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("ParentPieceId")
                         .HasColumnType("uuid");
@@ -1538,6 +1586,9 @@ namespace Pezvo.API.Migrations
 
                     b.Property<DateTime?>("ReleasedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ReturnPending")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("ReworkCount")
                         .HasColumnType("integer");
@@ -1579,6 +1630,9 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("character varying(300)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MissingAt")
+                        .HasFilter("\"MissingAt\" IS NOT NULL");
 
                     b.HasIndex("OrderId");
 
@@ -2616,6 +2670,9 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("PickupLastReminderAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PickupNoAcceptAlertedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PickupOtp")

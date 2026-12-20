@@ -11,6 +11,7 @@ import 'core/services/fcm_service.dart';
 import 'core/services/local_notifications_service.dart';
 import 'core/services/urgent_alarm_service.dart';
 import 'core/services/app_update_gate.dart';
+import 'core/services/staff_alert_routing.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'core/widgets/pezvo_ui.dart';
@@ -86,6 +87,8 @@ class PezvoOperationsApp extends ConsumerWidget {
     // background retries continue working even when the rider is off the
     // PhotoCaptureScreen.
     ref.watch(photoUploadQueueProvider);
+    // Re-check the minimum ops build each time the app comes back to the front.
+    ref.watch(opsUpdateResumeProvider);
 
     // When the Dio refresh flow gives up (refresh token missing/expired), clear
     // the auth session so the router guard redirects to /login.
@@ -127,6 +130,14 @@ class PezvoOperationsApp extends ConsumerWidget {
         router.go(homeRouteForRole(auth.role));
         return;
       }
+      // Missing garment etc.: open the order, not the accept-pickup alert.
+      if (StaffAlertRouting.opensOrder(data['type']?.toString())) {
+        UrgentAlarmService.instance.stop();
+        LocalNotificationsService.instance.cancelJobAlert(orderId);
+        router.push(StaffAlertRouting.routeFor(
+            orderId: orderId, role: auth.role, home: homeRouteForRole(auth.role)));
+        return;
+      }
       // Urgent pickup → the incoming-call alert (it re-arms the siren so the
       // rider still has to acknowledge it, even opened from a tap).
       if (isUrgent && (auth.isRider || auth.isOperator)) {
@@ -166,6 +177,14 @@ class PezvoOperationsApp extends ConsumerWidget {
         router.go(homeRouteForRole(auth.role));
         return;
       }
+      final kind = LocalNotificationsService.payloadKind(payload);
+      if (StaffAlertRouting.opensOrder(kind)) {
+        UrgentAlarmService.instance.stop();
+        LocalNotificationsService.instance.cancelJobAlert(args?.orderId);
+        router.push(StaffAlertRouting.routeFor(
+            orderId: args?.orderId, role: auth.role, home: homeRouteForRole(auth.role)));
+        return;
+      }
       if (!(auth.isRider || auth.isOperator)) return;
       if (args != null && args.urgent) {
         router.push('/alert', extra: args);
@@ -182,6 +201,11 @@ class PezvoOperationsApp extends ConsumerWidget {
       if (payload == null) return;
       final args = _parseAlertPayload(payload);
       final auth = ref.read(authProvider);
+      if (StaffAlertRouting.opensOrder(LocalNotificationsService.payloadKind(payload))) {
+        router.push(StaffAlertRouting.routeFor(
+            orderId: args?.orderId, role: auth.role, home: homeRouteForRole(auth.role)));
+        return;
+      }
       if (args != null &&
           args.urgent &&
           !args.isTest &&

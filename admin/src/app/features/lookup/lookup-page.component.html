@@ -36,7 +36,8 @@
       @if (!r.found) {
         <div class="msg bad big-msg">{{ r.message }}</div>
       } @else {
-        <app-lookup-result [result]="r" (photo)="open($event)" />
+        @if (notice(); as n) { <div class="msg ok">{{ n }}</div> }
+        <app-lookup-result [result]="r" (photo)="open($event)" (changed)="refresh($event)" />
       }
     }
   </div>

@@ -8,6 +8,7 @@ using Pezvo.API.Application.Services;
 using Pezvo.API.Application.Services.Garments;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
+using Pezvo.API.Infrastructure.Data;
 
 /// <summary>
 /// Facility (laundry processing centre) operations endpoints, consumed by the
@@ -56,6 +57,7 @@ public static class FacilityEndpoints
         group.MapGet("/orders", async (
             IRepository<Order> orderRepo,
             IRepository<ServiceZone> zoneRepo,
+            AppDbContext db,
             string? storeId,
             string? date,
             string? status) =>
@@ -135,9 +137,20 @@ public static class FacilityEndpoints
                 .ToListAsync();
 
             var zones = await zoneRepo.Query().AsNoTracking().ToListAsync();
+            // Missing garments (open) and found-after-delivery ones to return, per card.
+            var ids = orders.Where(o => o.GarmentTrackingEnabled).Select(o => o.Id).ToList();
+            var problems = ids.Count == 0 ? new Dictionary<Guid, (int Missing, int Return)>()
+                : (await db.GarmentPieces.AsNoTracking()
+                    .Where(p => ids.Contains(p.OrderId) && p.Stage != PieceStage.Voided
+                        && ((p.MissingAt != null && p.LostConfirmedAt == null) || p.ReturnPending))
+                    .Select(p => new { p.OrderId, Missing = p.MissingAt != null && p.LostConfirmedAt == null, p.ReturnPending })
+                    .ToListAsync())
+                    .GroupBy(p => p.OrderId)
+                    .ToDictionary(g => g.Key, g => (Missing: g.Count(x => x.Missing), Return: g.Count(x => x.ReturnPending)));
             var list = orders.Select(o =>
             {
                 var tags = OrderListTags.For(o, zones);
+                var prob = problems.GetValueOrDefault(o.Id);
                 return (object)new
             {
                 id = o.Id,
@@ -146,6 +159,8 @@ public static class FacilityEndpoints
                 garmentCount = o.Items?.Sum(i => i.Quantity) ?? 0,
                 isAwaitingCount = o.IsAwaitingCount,
                 garmentTrackingEnabled = o.GarmentTrackingEnabled,
+                missingItems = prob.Missing,
+                returnItems = prob.Return,
                 serviceNames = o.Items?.Select(i => i.ServiceName)
                     .Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList()
                     ?? new List<string>(),

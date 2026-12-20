@@ -12,6 +12,7 @@ import 'package:pezvo_operations/core/constants/api_constants.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/core/network/dio_client.dart';
+import 'package:pezvo_operations/core/services/alarm_check_reminder.dart';
 import 'package:pezvo_operations/core/services/battery_exemption.dart';
 import 'package:pezvo_operations/core/services/fcm_service.dart';
 import 'package:pezvo_operations/core/services/local_notifications_service.dart';
@@ -111,6 +112,8 @@ class _TestAlarmCardState extends ConsumerState<TestAlarmCard>
       orderNumber: 'TEST',
       isTest: true,
     );
+    // Today's alarm check is done (hides the reminder card on the home screen).
+    ref.read(alarmCheckReminderProvider.notifier).markDone();
     if (!mounted) return;
     setState(() {
       _resultOk = true;
@@ -157,6 +160,7 @@ class _TestAlarmCardState extends ConsumerState<TestAlarmCard>
           ? (data['reasons'] as List).map((e) => '$e').toList()
           : const <String>[];
       final message = data is Map ? data['message']?.toString() : null;
+      if (sent > 0) ref.read(alarmCheckReminderProvider.notifier).markDone();
       if (!mounted) return;
       setState(() {
         _resultOk = sent > 0;

@@ -106,6 +106,7 @@ class LocalNotificationsService {
     int? itemCount,
     String? careKind,
     bool isTest = false,
+    String? kind,
   }) =>
       jsonEncode({
         'urgent': urgent,
@@ -116,7 +117,18 @@ class LocalNotificationsService {
         if (itemCount != null && itemCount > 0) 'itemCount': itemCount,
         if (careKind != null && careKind.isNotEmpty) 'careKind': careKind,
         if (isTest) 'test': true,
+        if (kind != null && kind.isNotEmpty) 'kind': kind,
       });
+
+  /// The push type stored in a payload (e.g. garment_missing), or null.
+  static String? payloadKind(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final d = jsonDecode(payload);
+      if (d is Map && d['kind'] != null) return d['kind'].toString();
+    } catch (_) {}
+    return null;
+  }
 
   /// Alert title, same wording as the server's new-job push:
   /// "★ PREMIUM pickup available" / "⚡ EXPRESS pickup available", else the
@@ -190,6 +202,7 @@ class LocalNotificationsService {
     int? itemCount,
     String? careKind,
     bool isTest = false,
+    String? kind,
   }) async {
     if (!_ready) await init();
     try {
@@ -241,6 +254,7 @@ class LocalNotificationsService {
           itemCount: itemCount,
           careKind: careKind,
           isTest: isTest,
+          kind: kind,
         ),
       );
     } catch (e) {

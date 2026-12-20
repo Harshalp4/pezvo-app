@@ -183,7 +183,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/rider/account',
-                builder: (context, state) => const AccountScreen(),
+                builder: (context, state) => AccountScreen(
+                    focusAlarm: state.uri.queryParameters['section'] == 'alarm'),
               ),
             ],
           ),
@@ -353,7 +354,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/facility/account',
-                builder: (context, state) => const AccountScreen(),
+                builder: (context, state) => AccountScreen(
+                    focusAlarm: state.uri.queryParameters['section'] == 'alarm'),
               ),
             ],
           ),
@@ -446,7 +448,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/operator/account',
-        builder: (context, state) => const AccountScreen(),
+        builder: (context, state) => AccountScreen(
+            focusAlarm: state.uri.queryParameters['section'] == 'alarm'),
       ),
       GoRoute(
         path: '/operator/counter-order',

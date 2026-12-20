@@ -52,6 +52,19 @@ public static class RiderEndpoints
         return rider;
     }
 
+    /// The caller's own delivery that is still in hand (for the handover-check actions).
+    private static async Task<(Guid OrderId, string? Error, int Status)> OpenDeliveryAsync(Guid assignmentId,
+        ClaimsPrincipal user, IRepository<Rider> riderRepo, IRepository<OrderAssignment> assignmentRepo)
+    {
+        var rider = await GetOrCreateRiderAsync(user, riderRepo);
+        var a = await assignmentRepo.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == assignmentId && x.RiderId == rider.Id);
+        if (a == null || a.Type != AssignmentType.Delivery) return (Guid.Empty, "Delivery not found", 404);
+        if (a.Status is not (AssignmentStatus.Accepted or AssignmentStatus.InProgress or AssignmentStatus.Assigned))
+            return (Guid.Empty, "This delivery is already closed.", 400);
+        return (a.OrderId, null, 200);
+    }
+
     public static RouteGroupBuilder MapRiderEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/riders").WithTags("Riders").RequireAuthorization();
@@ -1259,7 +1272,7 @@ public static class RiderEndpoints
         // Handover check: garments in this delivery and one tag scan at a time.
         group.MapGet("/me/job/{assignmentId:guid}/garments", async (
             Guid assignmentId, ClaimsPrincipal user, IRepository<Rider> riderRepo,
-            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments) =>
+            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments, IAzureBlobService blob) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
             var a = await assignmentRepo.Query().AsNoTracking()
@@ -1268,12 +1281,12 @@ public static class RiderEndpoints
                 return Result<CheckListDto>.NotFound("Delivery not found").ToResult();
             var list = await garments.GetCheckListAsync(a.OrderId, handover: true);
             return list == null ? Result<CheckListDto>.NotFound("Order not found").ToResult()
-                : Result<CheckListDto>.Success(list).ToResult();
+                : Result<CheckListDto>.Success(GarmentEndpoints.SasCheck(list, blob)).ToResult();
         });
 
         group.MapPost("/me/job/{assignmentId:guid}/garments/scan", async (
             Guid assignmentId, CheckScanRequest request, ClaimsPrincipal user, IRepository<Rider> riderRepo,
-            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments) =>
+            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments, IAzureBlobService blob) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
             var a = await assignmentRepo.Query().AsNoTracking()
@@ -1282,7 +1295,39 @@ public static class RiderEndpoints
                 return Result<CheckScanResultDto>.NotFound("Delivery not found").ToResult();
             if (a.Status is not (AssignmentStatus.Accepted or AssignmentStatus.InProgress or AssignmentStatus.Assigned))
                 return Result<CheckScanResultDto>.Failure("This delivery is already closed.").ToResult();
-            return (await garments.CheckScanAsync(a.OrderId, user.GetUserId(), request.Code, handover: true)).ToResult();
+            return GarmentEndpoints.SasCheck(
+                await garments.CheckScanAsync(a.OrderId, user.GetUserId(), request.Code, handover: true), blob).ToResult();
+        });
+
+        // Can't scan a tag at the door: hand it over by hand (reason required).
+        group.MapPost("/me/job/{assignmentId:guid}/garments/{pieceId:guid}/manual", async (
+            Guid assignmentId, Guid pieceId, ManualCheckRequest request, ClaimsPrincipal user,
+            IRepository<Rider> riderRepo, IRepository<OrderAssignment> assignmentRepo, IGarmentService garments,
+            IAzureBlobService blob) =>
+        {
+            var a = await OpenDeliveryAsync(assignmentId, user, riderRepo, assignmentRepo);
+            if (a.Error != null) return Result<CheckScanResultDto>.Failure(a.Error, a.Status).ToResult();
+            return GarmentEndpoints.SasCheck(
+                await garments.ManualCheckAsync(a.OrderId, pieceId, user.GetUserId(), request.Reason, handover: true), blob).ToResult();
+        });
+
+        // A garment isn't in the bag: mark it missing; the rest can still be delivered.
+        group.MapPost("/me/job/{assignmentId:guid}/garments/{pieceId:guid}/missing", async (
+            Guid assignmentId, Guid pieceId, MarkMissingRequest request, ClaimsPrincipal user,
+            IRepository<Rider> riderRepo, IRepository<OrderAssignment> assignmentRepo, IGarmentService garments,
+            IAzureBlobService blob) =>
+        {
+            var a = await OpenDeliveryAsync(assignmentId, user, riderRepo, assignmentRepo);
+            if (a.Error != null) return Result<CheckScanResultDto>.Failure(a.Error, a.Status).ToResult();
+            var piece = await garments.GetPieceAsync(pieceId);
+            if (!piece.IsSuccess || piece.Value!.Piece.OrderId != a.OrderId)
+                return Result<CheckScanResultDto>.NotFound("This garment isn't in this delivery.").ToResult();
+            var r = await garments.MarkMissingAsync(pieceId, user.GetUserId(), request);
+            if (!r.IsSuccess) return Result<CheckScanResultDto>.Failure(r.Error!, r.StatusCode).ToResult();
+            var list = (await garments.GetCheckListAsync(a.OrderId, handover: true))!;
+            return Result<CheckScanResultDto>.Success(GarmentEndpoints.SasCheck(new CheckScanResultDto(
+                "missing_marked", $"{r.Value!.PieceCode} marked missing. The shop has been told.", r.Value.PieceCode,
+                list.Done, list.Total, list.Pieces, list.Missing, list.Note), blob)).ToResult();
         });
 
         group.MapPatch("/me/job/{assignmentId:guid}/confirm-delivery", async (

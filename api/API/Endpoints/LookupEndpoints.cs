@@ -19,16 +19,16 @@ public static class LookupEndpoints
 {
     public static void MapLookupEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapPost("/api/admin/lookup", async (LookupRequest req, ILookupService svc, IAzureBlobService blob) =>
-                Ok(await svc.LookupAsync(req.Code), blob))
+        routes.MapPost("/api/admin/lookup", async (LookupRequest req, ClaimsPrincipal user, ILookupService svc, IAzureBlobService blob) =>
+                Ok(await svc.LookupAsync(req.Code, user.GetUserId()), blob))
             .RequireAuthorization("AdminOnly")
             .AddEndpointFilter(RbacEndpointFilter.Enforce) // /admin/lookup → orders.view
             .WithTags("Lookup");
 
         routes.MapGroup("/api/facility").WithTags("Lookup")
             .RequireAuthorization("FacilityStaffOnly").RequireFacilityDesk()
-            .MapPost("/lookup", async (LookupRequest req, ILookupService svc, IAzureBlobService blob) =>
-                Ok(await svc.LookupAsync(req.Code), blob));
+            .MapPost("/lookup", async (LookupRequest req, ClaimsPrincipal user, ILookupService svc, IAzureBlobService blob) =>
+                Ok(await svc.LookupAsync(req.Code, user.GetUserId()), blob));
 
         routes.MapPost("/api/riders/me/lookup", async (LookupRequest req, ClaimsPrincipal user,
                 ILookupService svc, IAzureBlobService blob) =>

@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pezvo_operations/core/network/dio_client.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
+import 'package:pezvo_operations/features/garments/domain/missing_items.dart';
+import 'package:pezvo_operations/features/garments/printing/bag_label_data.dart';
 
 /// Facility garment-tracking API. Every call is authenticated (dio carries
 /// the staff token); knowing a tag code alone grants nothing.
@@ -182,6 +184,90 @@ class GarmentRepository {
             data: {'code': code},
           ),
         ),
+      );
+
+  /// Pack check without a scan (tag unreadable, scanner broken…). Returns
+  /// the updated pack list as a scan reply (outcome manual_ok).
+  Future<CheckScanResult> packManual(
+    String orderId,
+    String pieceId,
+    String reason,
+  ) async => CheckScanResult.fromJson(
+    _data(
+      await _dio.post(
+        '/api/facility/orders/$orderId/garments/$pieceId/pack-manual',
+        data: {'reason': reason},
+      ),
+    ),
+  );
+
+  /// Report a garment missing. It is held back: never blocks packing.
+  Future<PieceModel> markMissing(
+    String pieceId, {
+    required String reason,
+    String? note,
+  }) async => PieceModel.fromJson(
+    _data(
+      await _dio.post(
+        '/api/facility/garments/$pieceId/missing',
+        data: {
+          'reason': reason,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        },
+      ),
+    ),
+  );
+
+  /// Optional photo of where it was last seen / the empty rail.
+  Future<PieceModel> uploadMissingPhoto(String pieceId, XFile photo) async {
+    final lower = photo.name.toLowerCase();
+    final sub = lower.endsWith('.png')
+        ? 'png'
+        : (lower.endsWith('.webp') ? 'webp' : 'jpeg');
+    final form = FormData.fromMap({
+      'photo': await MultipartFile.fromFile(
+        photo.path,
+        filename: photo.name,
+        contentType: DioMediaType('image', sub),
+      ),
+    });
+    return PieceModel.fromJson(
+      _data(
+        await _dio.post(
+          '/api/facility/garments/$pieceId/missing-photo',
+          data: form,
+        ),
+      ),
+    );
+  }
+
+  /// A missing garment turned up. The message says which order it is.
+  Future<FoundResult> markFound(String pieceId, {String? note}) async =>
+      FoundResult.fromJson(
+        _data(
+          await _dio.post(
+            '/api/facility/garments/$pieceId/found',
+            data: {
+              if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+            },
+          ),
+        ),
+      );
+
+  /// A garment found after delivery was taken back to the customer.
+  Future<PieceModel> markReturned(String pieceId) async => PieceModel.fromJson(
+    _data(
+      await _dio.post(
+        '/api/facility/garments/$pieceId/returned',
+        data: const <String, dynamic>{},
+      ),
+    ),
+  );
+
+  /// What to print on the order's bag label.
+  Future<BagLabelData> getBagLabel(String orderId) async =>
+      BagLabelData.fromJson(
+        _data(await _dio.get('/api/facility/orders/$orderId/bag-label')),
       );
 
   /// Tagging mode: off | optional | required.

@@ -7,11 +7,16 @@ public enum ScanKind { Piece, Order, Unsupported, Invalid }
 
 /// <summary>What a scanned or typed code points at, before any DB lookup.</summary>
 public sealed record ScanTarget(ScanKind Kind, Guid? PieceId = null, string? PieceCode = null,
-    string? OrderNumber = null, string? Message = null);
+    string? OrderNumber = null, string? Message = null, Guid? OrderId = null)
+{
+    /// <summary>The order bag label QR (pezvo:v1:order:&lt;id&gt;), not a typed order number.</summary>
+    public bool IsBagLabel => Kind == ScanKind.Order && OrderId != null;
+}
 
 /// <summary>
 /// Tag identifiers.
 ///   Machine payload (QR):  pezvo:v1:piece:&lt;32 hex&gt;   — type + opaque id only.
+///   Order bag label (QR):  pezvo:v1:order:&lt;32 hex&gt;   — the bag, not a garment.
 ///   Human code (printed):  G-7KQ2MX                    — 6 chars, no 0/O/1/I.
 ///                          (tags made before Dec 2026 have 5: G-7KQ2M; both scan.)
 /// Neither carries customer data or processing status, so the same tag stays
@@ -40,6 +45,11 @@ public static partial class PieceCodes
 
     public static string Payload(Guid pieceId) => $"{Prefix}:{Version}:piece:{pieceId:N}";
 
+    /// <summary>QR payload of the order bag label.</summary>
+    public static string OrderPayload(Guid orderId) => $"{Prefix}:{Version}:order:{orderId:N}";
+
+    public const string BagLabelMessage = "That's the bag label — scan the garment tags.";
+
     [GeneratedRegex("^G-?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5,6})$", RegexOptions.IgnoreCase)]
     private static partial Regex PieceCodeRx();
 
@@ -60,6 +70,10 @@ public static partial class PieceCodes
                 return Guid.TryParseExact(parts[3], "N", out var id) || Guid.TryParse(parts[3], out id)
                     ? new(ScanKind.Piece, PieceId: id)
                     : new(ScanKind.Invalid, Message: "This garment tag is damaged or incomplete.");
+            if (type == "order")
+                return Guid.TryParseExact(parts[3], "N", out var oid) || Guid.TryParse(parts[3], out oid)
+                    ? new(ScanKind.Order, OrderId: oid)
+                    : new(ScanKind.Invalid, Message: "This order label is damaged or incomplete.");
             if (ReservedTypes.Contains(type))
                 return new(ScanKind.Unsupported, Message: $"{type} tags aren't in use yet.");
             return new(ScanKind.Unsupported, Message: $"Unknown Pezvo tag type '{parts[2]}'.");

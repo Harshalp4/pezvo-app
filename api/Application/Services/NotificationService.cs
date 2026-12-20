@@ -477,6 +477,31 @@ public class NotificationService : INotificationService
         }
     }
 
+    /// <summary>
+    /// Loud staff alert to every active Operator + Admin device (missing
+    /// garment, pickup nobody accepted). Same data-only urgent message as the
+    /// pickup escalation, so the ops app rings it even when closed.
+    /// </summary>
+    public async Task NotifyStaffAlertAsync(Guid orderId, string orderNumber, string type, string title, string body)
+    {
+        try
+        {
+            var tokens = await TokensForAsync(_userRepo.Query()
+                .Where(u => u.IsActive
+                    && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)));
+            await SendPickupPushAsync(tokens, type, orderId, orderNumber, null, title, body, siren: true);
+            try
+            {
+                await _pusher.PushToRoleAsync("Admin", "StaffAlert", new { type, orderId, orderNumber, title, body });
+            }
+            catch { /* best-effort */ }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "NotifyStaffAlertAsync ({Type}) failed for order {OrderId}", type, orderId);
+        }
+    }
+
     private async Task<List<string>> ResolvePickupTokensAsync(Guid? assignedUserId, bool operatorsOnly)
     {
         if (assignedUserId.HasValue)

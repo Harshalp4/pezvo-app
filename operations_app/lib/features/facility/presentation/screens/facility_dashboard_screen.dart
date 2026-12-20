@@ -10,6 +10,7 @@
 // or delivery_hours_express (24h) from the public config.
 
 import 'package:flutter/material.dart';
+import 'package:pezvo_operations/core/widgets/daily_alarm_check_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
@@ -27,6 +28,7 @@ import 'package:pezvo_operations/features/facility/presentation/widgets/shop_act
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/features/garments/data/garment_repository.dart';
 import 'package:pezvo_operations/features/garments/data/tag_backfill.dart';
+import 'package:pezvo_operations/features/garments/domain/missing_items.dart';
 
 class FacilityDashboardScreen extends ConsumerStatefulWidget {
   const FacilityDashboardScreen({super.key});
@@ -477,6 +479,10 @@ class _FacilityDashboardScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
+              const DailyAlarmCheckCard(
+                accountRoute: '/facility/account',
+                margin: EdgeInsets.only(bottom: 12),
+              ),
               _boardTabs(state, visible),
               const SizedBox(height: 12),
               _quickFilters(quick, dueCount, lateCount),
@@ -978,6 +984,22 @@ class _FacilityDashboardScreenState
             premiumCount: o.premiumItemCount,
             totalCount: o.opsTags.totalCount,
           ),
+          if (itemsMissingText(o.missingItems) case final missing?) ...[
+            const SizedBox(height: 8),
+            _InfoLine(
+              icon: Icons.search_off,
+              text: missing,
+              color: PezvoTokens.red,
+            ),
+          ],
+          if (itemsToReturnText(o.returnItems) case final toReturn?) ...[
+            const SizedBox(height: 8),
+            _InfoLine(
+              icon: Icons.assignment_return_outlined,
+              text: toReturn,
+              color: PezvoTokens.amber,
+            ),
+          ],
           if (pickupLate) ...[
             const SizedBox(height: 8),
             const _InfoLine(

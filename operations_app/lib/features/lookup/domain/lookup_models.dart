@@ -81,6 +81,12 @@ class LookupOrder {
   final bool garmentTrackingEnabled;
   final int itemCount;
 
+  /// Garments reported missing (open) / closed as lost / found after
+  /// delivery and waiting to go back. 0 on older servers.
+  final int missingCount;
+  final int lostCount;
+  final int returnCount;
+
   const LookupOrder({
     required this.id,
     required this.orderNumber,
@@ -111,6 +117,9 @@ class LookupOrder {
     this.storeName,
     this.garmentTrackingEnabled = false,
     this.itemCount = 0,
+    this.missingCount = 0,
+    this.lostCount = 0,
+    this.returnCount = 0,
   });
 
   factory LookupOrder.fromJson(Map<String, dynamic> j) => LookupOrder(
@@ -143,6 +152,9 @@ class LookupOrder {
     storeName: _sn(j['storeName']),
     garmentTrackingEnabled: _b(j['garmentTrackingEnabled']),
     itemCount: _i(j['itemCount']),
+    missingCount: _i(j['missingCount']),
+    lostCount: _i(j['lostCount']),
+    returnCount: _i(j['returnCount']),
   );
 
   /// "20 Dec, 09:00–11:00" (24h). Null when nothing is booked.
@@ -241,6 +253,22 @@ class LookupPiece {
   final String? handedOverByName;
   final bool isMatch;
 
+  // Missing / found / by-hand (absent on older servers).
+  final bool isMissing;
+  final DateTime? missingAt;
+  final String? missingReasonLabel;
+  final String? missingNote;
+  final String? missingPhotoUrl;
+  final String? missingByName;
+  final bool isLost;
+  final String? lostResolution;
+  final DateTime? foundAt;
+  final bool packedManually;
+  final String? packedManualReason;
+  final bool handedOverManually;
+  final String? handedOverManualReason;
+  final bool returnPending;
+
   const LookupPiece({
     required this.id,
     required this.pieceCode,
@@ -267,6 +295,20 @@ class LookupPiece {
     this.handedOverAt,
     this.handedOverByName,
     this.isMatch = false,
+    this.isMissing = false,
+    this.missingAt,
+    this.missingReasonLabel,
+    this.missingNote,
+    this.missingPhotoUrl,
+    this.missingByName,
+    this.isLost = false,
+    this.lostResolution,
+    this.foundAt,
+    this.packedManually = false,
+    this.packedManualReason,
+    this.handedOverManually = false,
+    this.handedOverManualReason,
+    this.returnPending = false,
   });
 
   factory LookupPiece.fromJson(Map<String, dynamic> j) => LookupPiece(
@@ -298,7 +340,27 @@ class LookupPiece {
     handedOverAt: _dt(j['handedOverAt']),
     handedOverByName: _sn(j['handedOverByName']),
     isMatch: _b(j['isMatch']),
+    isMissing: _b(j['isMissing']),
+    missingAt: _dt(j['missingAt']),
+    missingReasonLabel: _sn(j['missingReasonLabel']),
+    missingNote: _sn(j['missingNote']),
+    missingPhotoUrl: _sn(j['missingPhotoUrl']),
+    missingByName: _sn(j['missingByName']),
+    isLost: _b(j['isLost']),
+    lostResolution: _sn(j['lostResolution']),
+    foundAt: _dt(j['foundAt']),
+    packedManually: _b(j['packedManually']),
+    packedManualReason: _sn(j['packedManualReason']),
+    handedOverManually: _b(j['handedOverManually']),
+    handedOverManualReason: _sn(j['handedOverManualReason']),
+    returnPending: _b(j['returnPending']),
   );
+
+  /// Red flag: "Lost" / "Missing". Null otherwise.
+  String? get problemFlag => isLost ? 'Lost' : (isMissing ? 'Missing' : null);
+
+  /// Can be marked found from the lookup (open missing, not closed as lost).
+  bool get canMarkFound => isMissing && !isLost && !isVoided;
 }
 
 class LookupShoeItem {
@@ -354,6 +416,10 @@ class LookupResult {
   final List<LookupEvent> timeline;
   final String? riderAssignmentId;
 
+  /// The scanned garment was reported missing; this scan marked it found.
+  final bool recovered;
+  final String? recoveredMessage;
+
   const LookupResult({
     required this.outcome,
     required this.message,
@@ -365,6 +431,8 @@ class LookupResult {
     this.pickupPhotoUrls = const [],
     this.timeline = const [],
     this.riderAssignmentId,
+    this.recovered = false,
+    this.recoveredMessage,
   });
 
   factory LookupResult.fromJson(Map<String, dynamic> j) {
@@ -382,6 +450,8 @@ class LookupResult {
       pickupPhotoUrls: _strings(j['pickupPhotoUrls']),
       timeline: _list(j['timeline'], LookupEvent.fromJson),
       riderAssignmentId: _sn(j['riderAssignmentId']),
+      recovered: _b(j['recovered']),
+      recoveredMessage: _sn(j['recoveredMessage']),
     );
   }
 
@@ -414,6 +484,42 @@ class LookupResult {
 
   List<LookupPiece> get activePieces =>
       pieces.where((p) => !p.isVoided).toList();
+
+  /// Banner text after a scan recovered a missing garment, or null.
+  String? get recoveredText => !recovered
+      ? null
+      : recoveredMessage ?? 'Found — this garment was reported missing.';
+
+  /// Recovered garment of an order that was already delivered: amber
+  /// (keep it aside for a return trip), else green.
+  bool get recoveredNeedsReturn =>
+      recovered &&
+      (order?.deliveredAt != null ||
+          (recoveredMessage ?? '').toLowerCase().contains('delivered'));
+
+  /// Header flags: "1 item missing", "1 item lost", "1 item to return".
+  /// Falls back to counting pieces when the order counts are absent.
+  List<String> get orderFlags {
+    final o = order;
+    final a = activePieces;
+    int pick(int fromOrder, int counted) =>
+        fromOrder > counted ? fromOrder : counted;
+    final missing = pick(
+      o?.missingCount ?? 0,
+      a.where((p) => p.isMissing && !p.isLost).length,
+    );
+    final lost = pick(o?.lostCount ?? 0, a.where((p) => p.isLost).length);
+    final ret = pick(
+      o?.returnCount ?? 0,
+      a.where((p) => p.returnPending).length,
+    );
+    String items(int n) => n == 1 ? '1 item' : '$n items';
+    return [
+      if (missing > 0) '${items(missing)} missing',
+      if (lost > 0) '${items(lost)} lost',
+      if (ret > 0) '${items(ret)} to return',
+    ];
+  }
 
   /// "2 of 3 scanned in · 1 of 3 packed · 0 of 3 handed over", or null.
   String? get progressText {

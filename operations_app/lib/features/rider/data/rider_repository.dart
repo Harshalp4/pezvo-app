@@ -188,6 +188,40 @@ class RiderRepository {
         response.data['data'] as Map<String, dynamic>);
   }
 
+  /// POST /api/riders/me/job/{id}/garments/{pieceId}/manual — hand over
+  /// one garment without a scan (tag unreadable…). Reason required.
+  Future<CheckScanResult> handoverManual(
+    String assignmentId,
+    String pieceId,
+    String reason,
+  ) async {
+    final response = await _dio.post(
+      '/api/riders/me/job/$assignmentId/garments/$pieceId/manual',
+      data: {'reason': reason},
+    );
+    return CheckScanResult.fromJson(
+        response.data['data'] as Map<String, dynamic>);
+  }
+
+  /// POST /api/riders/me/job/{id}/garments/{pieceId}/missing — the garment
+  /// is not in the bag. Held back; the delivery can go on without it.
+  Future<CheckScanResult> handoverMissing(
+    String assignmentId,
+    String pieceId, {
+    required String reason,
+    String? note,
+  }) async {
+    final response = await _dio.post(
+      '/api/riders/me/job/$assignmentId/garments/$pieceId/missing',
+      data: {
+        'reason': reason,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+    return CheckScanResult.fromJson(
+        response.data['data'] as Map<String, dynamic>);
+  }
+
   /// POST /api/riders/me/job/{id}/collect-payment — records a manual
   /// cash/UPI payment at pickup or delivery (interim until Razorpay).
   /// [method] is "Cash" or "Upi".

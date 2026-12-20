@@ -9,6 +9,7 @@
 // See the OperatorStep → action mapping below.
 
 import 'dart:async';
+import 'package:pezvo_operations/core/widgets/daily_alarm_check_card.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -274,6 +275,7 @@ class _OperatorDashboardScreenState
           child: ListView(
             padding: const EdgeInsets.only(bottom: 80),
             children: [
+              const DailyAlarmCheckCard(accountRoute: '/operator/account'),
               if (orders.isNotEmpty) _statusTabs(orders),
               if (orders.isNotEmpty) _searchBar(orders),
               if (orders.isNotEmpty) _sortBar(filtered.length),

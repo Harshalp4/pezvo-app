@@ -55,6 +55,11 @@ class FacilityOrderModel {
   final int premiumItemCount;
   final int totalItemCount;
 
+  /// Garments reported missing (open) / found after delivery, waiting to
+  /// go back to the customer. 0 on older servers.
+  final int missingItems;
+  final int returnItems;
+
   FacilityOrderModel({
     required this.id,
     required this.orderNumber,
@@ -90,6 +95,8 @@ class FacilityOrderModel {
     this.careKind = CareKind.regular,
     this.premiumItemCount = 0,
     this.totalItemCount = 0,
+    this.missingItems = 0,
+    this.returnItems = 0,
   });
 
   /// Pickup slot for filters, sort and grouping (null = no slot).
@@ -117,6 +124,9 @@ class FacilityOrderModel {
 
   static DateTime? _ts(dynamic v) =>
       v is String ? DateTime.tryParse(v)?.toLocal() : null;
+
+  static int _count(dynamic v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
   static String? _optString(dynamic v) {
     if (v == null) return null;
@@ -169,6 +179,8 @@ class FacilityOrderModel {
       ),
       premiumItemCount: (json['premiumItemCount'] as num?)?.toInt() ?? 0,
       totalItemCount: (json['totalItemCount'] as num?)?.toInt() ?? 0,
+      missingItems: _count(json['missingItems']),
+      returnItems: _count(json['returnItems']),
     );
   }
 }

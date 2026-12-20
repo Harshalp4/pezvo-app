@@ -155,6 +155,76 @@ export interface GarmentPiece {
   handedOverAt: string | null;
   handedOverByName: string | null;
   lastActorName: string | null;
+  // Missing / lost / manual checks (absent on older servers → normalised in garments()).
+  isMissing: boolean;
+  missingAt: string | null;
+  missingReason: string | null;
+  missingReasonLabel: string | null;
+  missingNote: string | null;
+  missingPhotoUrl: string | null;
+  missingByName: string | null;
+  foundAt: string | null;
+  foundByName: string | null;
+  isLost: boolean;
+  lostConfirmedAt: string | null;
+  lostResolution: string | null;
+  packedManually: boolean;
+  packedManualReason: string | null;
+  handedOverManually: boolean;
+  handedOverManualReason: string | null;
+  returnPending: boolean;
+}
+
+/** Missing reason codes the API accepts, with the label staff see. */
+export const MISSING_REASONS: [string, string][] = [
+  ['cant_find', "Can't find"],
+  ['damaged', 'Damaged in process'],
+  ['customer_took', 'Customer took it back'],
+  ['other', 'Other'],
+];
+
+export interface FoundResult {
+  piece: GarmentPiece | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  orderStatus: string | null;
+  delivered: boolean;
+  message: string | null;
+}
+
+export interface BagLabel {
+  orderId: string;
+  orderNumber: string;
+  payload: string;
+  customerFirstName: string | null;
+  garmentCount: number;
+  careKind: string | null;
+  careLabel: string | null;
+  isExpressDelivery: boolean;
+  pickupDate: string | null;
+  pickupDateLabel: string | null;
+}
+
+export interface MissingItem {
+  pieceId: string;
+  pieceCode: string;
+  label: string | null;
+  colour: string | null;
+  photoUrl: string | null;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string | null;
+  orderStatusLabel: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  state: 'missing' | 'return_pending' | string;
+  missingAt: string | null;
+  missingReason: string | null;
+  missingReasonLabel: string | null;
+  missingNote: string | null;
+  missingByName: string | null;
+  missingPhotoUrl: string | null;
+  foundAt: string | null;
 }
 
 export interface GarmentSummary {
@@ -167,6 +237,10 @@ export interface GarmentSummary {
   voided: number;
   packed: number;
   handedOver: number;
+  missing: number;
+  lost: number;
+  returnPending: number;
+  packedManually: number;
 }
 
 export interface GarmentOrder {
@@ -218,7 +292,45 @@ export class OrdersService {
   garments(id: string): Observable<OrderGarments> {
     return this.http
       .get<ApiEnvelope<OrderGarments>>(`${this.base}/${id}/garments`)
+      .pipe(map((r) => normaliseGarments(r.data)));
+  }
+
+  /** Bag label data (QR payload + big order number) for the order's bag. */
+  bagLabel(id: string): Observable<BagLabel> {
+    return this.http
+      .get<ApiEnvelope<BagLabel>>(`${this.base}/${id}/bag-label`)
       .pipe(map((r) => r.data));
+  }
+
+  markMissing(pieceId: string, reason: string, note?: string | null): Observable<GarmentPiece> {
+    return this.http
+      .post<ApiEnvelope<GarmentPiece>>(`${this.base}/garments/${pieceId}/missing`, { reason, note: note || null })
+      .pipe(map((r) => r.data));
+  }
+
+  markFound(pieceId: string, note?: string | null): Observable<FoundResult> {
+    return this.http
+      .post<ApiEnvelope<FoundResult>>(`${this.base}/garments/${pieceId}/found`, { note: note || null })
+      .pipe(map((r) => ({ ...(r.data ?? ({} as FoundResult)), delivered: !!r.data?.delivered, message: r.data?.message ?? r.message ?? null })));
+  }
+
+  confirmLost(pieceId: string, resolution: string): Observable<GarmentPiece> {
+    return this.http
+      .post<ApiEnvelope<GarmentPiece>>(`${this.base}/garments/${pieceId}/lost`, { resolution })
+      .pipe(map((r) => r.data));
+  }
+
+  markReturned(pieceId: string): Observable<GarmentPiece> {
+    return this.http
+      .post<ApiEnvelope<GarmentPiece>>(`${this.base}/garments/${pieceId}/returned`, {})
+      .pipe(map((r) => r.data));
+  }
+
+  /** Open missing pieces + found-after-delivery pieces waiting to go back. */
+  missingItems(): Observable<MissingItem[]> {
+    return this.http
+      .get<ApiEnvelope<MissingItem[]>>(`${this.base}/missing-items`)
+      .pipe(map((r) => (Array.isArray(r.data) ? r.data : [])));
   }
 
   /** Hard-delete an order (clearing dummy/test data). Admin-only. */
@@ -227,4 +339,48 @@ export class OrdersService {
       .delete<ApiEnvelope<boolean>>(`${this.base}/${id}`)
       .pipe(map((r) => r.data));
   }
+}
+
+/** Fills the missing/lost/manual fields with safe defaults when an older server leaves them out. */
+function normaliseGarments(g: OrderGarments): OrderGarments {
+  if (!g?.order) return g;
+  const sm: any = g.order.summary ?? {};
+  return {
+    ...g,
+    order: {
+      ...g.order,
+      summary: {
+        ...sm,
+        missing: sm.missing ?? 0,
+        lost: sm.lost ?? 0,
+        returnPending: sm.returnPending ?? 0,
+        packedManually: sm.packedManually ?? 0,
+      },
+      pieces: (g.order.pieces ?? []).map((p: any) => ({
+        ...p,
+        isMissing: !!p.isMissing,
+        missingAt: p.missingAt ?? null,
+        missingReason: p.missingReason ?? null,
+        missingReasonLabel: p.missingReasonLabel ?? null,
+        missingNote: p.missingNote ?? null,
+        missingPhotoUrl: p.missingPhotoUrl ?? null,
+        missingByName: p.missingByName ?? null,
+        foundAt: p.foundAt ?? null,
+        foundByName: p.foundByName ?? null,
+        isLost: !!p.isLost,
+        lostConfirmedAt: p.lostConfirmedAt ?? null,
+        lostResolution: p.lostResolution ?? null,
+        packedManually: !!p.packedManually,
+        packedManualReason: p.packedManualReason ?? null,
+        handedOverManually: !!p.handedOverManually,
+        handedOverManualReason: p.handedOverManualReason ?? null,
+        returnPending: !!p.returnPending,
+      })),
+    },
+  };
+}
+
+/** Readable API error for staff. */
+export function orderApiError(e: any, fallback = 'Something went wrong. Try again.'): string {
+  return e?.error?.message || e?.error?.title || fallback;
 }

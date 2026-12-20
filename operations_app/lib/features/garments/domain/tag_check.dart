@@ -138,11 +138,29 @@ class ScanNote {
 String pieceName(PieceModel p) =>
     p.isComponent ? (p.componentLabel ?? p.title) : p.title;
 
+/// "Found — this belongs to PZV-…" (a missing garment was scanned).
+bool isFoundMessage(String? m) {
+  final t = (m ?? '').trimLeft();
+  return t.startsWith('Found —') || t.startsWith('Found -');
+}
+
+/// The order bag label was scanned where a garment tag was expected.
+bool isBagLabelMessage(String? m) =>
+    (m ?? '').toLowerCase().contains('bag label');
+
 ScanNote noteForVerify(VerifyResult r) {
   final p = r.piece;
   final what = p == null
       ? ''
       : ' ${p.pieceCode} · ${pieceName(p)}${p.colour == null ? '' : ', ${p.colour}'}';
+  // Scanning a garment that was reported missing marks it found; the
+  // server's message says which order it belongs to. Show it as is.
+  if (isFoundMessage(r.message)) {
+    return ScanNote(r.ok ? ScanTone.ok : ScanTone.info, r.message.trim());
+  }
+  if (isBagLabelMessage(r.message)) {
+    return ScanNote(ScanTone.info, r.message.trim());
+  }
   return switch (r.outcome) {
     'verified' => ScanNote(ScanTone.ok, 'Checked$what'),
     'already' => ScanNote(

@@ -27,6 +27,12 @@ public interface INotificationService
 
     Task NotifyPickupEscalationAsync(Guid orderId, string orderNumber, string? area);
 
+    // Loud staff alert (urgent channel) to every active Operator + Admin
+    // device, e.g. "garment_missing" or "pickup_no_accept". Data carries the
+    // type, orderId and orderNumber so a tap opens the order. Never throws.
+    Task NotifyStaffAlertAsync(Guid orderId, string orderNumber, string type, string title, string body)
+        => Task.CompletedTask;
+
     // Admin: history of broadcasts that were sent (grouped from recipient rows).
     Task<List<BroadcastHistoryDto>> GetBroadcastHistoryAsync();
     Task<Result<bool>> DeleteBroadcastAsync(DateTime sentAt, string title);

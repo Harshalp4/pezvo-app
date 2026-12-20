@@ -49,6 +49,10 @@ export interface LookupOrder {
   storeName: string | null;
   garmentTrackingEnabled: boolean;
   itemCount: number;
+  /** Open missing pieces / closed as lost / found after delivery, waiting to go back. */
+  missingCount: number;
+  lostCount: number;
+  returnCount: number;
 }
 
 export interface LookupLine {
@@ -95,6 +99,20 @@ export interface LookupPiece {
   handedOverAt: string | null;
   handedOverByName: string | null;
   isMatch: boolean;
+  isMissing: boolean;
+  missingAt: string | null;
+  missingReasonLabel: string | null;
+  missingNote: string | null;
+  missingPhotoUrl: string | null;
+  missingByName: string | null;
+  isLost: boolean;
+  lostResolution: string | null;
+  foundAt: string | null;
+  packedManually: boolean;
+  packedManualReason: string | null;
+  handedOverManually: boolean;
+  handedOverManualReason: string | null;
+  returnPending: boolean;
 }
 
 export interface LookupShoeItem {
@@ -122,6 +140,9 @@ export interface LookupResult {
   shoeItems: LookupShoeItem[];
   pickupPhotoUrls: string[];
   timeline: LookupEvent[];
+  /** The scanned tag belonged to a missing piece: the lookup marked it found. */
+  recovered: boolean;
+  recoveredMessage: string | null;
 }
 
 interface ApiEnvelope<T> {
@@ -137,6 +158,35 @@ export class LookupService {
   constructor(private http: HttpClient) {}
 
   lookup(code: string): Observable<LookupResult> {
-    return this.http.post<ApiEnvelope<LookupResult>>(this.url, { code }).pipe(map((r) => r.data));
+    return this.http.post<ApiEnvelope<LookupResult>>(this.url, { code }).pipe(map((r) => normaliseLookup(r.data)));
   }
+}
+
+/** New fields may be absent on an older server: default them. */
+function normaliseLookup(r: LookupResult): LookupResult {
+  if (!r) return r;
+  const o: any = r.order;
+  return {
+    ...r,
+    recovered: !!r.recovered,
+    recoveredMessage: r.recoveredMessage ?? null,
+    order: o ? { ...o, missingCount: o.missingCount ?? 0, lostCount: o.lostCount ?? 0, returnCount: o.returnCount ?? 0 } : null,
+    pieces: (r.pieces ?? []).map((p: any) => ({
+      ...p,
+      isMissing: !!p.isMissing,
+      missingAt: p.missingAt ?? null,
+      missingReasonLabel: p.missingReasonLabel ?? null,
+      missingNote: p.missingNote ?? null,
+      missingPhotoUrl: p.missingPhotoUrl ?? null,
+      missingByName: p.missingByName ?? null,
+      isLost: !!p.isLost,
+      lostResolution: p.lostResolution ?? null,
+      foundAt: p.foundAt ?? null,
+      packedManually: !!p.packedManually,
+      packedManualReason: p.packedManualReason ?? null,
+      handedOverManually: !!p.handedOverManually,
+      handedOverManualReason: p.handedOverManualReason ?? null,
+      returnPending: !!p.returnPending,
+    })),
+  };
 }

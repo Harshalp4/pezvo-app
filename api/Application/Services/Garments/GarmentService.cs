@@ -31,7 +31,7 @@ public interface IGarmentService
     Task<Result<List<PieceDto>>> RecordPrintAsync(Guid actor, RecordPrintRequest req, string? idempotencyKey);
     Task<Result<VerifyTagResultDto>> VerifyTagAsync(Guid orderId, Guid actor, VerifyTagRequest req, string? idempotencyKey);
     Task<Result<(GarmentOrderDto Order, bool OrderMovedToFacility)>> ReleaseAsync(Guid orderId, Guid actor);
-    Task<Result<ScanResultDto>> ScanAsync(string? code);
+    Task<Result<ScanResultDto>> ScanAsync(string? code, Guid? actor = null);
     Task<Result<PieceDetailDto>> GetPieceAsync(Guid pieceId);
     Task<Guid> OrderOwnerAsync(Guid orderId);
 
@@ -55,14 +55,34 @@ public interface IGarmentService
     Task<string?> PackBlockAsync(Order order);
     /// <summary>Block closing a delivery when the handover check is required and incomplete.</summary>
     Task<string?> HandoverBlockAsync(Order order);
+
+    // ── Can't scan / missing / found ───────────────────────────────────────
+    /// <summary>Pack (shop) or hand over (rider) one garment without a scan; reason required.</summary>
+    Task<Result<CheckScanResultDto>> ManualCheckAsync(Guid orderId, Guid pieceId, Guid actor, string? reason, bool handover);
+    /// <summary>Mark a garment missing. It stops blocking Ready / handover; operators and admins get a loud alert.</summary>
+    Task<Result<PieceDto>> MarkMissingAsync(Guid pieceId, Guid actor, MarkMissingRequest req);
+    Task<Result<PieceDto>> SetMissingPhotoAsync(Guid pieceId, Guid actor, string url);
+    /// <summary>A missing garment turned up (button or scan of its tag).</summary>
+    Task<Result<FoundResultDto>> MarkFoundAsync(Guid pieceId, Guid actor, string? note, string? where = null);
+    /// <summary>Admin only: close a missing garment as lost, with a resolution note (no money moves).</summary>
+    Task<Result<PieceDto>> ConfirmLostAsync(Guid pieceId, Guid actor, string? resolution);
+    /// <summary>A garment found after delivery went back to the customer.</summary>
+    Task<Result<PieceDto>> MarkReturnedAsync(Guid pieceId, Guid actor);
+    Task<Result<BagLabelDto>> GetBagLabelAsync(Guid orderId);
+    Task<List<MissingItemDto>> GetMissingItemsAsync();
 }
 
 public class GarmentService : IGarmentService
 {
     public const string ModeKey = "garment_tracking_mode";
     private readonly AppDbContext _db;
+    private readonly Application.Interfaces.INotificationService? _notify;
 
-    public GarmentService(AppDbContext db) => _db = db;
+    public GarmentService(AppDbContext db, Application.Interfaces.INotificationService? notify = null)
+    {
+        _db = db;
+        _notify = notify;
+    }
 
     /// <summary>Source of new human piece codes. Replaceable in tests to
     /// force clashes.</summary>
@@ -115,7 +135,7 @@ public class GarmentService : IGarmentService
             .OrderBy(d => d.CreatedAt)
             .ToListAsync();
         var categories = await ServiceCategoriesAsync(order.Items.Select(i => i.ServiceId));
-        var names = await ActorNamesAsync(pieces.SelectMany(p => new[] { p.LastActorId, p.PackedBy, p.HandedOverBy }));
+        var names = await ActorNamesAsync(pieces.SelectMany(p => new[] { p.LastActorId, p.PackedBy, p.HandedOverBy, p.MissingBy, p.FoundBy }));
 
         var lines = order.Items.OrderBy(i => i.CreatedAt).Select(i => new GarmentLineDto(
             i.Id, LineLabel(i), i.ServiceName,
@@ -136,7 +156,11 @@ public class GarmentService : IGarmentService
             active.Count(p => p.IsOnHold),
             pieces.Count - active.Count,
             active.Count(p => p.PackedAt != null),
-            active.Count(p => p.HandedOverAt != null));
+            active.Count(p => p.HandedOverAt != null),
+            active.Count(IsOpenMissing),
+            active.Count(p => p.LostConfirmedAt != null),
+            active.Count(p => p.ReturnPending),
+            active.Count(p => p.PackedManually && p.PackedAt != null));
 
         var enrolBlock = EnrolBlock(order, mode);
         var blockers = ReleaseBlockers(order, lines, active, discrepancies);
@@ -165,9 +189,9 @@ public class GarmentService : IGarmentService
             b.Add($"{l.Label}: {l.ActivePieces} tag{(l.ActivePieces == 1 ? "" : "s")} for quantity {l.Quantity}.");
         var registered = active.Where(p => p.Stage == PieceStage.Registered).ToList();
         if (active.Count > 0 && registered.Count == 0) { b.Add("Already released into processing."); return b; }
-        var unverified = registered.Count(p => p.TagStatus != TagStatus.Verified);
+        var unverified = registered.Count(p => p.TagStatus != TagStatus.Verified && !HeldBack(p));
         if (unverified > 0) b.Add($"{unverified} tag{(unverified == 1 ? "" : "s")} not scanned yet.");
-        var held = active.Count(p => p.IsOnHold);
+        var held = active.Count(p => p.IsOnHold && !HeldBack(p));
         if (held > 0) b.Add($"{held} garment{(held == 1 ? " is" : "s are")} on hold.");
         return b;
     }
@@ -507,18 +531,22 @@ public class GarmentService : IGarmentService
         var target = PieceCodes.Parse(req.Code);
         if (target.Kind != ScanKind.Piece)
             return await Ok(target.Kind == ScanKind.Order ? "not_a_tag" : "invalid",
-                target.Kind == ScanKind.Order ? "That's an order number, not a garment tag." : target.Message!);
+                target.IsBagLabel ? PieceCodes.BagLabelMessage
+                : target.Kind == ScanKind.Order ? "That's an order number, not a garment tag." : target.Message!);
 
         var p = await FindPieceAsync(target);
         if (p == null) return await Ok("not_found", "No garment has this tag. Check the code or reprint.");
+        // A missing garment turned up: restore it wherever it was scanned.
+        var foundMsg = await RecoverIfMissingAsync(p, actor, "intake scan");
         if (p.OrderId != orderId)
         {
+            if (foundMsg != null) return await Ok("wrong_order", foundMsg + " Keep it out of this order.", p.Id);
             var other = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync();
             return await Ok("wrong_order", $"Wrong order: tag {p.PieceCode} belongs to #{other}.", p.Id);
         }
         if (p.Stage == PieceStage.Voided) return await Ok("voided", $"Tag {p.PieceCode} was voided. Remove it from the garment.", p.Id);
         if (p.TagStatus == TagStatus.Verified)
-            return await Ok("already", $"{p.PieceCode} was already verified.", p.Id, withOrder: true);
+            return await Ok("already", foundMsg ?? $"{p.PieceCode} was already verified.", p.Id, withOrder: true);
         if (idempotencyKey != null && await _db.PieceEvents.AnyAsync(e => e.IdempotencyKey == idempotencyKey))
             return await Ok("already", $"{p.PieceCode} was already verified.", p.Id, withOrder: true);
 
@@ -535,7 +563,7 @@ public class GarmentService : IGarmentService
             _db.ChangeTracker.Clear();
             return await Ok("already", "This tag was verified at the same moment on another device.", p.Id, withOrder: true);
         }
-        return await Ok("verified", $"{p.PieceCode} verified.", p.Id, withOrder: true);
+        return await Ok("verified", foundMsg != null ? $"{foundMsg} {p.PieceCode} verified." : $"{p.PieceCode} verified.", p.Id, withOrder: true);
 
         async Task<Result<VerifyTagResultDto>> Ok(string outcome, string message, Guid? pieceId = null, bool withOrder = false)
         {
@@ -593,7 +621,7 @@ public class GarmentService : IGarmentService
     }
 
     // ── Scan lookup ─────────────────────────────────────────────────────────
-    public async Task<Result<ScanResultDto>> ScanAsync(string? code)
+    public async Task<Result<ScanResultDto>> ScanAsync(string? code, Guid? actor = null)
     {
         var t = PieceCodes.Parse(code);
         switch (t.Kind)
@@ -602,9 +630,16 @@ public class GarmentService : IGarmentService
             case ScanKind.Unsupported: return Result<ScanResultDto>.Success(new("unsupported", t.Message!));
             case ScanKind.Piece:
                 var p = await FindPieceAsync(t);
-                return Result<ScanResultDto>.Success(p == null
-                    ? new("not_found", "No garment has this tag.")
-                    : new("piece", p.PieceCode, await PieceDtoAsync(p.Id), p.OrderId));
+                if (p == null) return Result<ScanResultDto>.Success(new("not_found", "No garment has this tag."));
+                var found = actor is Guid a ? await RecoverIfMissingAsync(p, a, "scan") : null;
+                return Result<ScanResultDto>.Success(
+                    new("piece", found ?? p.PieceCode, await PieceDtoAsync(p.Id), p.OrderId));
+            case ScanKind.Order when t.OrderId is Guid bagOrderId:
+                var bag = await _db.Orders.AsNoTracking().Where(x => x.Id == bagOrderId)
+                    .Select(x => new { x.Id, x.OrderNumber }).FirstOrDefaultAsync();
+                return Result<ScanResultDto>.Success(bag == null
+                    ? new("not_found", "No order has this bag label.")
+                    : new("order", bag.OrderNumber, null, bag.Id, bag.OrderNumber));
             default:
                 var o = await _db.Orders.AsNoTracking().Where(x => x.OrderNumber.ToUpper() == t.OrderNumber)
                     .Select(x => new { x.Id, x.OrderNumber }).FirstOrDefaultAsync();
@@ -671,11 +706,15 @@ public class GarmentService : IGarmentService
             var n = pieces.Count(p => p.OrderItemId == i.Id && p.ParentPieceId == null);
             if (n != i.Quantity) problems.Add($"{LineLabel(i)} has {n} tagged for quantity {i.Quantity}");
         }
-        var unreleased = pieces.Count(p => p.Stage == PieceStage.Registered);
+        // Missing (or lost) garments are held back: the rest of the order can go out.
+        var inBag = pieces.Where(p => !HeldBack(p)).ToList();
+        var unreleased = inBag.Count(p => p.Stage == PieceStage.Registered);
         if (unreleased > 0) problems.Add($"{unreleased} not released into processing");
-        var unverified = pieces.Count(p => p.TagStatus != TagStatus.Verified);
+        // A packed garment was checked at the bag (scanned, or by hand with a
+        // reason), which covers a tag reprinted after intake.
+        var unverified = inBag.Count(p => p.TagStatus != TagStatus.Verified && p.PackedAt == null);
         if (unverified > 0) problems.Add($"{unverified} tag{(unverified == 1 ? "" : "s")} not scanned");
-        var held = pieces.Count(p => p.IsOnHold);
+        var held = inBag.Count(p => p.IsOnHold);
         if (held > 0) problems.Add($"{held} on hold");
         // Next increment adds: every piece has a valid QC pass and sits in a
         // sealed package.
@@ -704,9 +743,22 @@ public class GarmentService : IGarmentService
     private static List<CheckPieceDto> CheckPieces(IEnumerable<GarmentPiece> active, bool handover) =>
         active.OrderBy(p => p.CreatedAt).ThenBy(p => p.Seq)
             .Select(p => new CheckPieceDto(p.Id, p.PieceCode, CheckLabel(p), p.Colour,
-                (handover ? p.HandedOverAt : p.PackedAt) != null,
-                handover ? p.HandedOverAt : p.PackedAt))
+                !HeldBack(p) && (handover ? p.HandedOverAt : p.PackedAt) != null,
+                handover ? p.HandedOverAt : p.PackedAt,
+                Manual: handover ? p.HandedOverManually : p.PackedManually,
+                Missing: HeldBack(p),
+                Lost: p.LostConfirmedAt != null,
+                Description: p.Description,
+                PhotoUrl: p.IntakePhotoUrls.FirstOrDefault(),
+                CareLevel: p.CareLevelCode))
             .ToList();
+
+    /// <summary>Held back from the bag: missing (open) or confirmed lost.</summary>
+    private static bool HeldBack(GarmentPiece p) => p.MissingAt != null;
+    private static bool IsOpenMissing(GarmentPiece p) => p.MissingAt != null && p.LostConfirmedAt == null;
+
+    private static string HeldBackNote(int n) =>
+        $"{n} item{(n == 1 ? "" : "s")} held back (missing) — tell the customer we're looking for {(n == 1 ? "it" : "them")}.";
 
     public async Task<CheckListDto?> GetCheckListAsync(Guid orderId, bool handover)
     {
@@ -716,8 +768,13 @@ public class GarmentService : IGarmentService
             .Where(p => p.OrderId == orderId && p.Stage != PieceStage.Voided).ToListAsync();
         var list = CheckPieces(active, handover);
         var mode = handover ? await GetHandoverModeAsync() : "required";
+        var expected = list.Where(p => !p.Missing).ToList();
+        var missing = list.Count(p => p.Missing);
+        string? note = missing == 0 ? null
+            : handover ? HeldBackNote(missing)
+            : $"{missing} item{(missing == 1 ? "" : "s")} missing — {(missing == 1 ? "it doesn't" : "they don't")} block packing.";
         return new CheckListDto(order.Id, order.OrderNumber, order.GarmentTrackingEnabled && list.Count > 0, mode,
-            list.Count(p => p.Done), list.Count, list);
+            expected.Count(p => p.Done), expected.Count, list, missing, note);
     }
 
     public async Task<Result<CheckScanResultDto>> CheckScanAsync(Guid orderId, Guid actor, string? code, bool handover)
@@ -726,25 +783,36 @@ public class GarmentService : IGarmentService
         if (order == null) return Result<CheckScanResultDto>.NotFound("Order not found");
 
         var target = PieceCodes.Parse(code);
+        if (target.IsBagLabel) return await CheckReplyAsync(orderId, handover, "bag_label", PieceCodes.BagLabelMessage, null);
         if (target.Kind != ScanKind.Piece)
-            return await Reply(target.Kind == ScanKind.Order ? "not_a_tag" : "invalid",
+            return await CheckReplyAsync(orderId, handover, target.Kind == ScanKind.Order ? "not_a_tag" : "invalid",
                 target.Kind == ScanKind.Order ? "That's an order number, not a garment tag." : target.Message!, null);
 
         var p = await FindPieceAsync(target);
-        if (p == null) return await Reply("not_found", "No garment has this tag. Check the code.", null);
+        if (p == null) return await CheckReplyAsync(orderId, handover, "not_found", "No garment has this tag. Check the code.", null);
+        var foundMsg = await RecoverIfMissingAsync(p, actor, handover ? "handover check" : "pack check");
         if (p.OrderId != orderId)
         {
+            if (foundMsg != null)
+                return await CheckReplyAsync(orderId, handover, "found_other_order", foundMsg + " Keep it out of this bag.", p.PieceCode);
             var other = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync();
-            return await Reply("wrong_order", $"Wrong order! Tag {p.PieceCode} belongs to #{other}. Keep it out of this bag.", p.PieceCode);
+            return await CheckReplyAsync(orderId, handover, "wrong_order", $"Wrong order! Tag {p.PieceCode} belongs to #{other}. Keep it out of this bag.", p.PieceCode);
         }
         if (p.Stage == PieceStage.Voided)
-            return await Reply("voided", $"Tag {p.PieceCode} was voided. Remove it from the garment.", p.PieceCode);
+            return await CheckReplyAsync(orderId, handover, "voided", $"Tag {p.PieceCode} was voided. Remove it from the garment.", p.PieceCode);
         if ((handover ? p.HandedOverAt : p.PackedAt) != null)
-            return await Reply("already", $"{p.PieceCode} was already scanned.", p.PieceCode);
+            return await CheckReplyAsync(orderId, handover, foundMsg != null ? "found" : "already",
+                foundMsg ?? $"{p.PieceCode} was already scanned.", p.PieceCode);
 
         var now = DateTime.UtcNow;
-        if (handover) { p.HandedOverAt = now; p.HandedOverBy = actor; }
-        else { p.PackedAt = now; p.PackedBy = actor; }
+        if (handover) { p.HandedOverAt = now; p.HandedOverBy = actor; p.HandedOverManually = false; p.HandedOverManualReason = null; }
+        else
+        {
+            p.PackedAt = now; p.PackedBy = actor; p.PackedManually = false; p.PackedManualReason = null;
+            // Scanning the tag on the garment proves the label (covers a tag
+            // reprinted after intake).
+            if (p.TagStatus != TagStatus.Verified) { p.TagStatus = TagStatus.Verified; p.TagVerifiedAt ??= now; p.TagVerifiedBy ??= actor; }
+        }
         Touch(p, actor, now);
         _db.PieceEvents.Add(NewEvent(p, handover ? "HandedOver" : "PackScanned", actor, now, null, null,
             details: handover ? "Tag scanned by the rider at handover." : "Tag scanned while packing."));
@@ -752,23 +820,25 @@ public class GarmentService : IGarmentService
         catch (DbUpdateConcurrencyException)
         {
             _db.ChangeTracker.Clear();
-            return await Reply("already", $"{p.PieceCode} was scanned at the same moment on another device.", p.PieceCode);
+            return await CheckReplyAsync(orderId, handover, "already", $"{p.PieceCode} was scanned at the same moment on another device.", p.PieceCode);
         }
-        return await Reply("ok", $"{p.PieceCode} ✓ {CheckLabel(p)}", p.PieceCode);
+        return foundMsg != null
+            ? await CheckReplyAsync(orderId, handover, "found", $"Found {p.PieceCode} ✓ {CheckLabel(p)} — back in this order.", p.PieceCode)
+            : await CheckReplyAsync(orderId, handover, "ok", $"{p.PieceCode} ✓ {CheckLabel(p)}", p.PieceCode);
+    }
 
-        async Task<Result<CheckScanResultDto>> Reply(string outcome, string message, string? pieceCode)
-        {
-            var list = (await GetCheckListAsync(orderId, handover))!;
-            return Result<CheckScanResultDto>.Success(
-                new CheckScanResultDto(outcome, message, pieceCode, list.Done, list.Total, list.Pieces));
-        }
+    private async Task<Result<CheckScanResultDto>> CheckReplyAsync(Guid orderId, bool handover, string outcome, string message, string? pieceCode)
+    {
+        var list = (await GetCheckListAsync(orderId, handover))!;
+        return Result<CheckScanResultDto>.Success(
+            new CheckScanResultDto(outcome, message, pieceCode, list.Done, list.Total, list.Pieces, list.Missing, list.Note));
     }
 
     public async Task<string?> PackBlockAsync(Order order)
     {
         if (!order.GarmentTrackingEnabled) return null;
         var missing = await _db.GarmentPieces.CountAsync(p =>
-            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.PackedAt == null);
+            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.MissingAt == null && p.PackedAt == null);
         return missing > 0
             ? $"Pack check: scan every garment tag before marking Ready ({missing} not scanned yet)."
             : null;
@@ -778,10 +848,224 @@ public class GarmentService : IGarmentService
     {
         if (!order.GarmentTrackingEnabled || await GetHandoverModeAsync() != "required") return null;
         var missing = await _db.GarmentPieces.CountAsync(p =>
-            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.HandedOverAt == null);
+            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.MissingAt == null && p.HandedOverAt == null);
         return missing > 0
             ? $"Scan every garment tag at handover before completing delivery ({missing} not scanned yet)."
             : null;
+    }
+
+    // ── Can't scan / missing / found / lost ─────────────────────────────────
+    public static readonly IReadOnlyDictionary<string, string> MissingReasons = new Dictionary<string, string>
+    {
+        ["cant_find"] = "Can't find",
+        ["damaged"] = "Damaged in process",
+        ["customer_took"] = "Customer took it back",
+        ["other"] = "Other",
+    };
+
+    public static string? MissingReasonLabel(string? code) =>
+        code == null ? null : MissingReasons.TryGetValue(code, out var l) ? l : code;
+
+    public async Task<Result<CheckScanResultDto>> ManualCheckAsync(Guid orderId, Guid pieceId, Guid actor, string? reason, bool handover)
+    {
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null || p.OrderId != orderId) return Result<CheckScanResultDto>.NotFound("This garment isn't in this order.");
+        if (p.Stage == PieceStage.Voided) return Result<CheckScanResultDto>.Failure("This tag was voided.");
+        if (HeldBack(p)) return Result<CheckScanResultDto>.Failure("This garment is marked missing. Tap Found it first.");
+        var why = Trim(reason, 200);
+        if (string.IsNullOrWhiteSpace(why)) return Result<CheckScanResultDto>.Failure("Write a short reason, e.g. Tag unreadable.");
+        if ((handover ? p.HandedOverAt : p.PackedAt) != null)
+            return await CheckReplyAsync(orderId, handover, "already", $"{p.PieceCode} is already checked.", p.PieceCode);
+
+        var now = DateTime.UtcNow;
+        if (handover)
+        {
+            p.HandedOverAt = now; p.HandedOverBy = actor; p.HandedOverManually = true; p.HandedOverManualReason = why;
+        }
+        else
+        {
+            p.PackedAt = now; p.PackedBy = actor; p.PackedManually = true; p.PackedManualReason = why;
+        }
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, handover ? "HandedOverManually" : "PackedManually", actor, now, null, null,
+            reason: why, details: "Checked by hand — tag not scanned."));
+        var r = await SaveWithConcurrencyAsync<CheckScanResultDto>();
+        if (r != null) return r;
+        return await CheckReplyAsync(orderId, handover, "manual_ok", $"{p.PieceCode} ✓ {CheckLabel(p)} (by hand)", p.PieceCode);
+    }
+
+    public async Task<Result<PieceDto>> MarkMissingAsync(Guid pieceId, Guid actor, MarkMissingRequest req)
+    {
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null) return Result<PieceDto>.NotFound("Garment not found");
+        if (p.Stage == PieceStage.Voided) return Result<PieceDto>.Failure("This tag was voided.");
+        if (p.MissingAt != null) return Result<PieceDto>.Success(await PieceDtoAsync(p.Id)); // already missing
+        if (p.HandedOverAt != null) return Result<PieceDto>.Failure("This garment was already handed to the customer.");
+        var code = (req.Reason ?? "").Trim().ToLowerInvariant();
+        if (!MissingReasons.ContainsKey(code))
+            return Result<PieceDto>.Failure("Choose a reason: Can't find, Damaged in process, Customer took it back or Other.");
+        var note = Trim(req.Note, 500);
+        if (string.IsNullOrWhiteSpace(note)) note = null;
+
+        var now = DateTime.UtcNow;
+        p.MissingAt = now; p.MissingBy = actor; p.MissingReason = code; p.MissingNote = note;
+        p.MissingPhotoUrl = null; p.FoundAt = null; p.FoundBy = null;
+        p.LostConfirmedAt = null; p.LostConfirmedBy = null; p.LostResolution = null;
+        // It isn't in the bag any more.
+        p.PackedAt = null; p.PackedBy = null; p.PackedManually = false; p.PackedManualReason = null;
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, "MarkedMissing", actor, now, null, null,
+            reason: MissingReasonLabel(code), details: note));
+        var r = await SaveWithConcurrencyAsync<PieceDto>();
+        if (r != null) return r;
+
+        if (_notify != null)
+        {
+            var orderNumber = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstAsync();
+            var what = string.IsNullOrWhiteSpace(p.Colour) ? CheckLabel(p) : $"{CheckLabel(p)}, {p.Colour}";
+            await _notify.NotifyStaffAlertAsync(p.OrderId, orderNumber, "garment_missing",
+                $"Item missing on {orderNumber}",
+                $"{what} · {MissingReasonLabel(code)}{(note != null ? $" · {note}" : "")}");
+        }
+        return Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+    }
+
+    public async Task<Result<PieceDto>> SetMissingPhotoAsync(Guid pieceId, Guid actor, string url)
+    {
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null) return Result<PieceDto>.NotFound("Garment not found");
+        if (p.MissingAt == null) return Result<PieceDto>.Failure("Mark the garment missing first.");
+        var now = DateTime.UtcNow;
+        p.MissingPhotoUrl = url;
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, "MissingPhotoAdded", actor, now, null, null, evidence: url));
+        var r = await SaveWithConcurrencyAsync<PieceDto>();
+        return r ?? Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+    }
+
+    public async Task<Result<FoundResultDto>> MarkFoundAsync(Guid pieceId, Guid actor, string? note, string? where = null)
+    {
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null) return Result<FoundResultDto>.NotFound("Garment not found");
+        if (p.MissingAt == null) return Result<FoundResultDto>.Failure("This garment isn't marked missing.");
+        var message = await RecoverIfMissingAsync(p, actor, where ?? "Found it button", Trim(note, 300));
+        var o = await _db.Orders.AsNoTracking().Where(x => x.Id == p.OrderId)
+            .Select(x => new { x.OrderNumber, x.Status, x.FacilityStage }).FirstAsync();
+        return Result<FoundResultDto>.Success(new FoundResultDto(await PieceDtoAsync(p.Id), p.OrderId, o.OrderNumber,
+            LookupService.StatusLabel(o.Status, o.FacilityStage), o.Status == OrderStatus.Delivered,
+            message ?? "Found."));
+    }
+
+    /// <summary>
+    /// Restores a missing garment (clears missing, records found) and returns
+    /// what to tell the person who found it; null when it wasn't missing.
+    /// Found after delivery → flagged "to return".
+    /// </summary>
+    internal async Task<string?> RecoverIfMissingAsync(GarmentPiece p, Guid actor, string where, string? note = null)
+    {
+        if (p.MissingAt == null) return null;
+        var o = await _db.Orders.AsNoTracking().Where(x => x.Id == p.OrderId)
+            .Select(x => new { x.OrderNumber, x.Status, x.FacilityStage }).FirstAsync();
+        var delivered = o.Status == OrderStatus.Delivered;
+        var wasLost = p.LostConfirmedAt != null;
+        var now = DateTime.UtcNow;
+        p.MissingAt = null; p.MissingBy = null; p.MissingReason = null; p.MissingNote = null;
+        p.LostConfirmedAt = null; p.LostConfirmedBy = null;
+        p.FoundAt = now; p.FoundBy = actor;
+        if (delivered) p.ReturnPending = true;
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, "Found", actor, now, null, null, reason: note,
+            details: $"Found ({where}).{(wasLost ? $" Was closed as lost: {p.LostResolution}" : "")}{(delivered ? " Order already delivered — to return." : "")}"));
+        try { await _db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return $"Found — this belongs to {o.OrderNumber}.";
+        }
+        return delivered
+            ? $"Found — this belongs to {o.OrderNumber}. Order already delivered — keep it aside for a return trip."
+            : $"Found — this belongs to {o.OrderNumber}, order status {LookupService.StatusLabel(o.Status, o.FacilityStage)}.";
+    }
+
+    public async Task<Result<PieceDto>> ConfirmLostAsync(Guid pieceId, Guid actor, string? resolution)
+    {
+        var role = await _db.Users.AsNoTracking().Where(u => u.Id == actor).Select(u => (UserRole?)u.Role).FirstOrDefaultAsync();
+        if (role != UserRole.Admin) return Result<PieceDto>.Failure("Only an admin can confirm a garment as lost.", 403);
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null) return Result<PieceDto>.NotFound("Garment not found");
+        if (p.MissingAt == null) return Result<PieceDto>.Failure("Only a missing garment can be confirmed lost.");
+        var note = Trim(resolution, 500);
+        if (string.IsNullOrWhiteSpace(note)) return Result<PieceDto>.Failure("Write what was done, e.g. Refunded ₹200 to wallet.");
+        if (p.LostConfirmedAt != null) return Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+        var now = DateTime.UtcNow;
+        p.LostConfirmedAt = now; p.LostConfirmedBy = actor; p.LostResolution = note;
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, "LostConfirmed", actor, now, null, null, reason: note));
+        var r = await SaveWithConcurrencyAsync<PieceDto>();
+        return r ?? Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+    }
+
+    public async Task<Result<PieceDto>> MarkReturnedAsync(Guid pieceId, Guid actor)
+    {
+        var p = await _db.GarmentPieces.FirstOrDefaultAsync(x => x.Id == pieceId);
+        if (p == null) return Result<PieceDto>.NotFound("Garment not found");
+        if (!p.ReturnPending) return Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+        var now = DateTime.UtcNow;
+        p.ReturnPending = false;
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, "ReturnedToCustomer", actor, now, null, null,
+            details: "Found garment taken back to the customer."));
+        var r = await SaveWithConcurrencyAsync<PieceDto>();
+        return r ?? Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
+    }
+
+    public async Task<Result<BagLabelDto>> GetBagLabelAsync(Guid orderId)
+    {
+        var order = await _db.Orders.AsNoTracking().IgnoreQueryFilters()
+            .Include(o => o.User).Include(o => o.Address).Include(o => o.Items)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null) return Result<BagLabelDto>.NotFound("Order not found");
+        var zones = await _db.ServiceZones.AsNoTracking().ToListAsync();
+        var tags = OrderListTags.For(order, zones);
+        var pieces = order.GarmentTrackingEnabled
+            ? await _db.GarmentPieces.CountAsync(p => p.OrderId == orderId && p.Stage != PieceStage.Voided && p.ParentPieceId == null)
+            : 0;
+        var count = pieces > 0 ? pieces : order.Items.Sum(i => i.Quantity);
+        var first = (order.User?.Name ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var careLabel = tags.CareKind switch { "express" => "EXPRESS", "premium" => "PREMIUM", _ => null };
+        return Result<BagLabelDto>.Success(new BagLabelDto(order.Id, order.OrderNumber, PieceCodes.OrderPayload(order.Id),
+            string.IsNullOrWhiteSpace(first) ? "Customer" : first, count, tags.CareKind, careLabel,
+            order.IsExpressDelivery, order.PickupDate?.ToString("yyyy-MM-dd"),
+            order.PickupDate?.ToString("dd MMM", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    public async Task<List<MissingItemDto>> GetMissingItemsAsync()
+    {
+        var rows = await _db.GarmentPieces.AsNoTracking()
+            .Where(p => p.Stage != PieceStage.Voided
+                && ((p.MissingAt != null && p.LostConfirmedAt == null) || p.ReturnPending))
+            .OrderByDescending(p => p.MissingAt ?? p.FoundAt)
+            .Take(200)
+            .Select(p => new
+            {
+                Piece = p,
+                p.Order.OrderNumber, p.Order.Status, p.Order.FacilityStage,
+                CustomerName = p.Order.User.Name, CustomerPhone = p.Order.User.Phone,
+            })
+            .ToListAsync();
+        var names = await ActorNamesAsync(rows.Select(r => r.Piece.MissingBy));
+        return rows.Select(r =>
+        {
+            var p = r.Piece;
+            return new MissingItemDto(p.Id, p.PieceCode, CheckLabel(p), p.Colour, p.IntakePhotoUrls.FirstOrDefault(),
+                p.OrderId, r.OrderNumber, r.Status.ToString(), LookupService.StatusLabel(r.Status, r.FacilityStage),
+                string.IsNullOrWhiteSpace(r.CustomerName) ? "Customer" : r.CustomerName!,
+                string.IsNullOrEmpty(r.CustomerPhone) || r.CustomerPhone.StartsWith("del_") ? null : r.CustomerPhone,
+                p.MissingAt != null ? "missing" : "return_pending",
+                p.MissingAt, p.MissingReason, MissingReasonLabel(p.MissingReason), p.MissingNote,
+                p.MissingBy is Guid m ? names.GetValueOrDefault(m) : null, p.MissingPhotoUrl, p.FoundAt);
+        }).ToList();
     }
 
     public async Task<string?> ItemsEditBlockAsync(Guid orderId)
@@ -802,7 +1086,7 @@ public class GarmentService : IGarmentService
     {
         var p = await _db.GarmentPieces.AsNoTracking().FirstAsync(x => x.Id == pieceId);
         var orderNumber = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstAsync();
-        var names = await ActorNamesAsync(new[] { p.LastActorId });
+        var names = await ActorNamesAsync(new[] { p.LastActorId, p.PackedBy, p.HandedOverBy, p.MissingBy, p.FoundBy });
         return ToDto(p, orderNumber, names);
     }
 
@@ -819,7 +1103,13 @@ public class GarmentService : IGarmentService
             p.Stage == PieceStage.Voided, p.VoidReason, p.CreatedAt, p.LastEventAt,
             p.LastActorId is Guid a ? names.GetValueOrDefault(a) : null, next, p.CareLevelCode,
             p.PackedAt, p.PackedBy is Guid pb ? names.GetValueOrDefault(pb) : null,
-            p.HandedOverAt, p.HandedOverBy is Guid hb ? names.GetValueOrDefault(hb) : null);
+            p.HandedOverAt, p.HandedOverBy is Guid hb ? names.GetValueOrDefault(hb) : null,
+            IsOpenMissing(p), p.MissingAt, p.MissingReason, MissingReasonLabel(p.MissingReason), p.MissingNote,
+            p.MissingPhotoUrl, p.MissingBy is Guid mb ? names.GetValueOrDefault(mb) : null,
+            p.FoundAt, p.FoundBy is Guid fb ? names.GetValueOrDefault(fb) : null,
+            p.LostConfirmedAt != null, p.LostConfirmedAt, p.LostResolution,
+            p.PackedManually, p.PackedManualReason, p.HandedOverManually, p.HandedOverManualReason,
+            p.ReturnPending);
     }
 
     private static DiscrepancyDto ToDto(IntakeDiscrepancy d) => new(d.Id, d.OrderItemId, d.ItemLabel, d.Booked,

@@ -28,6 +28,9 @@ try
     // Never-miss-a-pickup reminder scheduler (T-30/15/5 + overdue siren + escalate).
     builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.PickupReminderWorker>();
 
+    // "Nobody accepted the pickup" alarm to operators + admins (pickup_escalation_minutes, 0 = off).
+    builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.PickupNoAcceptWorker>();
+
     // Customer win-back nudges — DISABLED by default (customer_nudge_enabled=false);
     // an admin turns it on. Quiet-hours + cooldown + per-tick cap bound every send.
     builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.CustomerNudgeWorker>();

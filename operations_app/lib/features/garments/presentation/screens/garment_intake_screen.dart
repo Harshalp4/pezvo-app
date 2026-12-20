@@ -9,6 +9,7 @@ import 'package:pezvo_operations/features/garments/data/garment_repository.dart'
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
 import 'package:pezvo_operations/features/garments/domain/tag_check.dart';
 import 'package:pezvo_operations/features/garments/presentation/screens/tag_print_screen.dart';
+import 'package:pezvo_operations/features/garments/presentation/widgets/garment_issues_card.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/garment_ui.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/piece_sheet.dart';
 import 'package:pezvo_operations/features/garments/presentation/widgets/print_flow.dart';
@@ -455,6 +456,20 @@ class _GarmentIntakeScreenState extends ConsumerState<GarmentIntakeScreen> {
             )
           else
             ..._pieceTiles(o),
+          // Bag label once the tags are out: QR of the order on the bag,
+          // so any scan of the bag finds every garment.
+          if (o.activePieces.isNotEmpty &&
+              o.activePieces.every((p) => p.isPrinted)) ...[
+            const SizedBox(height: 10),
+            BagLabelButton(orderId: widget.orderId),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Stick it on the laundry bag. Scanning it shows the whole order.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+              ),
+            ),
+          ],
           if (o.summary.voided > 0)
             Padding(
               padding: const EdgeInsets.only(top: 6),

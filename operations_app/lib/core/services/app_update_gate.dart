@@ -13,6 +13,12 @@ import 'package:pezvo_operations/core/network/dio_client.dart';
 ///   ops_recommended_build     — soft nudge below this build (0 = off)
 ///   ops_android_package_name  — Play listing id for the Update button
 ///   ops_ios_app_store_id      — App Store numeric id (if distributed on iOS)
+///   ops_apk_url               — direct download link for the ops APK; when
+///                               set, the Download button opens it instead of
+///                               the store
+/// Re-read on every resume (see [opsUpdateResumeProvider]), so raising the
+/// minimum reaches phones that stay open all day. Never blocks when the check
+/// fails (offline, server down, unreadable build).
 /// Kept separate from the customer app's keys because the two apps version
 /// independently (customer builds are ~27+, ops builds are ~5).
 final opsConfigProvider = FutureProvider<Map<String, String>>((ref) async {
@@ -37,23 +43,49 @@ final _currentBuildProvider = FutureProvider<int>((ref) async {
   }
 });
 
-int _cfgInt(Map<String, String> cfg, String key) => int.tryParse(cfg[key] ?? '') ?? 0;
+int _cfgInt(Map<String, String> cfg, String key) => int.tryParse((cfg[key] ?? '').trim()) ?? 0;
 
-/// True when the installed build is below ops_min_supported_build → hard block.
+/// Oldest allowed ops build from config (0 = off). Accepts the older
+/// `ops_min_build` name too and uses the higher of the two.
+int opsMinBuild(Map<String, String> cfg) {
+  final a = _cfgInt(cfg, 'ops_min_supported_build');
+  final b = _cfgInt(cfg, 'ops_min_build');
+  return a > b ? a : b;
+}
+
+/// Pure rule: block only when both numbers are known and the app is older.
+/// Unknown build (0) or no minimum (0) never blocks.
+bool needsForceUpdate({required int currentBuild, required int minBuild}) =>
+    currentBuild > 0 && minBuild > 0 && currentBuild < minBuild;
+
+/// Config keeps its last good value while it reloads on resume, so the block
+/// screen doesn't flicker; an error/offline result is {} (never blocks).
+Map<String, String> _cfgNow(Ref ref) =>
+    ref.watch(opsConfigProvider).valueOrNull ?? const <String, String>{};
+
+/// Re-fetch the remote config every time the app comes back to the front.
+/// Watch it once from the app root.
+final opsUpdateResumeProvider = Provider<void>((ref) {
+  final listener = AppLifecycleListener(onResume: () => ref.invalidate(opsConfigProvider));
+  ref.onDispose(listener.dispose);
+});
+
+/// The minimum build the server asks for (0 = off).
+final opsMinBuildProvider = Provider<int>((ref) => opsMinBuild(_cfgNow(ref)));
+
+/// True when the installed build is below the minimum → hard block.
 final opsForceUpdateProvider = Provider<bool>((ref) {
-  final cfg = ref.watch(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
-  final minBuild = _cfgInt(cfg, 'ops_min_supported_build');
+  final minBuild = ref.watch(opsMinBuildProvider);
   if (minBuild <= 0) return false;
   final current = ref.watch(_currentBuildProvider).maybeWhen(data: (v) => v, orElse: () => 0);
-  if (current <= 0) return false;
-  return current < minBuild;
+  return needsForceUpdate(currentBuild: current, minBuild: minBuild);
 });
 
 /// True when at/above the minimum but below ops_recommended_build → soft nudge.
 final opsSoftUpdateProvider = Provider<bool>((ref) {
-  final cfg = ref.watch(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = _cfgNow(ref);
   final recommended = _cfgInt(cfg, 'ops_recommended_build');
-  final minBuild = _cfgInt(cfg, 'ops_min_supported_build');
+  final minBuild = opsMinBuild(cfg);
   if (recommended <= 0) return false;
   final current = ref.watch(_currentBuildProvider).maybeWhen(data: (v) => v, orElse: () => 0);
   if (current <= 0) return false;
@@ -62,19 +94,28 @@ final opsSoftUpdateProvider = Provider<bool>((ref) {
 });
 
 Future<void> _openStore(WidgetRef ref) async {
-  final cfg = ref.read(opsConfigProvider).maybeWhen(data: (v) => v, orElse: () => const <String, String>{});
+  final cfg = ref.read(opsConfigProvider).valueOrNull ?? const <String, String>{};
   Uri? uri;
-  if (Platform.isIOS) {
+  final apk = (cfg['ops_apk_url'] ?? '').trim();
+  if (apk.isNotEmpty && Uri.tryParse(apk)?.hasScheme == true) {
+    uri = Uri.parse(apk);
+  } else if (Platform.isIOS) {
     final id = (cfg['ops_ios_app_store_id'] ?? '').trim();
     if (id.isNotEmpty) uri = Uri.parse('https://apps.apple.com/app/id$id');
   } else if (Platform.isAndroid) {
     final pkg = (cfg['ops_android_package_name'] ?? 'in.pezvo.pezvo_operations').trim();
     if (pkg.isNotEmpty) uri = Uri.parse('https://play.google.com/store/apps/details?id=$pkg');
   }
-  if (uri != null && await canLaunchUrl(uri)) {
+  if (uri == null) return;
+  try {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+  } catch (_) {}
 }
+
+/// Body text of the Update required screen.
+String opsUpdateRequiredText(int minBuild) => minBuild > 0
+    ? "This version can't do the latest checks. Ask your manager for version $minBuild (or newer)."
+    : "This version can't do the latest checks. Ask your manager for the new version.";
 
 /// Show the soft "Update available" sheet at most once per recommended build.
 Future<void> maybeShowOpsSoftUpdate(BuildContext context, WidgetRef ref) async {
@@ -118,8 +159,7 @@ class OpsUpdateRequiredScreen extends ConsumerWidget {
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                 const SizedBox(height: 12),
                 Text(
-                  'A newer version of Pezvo Ops is required to continue. '
-                  'Please update to the latest version to keep taking jobs.',
+                  opsUpdateRequiredText(ref.watch(opsMinBuildProvider)),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, height: 1.5, color: AppColors.textSecondary),
                 ),
@@ -132,7 +172,7 @@ class OpsUpdateRequiredScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: const Text('Update now', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  child: const Text('Download', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
               ],
             ),

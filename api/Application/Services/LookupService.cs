@@ -26,6 +26,9 @@ public interface ILookupService
     /// <summary>Lookup for admins and shop staff: any order.</summary>
     Task<LookupResultDto> LookupAsync(string? code);
 
+    /// <summary>Same, and scanning a missing garment's tag marks it found (by <paramref name="actor"/>).</summary>
+    Task<LookupResultDto> LookupAsync(string? code, Guid? actor);
+
     /// <summary>Lookup for a rider: only orders the rider has a job on.</summary>
     Task<LookupResultDto> LookupForRiderAsync(string? code, Guid riderUserId);
 }
@@ -40,13 +43,24 @@ public partial class LookupService : ILookupService
         { AssignmentStatus.Cancelled, AssignmentStatus.Expired, AssignmentStatus.Declined, AssignmentStatus.Offered };
 
     private readonly AppDbContext _db;
-    public LookupService(AppDbContext db) => _db = db;
+    private readonly IGarmentService? _garments;
 
-    public async Task<LookupResultDto> LookupAsync(string? code)
+    public LookupService(AppDbContext db, IGarmentService? garments = null)
+    {
+        _db = db;
+        _garments = garments;
+    }
+
+    public async Task<LookupResultDto> LookupAsync(string? code) => await LookupAsync(code, null);
+
+    /// <summary>As <see cref="LookupAsync(string?)"/>; with an actor, scanning a
+    /// missing garment's tag marks it found.</summary>
+    public async Task<LookupResultDto> LookupAsync(string? code, Guid? actor)
     {
         var (orderId, match, fail) = await ResolveAsync(code);
         if (orderId == null) return fail!;
-        return await BuildAsync(orderId.Value, match!);
+        var recovered = await RecoverAsync(match!, actor);
+        return WithRecovered(await BuildAsync(orderId.Value, match!), recovered);
     }
 
     public async Task<LookupResultDto> LookupForRiderAsync(string? code, Guid riderUserId)
@@ -66,9 +80,22 @@ public partial class LookupService : ILookupService
 
         // Prefer the job still in hand; otherwise the latest one.
         var open = mine.FirstOrDefault(a => a.Status is not (AssignmentStatus.Completed or AssignmentStatus.ReceivedAtFacility));
-        var result = await BuildAsync(orderId.Value, match!);
+        var recovered = await RecoverAsync(match!, riderUserId);
+        var result = WithRecovered(await BuildAsync(orderId.Value, match!), recovered);
         return result with { RiderAssignmentId = (open ?? mine[0]).Id };
     }
+
+    private async Task<string?> RecoverAsync(LookupMatchDto match, Guid? actor)
+    {
+        if (_garments == null || actor is not Guid a || match.Kind != "piece" || match.PieceId is not Guid pid) return null;
+        var missing = await _db.GarmentPieces.AsNoTracking().AnyAsync(p => p.Id == pid && p.MissingAt != null);
+        if (!missing) return null;
+        var r = await _garments.MarkFoundAsync(pid, a, null, "lookup scan");
+        return r.IsSuccess ? r.Value!.Message : null;
+    }
+
+    private static LookupResultDto WithRecovered(LookupResultDto r, string? message) =>
+        message == null ? r : r with { Recovered = true, RecoveredMessage = message, Message = message };
 
     // ── Resolve the code to an order ─────────────────────────────────────────
     [GeneratedRegex("^pezvo:v1:order:(.+)$", RegexOptions.IgnoreCase)]
@@ -164,7 +191,7 @@ public partial class LookupService : ILookupService
             .ToListAsync();
         var zones = await _db.ServiceZones.AsNoTracking().ToListAsync();
 
-        var names = await NamesAsync(pieces.SelectMany(p => new[] { p.TagVerifiedBy, p.PackedBy, p.HandedOverBy })
+        var names = await NamesAsync(pieces.SelectMany(p => new[] { p.TagVerifiedBy, p.PackedBy, p.HandedOverBy, p.MissingBy })
             .Concat(events.Select(e => e.ActorUserId)));
 
         var items = order.Items.OrderBy(i => i.CreatedAt).ToList();
@@ -191,7 +218,10 @@ public partial class LookupService : ILookupService
             assignments.FirstOrDefault(x => x.Type == AssignmentType.Pickup)?.Name,
             assignments.FirstOrDefault(x => x.Type == AssignmentType.Delivery)?.Name,
             order.AssignedStore?.Name ?? slot?.StoreLocation?.Name,
-            order.GarmentTrackingEnabled, tags.TotalItemCount);
+            order.GarmentTrackingEnabled, tags.TotalItemCount,
+            pieces.Count(p => p.Stage != PieceStage.Voided && p.MissingAt != null && p.LostConfirmedAt == null),
+            pieces.Count(p => p.Stage != PieceStage.Voided && p.LostConfirmedAt != null),
+            pieces.Count(p => p.Stage != PieceStage.Voided && p.ReturnPending));
 
         var lines = items.Select(i => new LookupLineDto(
             i.Id, lineLabels[i.Id], i.ServiceName, i.GarmentTypeName, i.CareLevelCode, i.TreatmentName,
@@ -208,7 +238,12 @@ public partial class LookupService : ILookupService
             p.ParentPieceId, p.ParentPieceId is Guid pp ? codes.GetValueOrDefault(pp) : null,
             p.IntakePhotoUrls.ToList(),
             p.TagVerifiedAt, Name(p.TagVerifiedBy), p.PackedAt, Name(p.PackedBy), p.HandedOverAt, Name(p.HandedOverBy),
-            match.PieceId == p.Id)).ToList();
+            match.PieceId == p.Id,
+            p.MissingAt != null && p.LostConfirmedAt == null, p.MissingAt,
+            GarmentService.MissingReasonLabel(p.MissingReason), p.MissingNote, p.MissingPhotoUrl, Name(p.MissingBy),
+            p.LostConfirmedAt != null, p.LostResolution, p.FoundAt,
+            p.PackedManually, p.PackedManualReason, p.HandedOverManually, p.HandedOverManualReason,
+            p.ReturnPending)).ToList();
 
         var (shoes, pickupPhotos) = SplitPhotos(order.PickupPhotoUrls ?? new(), items);
 
@@ -234,7 +269,11 @@ public partial class LookupService : ILookupService
         string Safe(string u) { try { return sign(u); } catch { return u; } }
         return r with
         {
-            Pieces = r.Pieces.Select(p => p.PhotoUrls.Count == 0 ? p : p with { PhotoUrls = p.PhotoUrls.Select(Safe).ToList() }).ToList(),
+            Pieces = r.Pieces.Select(p => p with
+            {
+                PhotoUrls = p.PhotoUrls.Select(Safe).ToList(),
+                MissingPhotoUrl = p.MissingPhotoUrl == null ? null : Safe(p.MissingPhotoUrl),
+            }).ToList(),
             ShoeItems = r.ShoeItems.Select(s => s with { PhotoUrls = s.PhotoUrls.Select(Safe).ToList() }).ToList(),
             PickupPhotoUrls = r.PickupPhotoUrls.Select(Safe).ToList(),
         };
@@ -319,6 +358,13 @@ public partial class LookupService : ILookupService
         "Voided" => "Tag voided",
         "PackScanned" => "Packed",
         "HandedOver" => "Handed over",
+        "PackedManually" => "Packed by hand (not scanned)",
+        "HandedOverManually" => "Handed over by hand (not scanned)",
+        "MarkedMissing" => "Marked missing",
+        "MissingPhotoAdded" => "Missing photo added",
+        "Found" => "Found",
+        "LostConfirmed" => "Confirmed lost",
+        "ReturnedToCustomer" => "Returned to customer",
         _ => CamelSplit().Replace(type, " $1").Trim(),
     };
 

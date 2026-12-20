@@ -91,6 +91,9 @@ public class Order
     // Set once the worker auto-assigned an available rider because the slot
     // arrived with nobody assigned. Guards against re-assigning every tick.
     public DateTime? PickupAutoAssignedAt { get; set; }
+    // Set once when operators/admins were alerted that nobody accepted this
+    // new pickup in time (PickupNoAcceptWorker), so it never repeats.
+    public DateTime? PickupNoAcceptAlertedAt { get; set; }
 
     // Sub-stage within OrderStatus.InProcess used by the operations app facility
     // dashboard. Allowed values: "AtFacility", "Washing", "Ironing", "Ready".

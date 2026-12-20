@@ -22,6 +22,14 @@ public class GarmentPieceConfiguration : IEntityTypeConfiguration<GarmentPiece>
         b.Property(p => p.Location).HasMaxLength(80);
         b.Property(p => p.HoldReason).HasMaxLength(300);
         b.Property(p => p.VoidReason).HasMaxLength(300);
+        b.Property(p => p.PackedManualReason).HasMaxLength(200);
+        b.Property(p => p.HandedOverManualReason).HasMaxLength(200);
+        b.Property(p => p.MissingReason).HasMaxLength(30);
+        b.Property(p => p.MissingNote).HasMaxLength(500);
+        b.Property(p => p.MissingPhotoUrl).HasMaxLength(1000);
+        b.Property(p => p.LostResolution).HasMaxLength(500);
+        // Open missing items for the admin list.
+        b.HasIndex(p => p.MissingAt).HasFilter("\"MissingAt\" IS NOT NULL");
         b.Property(p => p.Version).IsRowVersion();
 
         // Exactly one piece per (line, seq) and per (parent, seq). This is

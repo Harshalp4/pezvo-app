@@ -26,6 +26,16 @@ class HandoverCheckScreen extends ConsumerWidget {
       load: () => repo.getHandoverList(assignmentId),
       scan: (code) => repo.handoverScan(assignmentId, code),
       gateOf: handoverGate,
+      confirmByHand: (p, reason) =>
+          repo.handoverManual(assignmentId, p.id, reason),
+      // No photo and no "Found it" for riders: scanning the tag of a
+      // missing garment adds it back on the server.
+      reportMissing: (p, report) => repo.handoverMissing(
+        assignmentId,
+        p.id,
+        reason: report.reasonCode,
+        note: report.note,
+      ),
       finishLabel: 'All handed over — Continue',
       skipLabel: 'Continue without scanning',
       onFinish: () async {},

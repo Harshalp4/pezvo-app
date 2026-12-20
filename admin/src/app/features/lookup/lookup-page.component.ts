@@ -47,6 +47,8 @@ export class LookupPageComponent implements AfterViewInit {
   readonly cameraOn = signal(false);
   readonly cameraError = signal(false);
   readonly viewer = signal<string | null>(null);
+  /** Result line after Mark found / Confirm lost on the shown order. */
+  readonly notice = signal<string | null>(null);
 
   private controls?: IScannerControls;
   private lastCam = '';
@@ -75,6 +77,7 @@ export class LookupPageComponent implements AfterViewInit {
     if (this.box) this.box.nativeElement.value = code;
     this.busy.set(true);
     this.error.set(null);
+    this.notice.set(null);
     this.api.lookup(code).subscribe({
       next: (r) => {
         this.busy.set(false);
@@ -91,6 +94,22 @@ export class LookupPageComponent implements AfterViewInit {
         this.beep(false);
         setTimeout(() => this.focus(true), 0);
       },
+    });
+  }
+
+  /**
+   * After Mark found / Confirm lost: look the order up again by its order
+   * number (not the tag, so a re-lookup never acts on a tag by itself).
+   */
+  refresh(message: string) {
+    const num = this.result()?.order?.orderNumber;
+    this.notice.set(message);
+    if (!num) return;
+    this.api.lookup(num).subscribe({
+      next: (r) => {
+        if (r.found) this.result.set(r);
+      },
+      error: () => {},
     });
   }
 

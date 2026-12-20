@@ -1,6 +1,8 @@
-import { Component, EventEmitter, Output, computed, input, signal } from '@angular/core';
+import { Component, EventEmitter, Output, computed, inject, input, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { OrdersService, orderApiError } from '../orders/orders.service';
 import { LookupPiece, LookupResult } from './lookup.service';
 import { statusColor } from '../../shared/order-status';
 
@@ -8,7 +10,7 @@ import { statusColor } from '../../shared/order-status';
 @Component({
   selector: 'app-lookup-result',
   standalone: true,
-  imports: [CommonModule, RouterLink, DatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe],
   templateUrl: './lookup-result.component.html',
   styleUrl: './lookup-result.component.scss',
 })
@@ -16,6 +18,16 @@ export class LookupResultComponent {
   readonly result = input.required<LookupResult>();
   /** Photo URL to show large. */
   @Output() photo = new EventEmitter<string>();
+  /** A piece was marked found / lost: the page should look the order up again. Carries the result line. */
+  @Output() changed = new EventEmitter<string>();
+
+  private orders = inject(OrdersService);
+  /** Piece id with a request in flight. */
+  readonly busyPiece = signal<string | null>(null);
+  /** Piece id whose "Confirm lost" form is open. */
+  readonly lostFor = signal<string | null>(null);
+  lostNote = '';
+  readonly actionError = signal<string | null>(null);
 
   readonly copied = signal(false);
   readonly statusColor = statusColor;
@@ -34,6 +46,54 @@ export class LookupResultComponent {
     const h = active.filter((p) => !!p.handedOverAt).length;
     return `${s} of ${n} scanned in · ${pk} of ${n} packed · ${h} of ${n} handed over`;
   });
+
+  markFound(p: LookupPiece) {
+    if (this.busyPiece()) return;
+    this.busyPiece.set(p.id);
+    this.actionError.set(null);
+    this.orders.markFound(p.id).subscribe({
+      next: (r) => {
+        this.busyPiece.set(null);
+        this.changed.emit(r.message || `${p.pieceCode} marked found.`);
+      },
+      error: (e) => {
+        this.busyPiece.set(null);
+        this.actionError.set(orderApiError(e, 'Could not mark it found. Try again.'));
+      },
+    });
+  }
+
+  openLost(p: LookupPiece) {
+    this.lostNote = '';
+    this.actionError.set(null);
+    this.lostFor.set(this.lostFor() === p.id ? null : p.id);
+  }
+
+  confirmLost(p: LookupPiece) {
+    const note = this.lostNote.trim();
+    if (!note) {
+      this.actionError.set('Write what you did for the customer, e.g. “Refunded ₹200 to wallet”.');
+      return;
+    }
+    if (this.busyPiece()) return;
+    this.busyPiece.set(p.id);
+    this.actionError.set(null);
+    this.orders.confirmLost(p.id, note).subscribe({
+      next: () => {
+        this.busyPiece.set(null);
+        this.lostFor.set(null);
+        this.changed.emit(`${p.pieceCode} closed as lost.`);
+      },
+      error: (e) => {
+        this.busyPiece.set(null);
+        this.actionError.set(orderApiError(e, 'Could not save. Try again.'));
+      },
+    });
+  }
+
+  plural(n: number, one: string, many: string): string {
+    return `${n} ${n === 1 ? one : many}`;
+  }
 
   copyNumber() {
     const n = this.order()?.orderNumber;
@@ -69,6 +129,6 @@ export class LookupResultComponent {
 }
 
 export function sortPieces(all: LookupPiece[]): LookupPiece[] {
-  const rank = (p: LookupPiece) => (p.isMatch ? 0 : p.isVoided ? 2 : 1);
+  const rank = (p: LookupPiece) => (p.isMatch ? 0 : p.isVoided ? 3 : p.isMissing || p.returnPending ? 1 : 2);
   return [...all].sort((a, b) => rank(a) - rank(b));
 }

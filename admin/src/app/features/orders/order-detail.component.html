@@ -20,10 +20,39 @@
       </p>
     </div>
     <div class="actions">
+      <label class="size-pick" title="Label size on this computer's label printer">
+        <select [(ngModel)]="labelSizeIdx" aria-label="Label size">
+          @for (s of labelSizes; track $index) { <option [ngValue]="$index">{{ s.w }} × {{ s.h }} mm</option> }
+        </select>
+      </label>
+      <button class="btn big" type="button" (click)="printBag()" [disabled]="printingBag()">
+        🖨 {{ printingBag() ? 'Preparing…' : 'Print bag label' }}
+      </button>
       <button class="btn ghost" disabled title="Slice B">Refund</button>
       <button class="btn primary" disabled title="Slice B">Reassign Rider</button>
     </div>
   </header>
+
+  @if (missingCount() > 0 || returnCount() > 0 || lostCount() > 0) {
+    <div class="flags">
+      @if (missingCount() > 0) {
+        <button type="button" class="flag red" (click)="scrollToTags()">⚠ {{ plural(missingCount(), 'item', 'items') }} missing</button>
+      }
+      @if (returnCount() > 0) {
+        <button type="button" class="flag amber" (click)="scrollToTags()">↩ {{ plural(returnCount(), 'item', 'items') }} to return to the customer</button>
+      }
+      @if (lostCount() > 0) {
+        <span class="flag grey">{{ plural(lostCount(), 'item', 'items') }} closed as lost</span>
+      }
+    </div>
+  }
+
+  @if (actionMsg(); as m) {
+    <div class="action-msg" [class.ok]="m.ok" [class.bad]="!m.ok" role="status">
+      <span>{{ m.text }}</span>
+      <button type="button" class="x" (click)="actionMsg.set(null)" aria-label="Dismiss">×</button>
+    </div>
+  }
 
   <div class="split">
     <!-- ── LEFT COLUMN ─────────────────────────────────────────── -->
@@ -59,12 +88,13 @@
 
       <!-- Garment tags (only for orders tagged in the shop) -->
       @if (showGarments()) {
-        <section class="card garments">
+        <section class="card garments" id="garment-tags">
           <h2>Garment tags ({{ activeGarmentCount() }})</h2>
           <p class="g-summary">{{ garmentSummary() }}</p>
           <ul class="pieces">
             @for (p of garmentPieces(); track p.id) {
-              <li class="piece" [class.voided]="p.isVoided">
+              <li class="piece" [class.voided]="p.isVoided" [class.missing]="p.isMissing && !p.isVoided"
+                  [class.returning]="p.returnPending && !p.isVoided" [class.lost]="p.isLost && !p.isVoided">
                 <div class="p-main">
                   <div class="p-top">
                     <span class="code">{{ p.pieceCode }}</span>
@@ -76,7 +106,51 @@
                     @if (p.isOnHold && !p.isVoided) {
                       <span class="hold">On hold{{ p.holdReason ? ': ' + p.holdReason : '' }}</span>
                     }
+                    @if (!p.isVoided) {
+                      @if (p.isMissing) { <span class="badge red">MISSING</span> }
+                      @if (p.isLost) { <span class="badge grey">LOST</span> }
+                      @if (p.returnPending) { <span class="badge amber">TO RETURN</span> }
+                    }
                   </div>
+                  @if (!p.isVoided && p.isMissing) {
+                    <div class="state-box red">
+                      <div class="sb-main">
+                        <strong>Missing — {{ p.missingReasonLabel || reasonLabel(p.missingReason) || 'no reason given' }}</strong>
+                        @if (p.missingNote) { <div>“{{ p.missingNote }}”</div> }
+                        <div class="sb-sub">
+                          Marked{{ p.missingByName ? ' by ' + p.missingByName : '' }}@if (p.missingAt) {, {{ p.missingAt | date:'d MMM, h:mm a' }}}
+                        </div>
+                      </div>
+                      @if (p.missingPhotoUrl) {
+                        <a class="sb-photo" [href]="p.missingPhotoUrl" target="_blank" rel="noopener" title="Open photo">
+                          <img [src]="p.missingPhotoUrl" alt="Photo when marked missing" loading="lazy" />
+                        </a>
+                      }
+                    </div>
+                  }
+                  @if (!p.isVoided && p.isLost) {
+                    <div class="state-box grey">
+                      <strong>Lost{{ p.lostResolution ? ' — ' + p.lostResolution : '' }}</strong>
+                      <div class="sb-sub">
+                        @if (p.missingReasonLabel || p.missingReason) { {{ p.missingReasonLabel || reasonLabel(p.missingReason) }} · }
+                        @if (p.lostConfirmedAt) { Closed {{ p.lostConfirmedAt | date:'d MMM, h:mm a' }} }
+                      </div>
+                    </div>
+                  }
+                  @if (!p.isVoided && p.returnPending) {
+                    <div class="state-box amber">
+                      <strong>Found after delivery — take it back to the customer</strong>
+                      @if (p.foundAt) { <div class="sb-sub">Found{{ p.foundByName ? ' by ' + p.foundByName : '' }}, {{ p.foundAt | date:'d MMM, h:mm a' }}</div> }
+                    </div>
+                  } @else if (!p.isVoided && p.foundAt && !p.isMissing) {
+                    <div class="p-note found">✓ Found {{ p.foundAt | date:'d MMM, h:mm a' }}{{ p.foundByName ? ' by ' + p.foundByName : '' }}</div>
+                  }
+                  @if (!p.isVoided && p.packedManually) {
+                    <div class="p-note manual">✋ Packed by hand{{ p.packedManualReason ? ' — ' + p.packedManualReason : '' }}</div>
+                  }
+                  @if (!p.isVoided && p.handedOverManually) {
+                    <div class="p-note manual">✋ Handed over by hand{{ p.handedOverManualReason ? ' — ' + p.handedOverManualReason : '' }}</div>
+                  }
                   @if (p.isVoided) {
                     <div class="p-note void">Removed{{ p.voidReason ? ': ' + p.voidReason : '' }}</div>
                   }
@@ -118,12 +192,59 @@
                         }
                       </div>
                     }
+                    <div class="p-actions">
+                      @if (p.isMissing) {
+                        <button class="btn act green" type="button" [disabled]="!!busyPiece()" (click)="markFound(p)">
+                          {{ busyPiece() === p.id ? 'Saving…' : 'Mark found' }}
+                        </button>
+                        <button class="btn act red" type="button" [disabled]="!!busyPiece()" (click)="openDialog('lost', p)">Confirm lost</button>
+                      } @else if (p.returnPending) {
+                        <button class="btn act green" type="button" [disabled]="!!busyPiece()" (click)="markReturned(p)">
+                          {{ busyPiece() === p.id ? 'Saving…' : 'Returned to customer' }}
+                        </button>
+                      } @else if (!p.isLost && !p.handedOverAt) {
+                        <button class="btn act quiet" type="button" [disabled]="!!busyPiece()" (click)="openDialog('missing', p)">Mark missing</button>
+                      }
+                    </div>
                   </div>
                 }
               </li>
             }
           </ul>
         </section>
+      }
+
+      @if (dialog(); as d) {
+        <div class="dlg-overlay" (click)="closeDialog()">
+          <div class="dlg" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+            @if (d.kind === 'missing') {
+              <h3>Mark {{ d.piece.pieceCode }} missing</h3>
+              <p class="muted">{{ d.piece.garmentTypeName || 'Garment' }}{{ d.piece.colour ? ', ' + d.piece.colour : '' }}. Operators get an alert. It stays on the order until found or closed as lost.</p>
+              <label class="fld">What happened?
+                <select [(ngModel)]="dlgReason">
+                  @for (r of missingReasons; track r[0]) { <option [value]="r[0]">{{ r[1] }}</option> }
+                </select>
+              </label>
+              <label class="fld">Note (optional)
+                <textarea rows="2" [(ngModel)]="dlgNote" maxlength="300" placeholder="Where it was last seen, who checked…"></textarea>
+              </label>
+            } @else {
+              <h3>Close {{ d.piece.pieceCode }} as lost</h3>
+              <p class="muted">Only do this after you have searched and settled with the customer. Write what you did for them.</p>
+              <label class="fld">What did you do for the customer? (required)
+                <textarea rows="2" [(ngModel)]="dlgNote" maxlength="300" placeholder="e.g. Refunded ₹200 to wallet"></textarea>
+              </label>
+            }
+            @if (dlgError(); as e) { <div class="dlg-err">{{ e }}</div> }
+            <div class="dlg-btns">
+              <button class="btn act" type="button" (click)="closeDialog()" [disabled]="!!busyPiece()">Cancel</button>
+              <button class="btn act" type="button" [class.red]="d.kind === 'lost'" [class.primary]="d.kind === 'missing'"
+                      [disabled]="!!busyPiece()" (click)="submitDialog()">
+                {{ busyPiece() ? 'Saving…' : d.kind === 'lost' ? 'Confirm lost' : 'Mark missing' }}
+              </button>
+            </div>
+          </div>
+        </div>
       }
 
       <!-- Charges -->
