@@ -12,6 +12,50 @@
   <div class="alert">{{ e }}</div>
 }
 
+<section class="attention">
+  <div class="att-head">
+    <h2>Needs attention today</h2>
+    @if (attention(); as a) {
+      <span class="att-total" [class.clear]="a.total === 0">{{ a.total === 0 ? 'All clear' : a.total + ' to look at' }}</span>
+    }
+  </div>
+  @if (attentionError(); as e) {
+    <div class="alert">{{ e }}</div>
+  } @else if (!attention()) {
+    <p class="att-muted">Loading…</p>
+  } @else {
+    <div class="att-grid">
+      @for (s of attention()!.sections; track s.key) {
+        <div class="att-card" [class.zero]="s.count === 0">
+          <div class="att-card-head">
+            <span class="att-count">{{ s.count }}</span>
+            <div>
+              <div class="att-title">{{ s.title }}</div>
+              <div class="att-hint">{{ s.hint }}</div>
+            </div>
+          </div>
+          @if (s.count > 0) {
+            <ul>
+              @for (i of shown(s); track i.orderId) {
+                <li>
+                  <a [routerLink]="['/orders', i.orderId]">#{{ i.orderNumber }}</a>
+                  <span class="att-cust">{{ i.customerName }}</span>
+                  <span class="att-detail">{{ i.detail }}</span>
+                </li>
+              }
+            </ul>
+            @if (s.count > preview) {
+              <button class="att-more" type="button" (click)="toggle(s.key)">
+                {{ expanded().has(s.key) ? 'Show less' : 'Show all ' + s.count }}
+              </button>
+            }
+          }
+        </div>
+      }
+    </div>
+  }
+</section>
+
 <section class="kpi-grid">
   <div class="kpi">
     <div class="kpi-label">Total orders</div>

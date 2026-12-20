@@ -14,6 +14,7 @@ import 'package:pezvo_operations/features/rider/presentation/providers/jobs_prov
 import 'package:pezvo_operations/features/rider/presentation/widgets/collect_payment_sheet.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/rider_map.dart';
 import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_job_tags.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
 import 'package:pezvo_operations/features/rider/presentation/screens/handover_check_screen.dart';
 
@@ -454,6 +455,27 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
               ),
             ],
           ),
+          if (order?.deliverySlot != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.event_rounded,
+                    size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    deliverSlotLine(order!.deliverySlot!, DateTime.now()),
+                    key: const ValueKey('rider-deliver-slot'),
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           if (order?.serviceSummary != null)
             Padding(

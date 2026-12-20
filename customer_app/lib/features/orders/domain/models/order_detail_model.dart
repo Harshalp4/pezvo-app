@@ -1,5 +1,9 @@
 import 'package:pezvo_app/core/utils/slot_format.dart';
+import 'package:pezvo_app/features/orders/domain/care_promise.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_garment_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_item_model.dart';
+
+export 'package:pezvo_app/features/orders/domain/models/order_garment_model.dart';
 
 class OrderDetailModel {
   final String id;
@@ -66,6 +70,24 @@ class OrderDetailModel {
   final List<OrderAssignment> assignments;
   final OrderFacilityInfo? facilityInfo;
 
+  // ─── Delivery time ────────────────────────────────────────────────────
+  // Day + window the clothes come back in (null = not chosen yet). Older
+  // servers send none of these.
+  final String? deliveryDate; // YYYY-MM-DD
+  final OrderSlotInfo? deliverySlot;
+  // false once out for delivery / delivered / cancelled.
+  final bool canChangeDeliverySlot;
+  final String? earliestDeliveryDate;
+  // When the clothes are promised ready (UTC from the server).
+  final DateTime? promisedBy;
+
+  // ─── Intake ───────────────────────────────────────────────────────────
+  // The shop finished checking the garments in ("We received your garments").
+  final DateTime? garmentsReceivedAt;
+  final int? garmentsReceivedCount;
+  // Each garment tagged at intake (empty until then / on older servers).
+  final List<OrderGarment> garments;
+
   const OrderDetailModel({
     required this.id,
     required this.orderNumber,
@@ -109,7 +131,35 @@ class OrderDetailModel {
     this.items = const [],
     this.assignments = const [],
     this.facilityInfo,
+    this.deliveryDate,
+    this.deliverySlot,
+    this.canChangeDeliverySlot = false,
+    this.earliestDeliveryDate,
+    this.promisedBy,
+    this.garmentsReceivedAt,
+    this.garmentsReceivedCount,
+    this.garments = const [],
   });
+
+  static String? _optStr(Object? v) {
+    if (v is! String) return null;
+    final s = v.trim();
+    return s.isEmpty ? null : s;
+  }
+
+  static DateTime? _optDate(Object? v) {
+    final s = _optStr(v);
+    return s == null ? null : DateTime.tryParse(s);
+  }
+
+  /// "2026-12-22" / "2026-12-22T00:00:00" → "2026-12-22"; else null.
+  static String? _optDay(Object? v) {
+    final d = _optDate(v);
+    if (d == null) return null;
+    return '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+  }
 
   factory OrderDetailModel.fromJson(Map<String, dynamic> json) {
     final photos =
@@ -118,6 +168,9 @@ class OrderDetailModel {
         [];
     final itemsJson = json['items'] as List<dynamic>? ?? [];
     final assignmentsJson = json['assignments'] as List<dynamic>? ?? [];
+    final deliveryDate = _optDay(json['deliveryDate']);
+    final rawDeliverySlot = json['deliverySlot'];
+    final receivedCount = json['garmentsReceivedCount'];
 
     return OrderDetailModel(
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
@@ -208,8 +261,54 @@ class OrderDetailModel {
                 json['facilityInfo'] as Map<String, dynamic>,
               )
               : null,
+      deliveryDate: deliveryDate,
+      deliverySlot:
+          rawDeliverySlot is Map
+              ? OrderSlotInfo.fromJson({
+                ...Map<String, dynamic>.from(rawDeliverySlot),
+                if (deliveryDate != null) 'date': deliveryDate,
+              })
+              : null,
+      canChangeDeliverySlot: json['canChangeDeliverySlot'] == true,
+      earliestDeliveryDate: _optDay(json['earliestDeliveryDate']),
+      promisedBy: _optDate(json['promisedBy']),
+      garmentsReceivedAt: _optDate(json['garmentsReceivedAt']),
+      garmentsReceivedCount:
+          receivedCount is num ? receivedCount.toInt() : null,
+      garments: OrderGarment.listFrom(json['garments']),
     );
   }
+
+  bool get _isReadyForDelivery {
+    final s = status.toLowerCase();
+    return s == 'readyfordelivery' ||
+        s == 'ready_for_delivery' ||
+        effectiveStatus == 'ready';
+  }
+
+  /// "Your clothes are ready — choose a delivery time": ready, no window
+  /// chosen yet, and the server lets the customer choose one.
+  bool get needsDeliveryChoice =>
+      _isReadyForDelivery && deliverySlot == null && canChangeDeliverySlot;
+
+  /// "Mon 22 Dec · 10 AM–12 PM", or just the day when there's no window,
+  /// or null when no delivery day is known.
+  String? get deliveryDisplay {
+    final slot = deliverySlot;
+    if (slot != null && slot.date.isNotEmpty) return slot.displayFull;
+    if (deliveryDate != null) {
+      final d = DateTime.tryParse(deliveryDate!);
+      if (d != null) return friendlyDay(d);
+    }
+    return null;
+  }
+
+  /// The order (or any line) is at a premium care level (Premium or
+  /// Premium Express) → "★ Premium care" on the header.
+  bool get hasPremiumCare =>
+      isPremiumCare(careLevelCode) ||
+      items.any((i) => isPremiumCare(i.careLevelCode)) ||
+      garments.any((g) => isPremiumCare(g.careLevelCode));
 
   int get totalItemCount => items.fold(0, (sum, item) => sum + item.quantity);
 

@@ -131,6 +131,7 @@ public static class FacilityEndpoints
                 .Include(o => o.Items)
                 .Include(o => o.Address)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .Take(200)
                 .ToListAsync();
 
@@ -168,6 +169,12 @@ public static class FacilityEndpoints
                 // Same plain slot values as the rider job list.
                 pickupStart = o.PickupSlot?.StartTime.ToString("HH:mm"),
                 pickupEnd = o.PickupSlot?.EndTime.ToString("HH:mm"),
+                // Delivery time chosen by the customer / staff (null = none).
+                deliveryDate = o.DeliveryDate,
+                deliveryStart = o.DeliverySlot?.StartTime.ToString("HH:mm"),
+                deliveryEnd = o.DeliverySlot?.EndTime.ToString("HH:mm"),
+                deliverySlot = o.DeliverySlot == null ? null
+                    : $"{o.DeliverySlot.StartTime:HH\\:mm}-{o.DeliverySlot.EndTime:HH\\:mm}",
                 pincode = o.Address?.Pincode,
                 // Ops list tags: AREA filter, care kind for card styling and
                 // sorting, "N of M premium".
@@ -204,6 +211,7 @@ public static class FacilityEndpoints
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
 
             if (order == null) return Result<object>.NotFound("Order not found").ToResult();
@@ -221,7 +229,8 @@ public static class FacilityEndpoints
             IRepository<Order> orderRepo,
             IRealtimePusher pusher,
             INotificationService notificationService,
-            IGarmentService garments) =>
+            IGarmentService garments,
+            IRepository<PickupSlot> slotRepo) =>
         {
             if (string.IsNullOrWhiteSpace(request.Status) ||
                 !AllowedStages.Contains(request.Status, StringComparer.OrdinalIgnoreCase))
@@ -362,12 +371,13 @@ public static class FacilityEndpoints
             // swallows its own errors, so awaiting it is safe.
             if (stage == StageReady && !wasAlreadyReady)
             {
+                // With a delivery time: say when we're coming. Without one:
+                // ask the customer to pick it (the push opens the order).
+                var deliverySlot = order.DeliverySlotId is Guid dsId ? await slotRepo.GetByIdAsync(dsId) : null;
+                var (readyTitle, readyBody) = Pezvo.API.Application.Services.DeliverySlots.DeliverySlotService
+                    .ReadyMessage(order, deliverySlot, DateTime.UtcNow);
                 await notificationService.SendNotificationAsync(
-                    order.UserId,
-                    "Your laundry is ready!",
-                    $"Order #{order.OrderNumber} is cleaned and ready — it will be out for delivery soon.",
-                    NotificationType.OrderUpdate,
-                    order.Id);
+                    order.UserId, readyTitle, readyBody, NotificationType.OrderUpdate, order.Id);
             }
 
             return Result<object>.Success(new { id = order.Id, status = WireStatus(order) }).ToResult();
@@ -440,6 +450,7 @@ public static class FacilityEndpoints
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
             if (order == null)
                 return Result<object>.NotFound("Order not found").ToResult();
@@ -485,13 +496,15 @@ public static class FacilityEndpoints
             IRepository<OrderAssignment> assignmentRepo,
             IAzureBlobService blobService,
             IRealtimePusher pusher,
-            IGarmentService garments) =>
+            IGarmentService garments,
+            Pezvo.API.Application.Services.DeliverySlots.GarmentsReceivedNotifier receivedNotifier) =>
         {
             var order = await orderRepo.Query()
                 .Where(o => o.Id == id)
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
             if (order == null)
                 return Result<object>.NotFound("Order not found").ToResult();
@@ -533,6 +546,9 @@ public static class FacilityEndpoints
                 facilityStage = order.FacilityStage,
             });
 
+            // "We received your N garments" — once per order.
+            await receivedNotifier.NotifyOnceAsync(order.Id);
+
             return Result<object>.Success(BuildDetail(order, blobService)).ToResult();
         });
 
@@ -553,6 +569,7 @@ public static class FacilityEndpoints
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
             if (order == null) return Result<object>.NotFound("Order not found").ToResult();
 
@@ -613,6 +630,7 @@ public static class FacilityEndpoints
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
 
             if (order == null) return Result<object>.NotFound("Order not found").ToResult();
@@ -965,6 +983,7 @@ public static class FacilityEndpoints
                 .Include(o => o.User)
                 .Include(o => o.Items)
                 .Include(o => o.PickupSlot)
+                .Include(o => o.DeliverySlot)
                 .FirstOrDefaultAsync();
             if (order == null)
                 return Result<object>.NotFound("Order not found").ToResult();
@@ -1153,7 +1172,7 @@ public static class FacilityEndpoints
         return R * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 
-    private static object BuildDetail(Order order, IAzureBlobService blobService)
+    internal static object BuildDetail(Order order, IAzureBlobService blobService)
     {
         var items = (order.Items ?? new List<OrderItem>()).Select(i => (object)new
         {
@@ -1253,6 +1272,15 @@ public static class FacilityEndpoints
             paymentStatus = order.PaymentStatus.ToString(),
             isGoldenHour = order.IsGoldenHour,
             goldenHourCoins = order.GoldenHourCoins,
+            // Delivery time (plain local values, like pickupDate/Start/End).
+            pickupDate = order.PickupDate,
+            pickupStart = order.PickupSlot?.StartTime.ToString("HH:mm"),
+            pickupEnd = order.PickupSlot?.EndTime.ToString("HH:mm"),
+            deliveryDate = order.DeliveryDate,
+            deliveryStart = order.DeliverySlot?.StartTime.ToString("HH:mm"),
+            deliveryEnd = order.DeliverySlot?.EndTime.ToString("HH:mm"),
+            deliverySlot = order.DeliverySlot == null ? null
+                : $"{order.DeliverySlot.StartTime:HH\\:mm}-{order.DeliverySlot.EndTime:HH\\:mm}",
         };
     }
 }

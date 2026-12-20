@@ -14,4 +14,11 @@ public interface IEmailSender
     /// error — so callers can safely fire-and-forget.
     /// </summary>
     Task<bool> SendAsync(IEnumerable<string> to, string subject, string html, CancellationToken ct = default);
+
+    /// <summary>
+    /// Same, with a plain-text part for mail clients that prefer it. Senders
+    /// that can't send text fall back to HTML only.
+    /// </summary>
+    Task<bool> SendAsync(IEnumerable<string> to, string subject, string html, string? text, CancellationToken ct = default)
+        => SendAsync(to, subject, html, ct);
 }

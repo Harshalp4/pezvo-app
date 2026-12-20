@@ -133,7 +133,12 @@ public record RiderAssignmentOrderDto(
     string? Area = null,
     string CareKind = "regular",
     int PremiumItemCount = 0,
-    int TotalItemCount = 0);
+    int TotalItemCount = 0,
+    // Delivery time the customer / staff chose, plain local values like the
+    // pickup ones ("2026-12-22", "10:00", "12:00"); null = not chosen.
+    string? DeliveryDate = null,
+    string? DeliveryStart = null,
+    string? DeliveryEnd = null);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".

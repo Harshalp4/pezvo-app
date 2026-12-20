@@ -945,6 +945,22 @@ class _FacilityDashboardScreenState
             ],
             const SizedBox(height: 8),
           ],
+          if (i.handedOver && o.isDeliveryStage && o.status != 'Delivered') ...[
+            if (o.deliveryOpsSlot != null)
+              _InfoLine(
+                icon: Icons.local_shipping_outlined,
+                text: 'Deliver: ${o.deliveryOpsSlot!.fullLabel(DateTime.now())}',
+              )
+            else if (_readyStatuses.contains(o.status))
+              const _InfoLine(
+                icon: Icons.schedule,
+                text: 'No delivery time',
+                muted: true,
+              ),
+            if (o.deliveryOpsSlot != null ||
+                _readyStatuses.contains(o.status))
+              const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(

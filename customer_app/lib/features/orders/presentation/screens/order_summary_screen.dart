@@ -4,7 +4,11 @@ import 'package:pezvo_app/core/errors/app_exception.dart' as errs;
 
 import 'package:pezvo_app/core/utils/slot_format.dart';
 import 'package:pezvo_app/features/orders/data/orders_repository.dart';
+import 'package:pezvo_app/features/orders/domain/care_promise.dart';
+import 'package:pezvo_app/features/orders/domain/delivery_slots.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/delivery_slots_provider.dart';
+import 'package:pezvo_app/features/orders/presentation/widgets/delivery_time_picker.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_preview_model.dart';
 import 'package:pezvo_app/core/widgets/pezvo_extras.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
@@ -126,12 +130,14 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       return;
     }
     final notifier = ref.read(createOrderFlowProvider.notifier);
+    final standardHours = ref.read(appConfigProvider).deliveryHoursStandard;
     final CreateOrderRequest request;
     CreateOrderRequest? other;
     try {
       request = notifier.buildRequest(
         careService: careService,
         studentVerified: student,
+        deliveryStandardHours: standardHours,
       );
       // Student + coupon: also price the option not chosen.
       if (student && flow.couponCode != null) {
@@ -139,6 +145,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
           careService: careService,
           studentVerified: true,
           couponOverStudent: !flow.couponOverStudent,
+          deliveryStandardHours: standardHours,
         );
       }
     } catch (_) {
@@ -310,6 +317,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       acceptedTermsVersion: config.careTermsVersion,
       careService: _pickupCareService(),
       studentVerified: ref.read(authProvider).user?.isStudentVerified ?? false,
+      deliveryStandardHours: config.deliveryHoursStandard,
     );
     // Express surcharge only on lines without a care level (same as the API).
     final expressAmount = config.expressChargeFor(
@@ -1063,6 +1071,12 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                               ? '${careLevelForDelivery != null ? 'Ironing · ${careLevelForDelivery.name} · ' : ''}'
                                   'Ready in ${hoursLabel(careHours ?? config.deliveryHoursStandard)}'
                               : 'Standard delivery · ${config.deliveryHoursStandard} hrs',
+                      deliveryTime: _DeliveryTimeRow(
+                        query: flowState.deliveryQuery(
+                          careService: careService,
+                          standardHours: config.deliveryHoursStandard,
+                        ),
+                      ),
                       onChangeSlot: () => context.push('/order/slots'),
                       onChangeAddress:
                           () => context.push('/order/address?return=1'),
@@ -1203,16 +1217,50 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                     child: Row(
                                       children: [
                                         Expanded(
-                                          child: Text(
-                                            flowState.careLevelFor(service) !=
-                                                    null
-                                                ? '${service.label} · ${flowState.careLevelFor(service)!.name}'
-                                                : service.label,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: context.colors.primary,
-                                            ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                flowState.careLevelFor(
+                                                          service,
+                                                        ) !=
+                                                        null
+                                                    ? '${service.label} · ${flowState.careLevelFor(service)!.name}'
+                                                    : service.label,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: context.colors.primary,
+                                                ),
+                                              ),
+                                              // What the level promises.
+                                              if (carePromiseFor(
+                                                    code:
+                                                        flowState
+                                                            .careLevelFor(
+                                                              service,
+                                                            )
+                                                            ?.code,
+                                                    turnaroundHours:
+                                                        flowState
+                                                            .careLevelFor(
+                                                              service,
+                                                            )
+                                                            ?.turnaroundHours,
+                                                  )
+                                                  case final promise?)
+                                                Text(
+                                                  promise,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color:
+                                                        context
+                                                            .colors
+                                                            .textSecondary,
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                         Text(
@@ -3332,12 +3380,15 @@ class _PickupDetailsCard extends StatelessWidget {
   final String deliveryLabel;
   final VoidCallback onChangeSlot;
   final VoidCallback onChangeAddress;
+  // Optional "Delivery time" row (hidden when there's nothing to show).
+  final Widget? deliveryTime;
 
   const _PickupDetailsCard({
     required this.slotLabel,
     required this.addressLabel,
     required this.addressIcon,
     required this.deliveryLabel,
+    this.deliveryTime,
     required this.onChangeSlot,
     required this.onChangeAddress,
   });
@@ -3376,6 +3427,7 @@ class _PickupDetailsCard extends StatelessWidget {
             onTap: onChangeAddress,
             footnote: addressLabel == null ? null : 'or add a new address',
           ),
+          if (deliveryTime != null) deliveryTime!,
           Divider(height: 1, thickness: 0.5, color: c.cardBorder, indent: 50),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -3398,6 +3450,96 @@ class _PickupDetailsCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Delivery time" row of the pickup card: fetches the delivery windows for
+/// this booking, pre-selects the server's "Earliest available" one and lets
+/// the customer pick another. Hidden (and nothing is sent) when the windows
+/// can't be loaded or none are offered.
+class _DeliveryTimeRow extends ConsumerWidget {
+  final DeliveryOptionsQuery? query;
+  const _DeliveryTimeRow({required this.query});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final q = query;
+    final notifier = ref.read(createOrderFlowProvider.notifier);
+    if (q == null) return const SizedBox.shrink();
+    final flow = ref.watch(createOrderFlowProvider);
+    final async = ref.watch(bookingDeliveryOptionsProvider(q));
+    final c = context.colors;
+
+    void sync(void Function() change) =>
+        WidgetsBinding.instance.addPostFrameCallback((_) => change());
+
+    if (async.hasError && !async.isLoading) {
+      sync(notifier.clearDeliveryChoice);
+      return const SizedBox.shrink();
+    }
+    final options = async.valueOrNull;
+    if (options == null) {
+      return Column(
+        children: [
+          Divider(height: 1, thickness: 0.5, color: c.cardBorder, indent: 50),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Row(
+              children: [
+                Icon(Icons.event_available_rounded, size: 20, color: c.primary),
+                const SizedBox(width: 16),
+                Text(
+                  'Finding the earliest delivery time\u2026',
+                  style: TextStyle(fontSize: 13, color: c.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    final choice = resolveDeliveryChoice(
+      options,
+      current: flow.deliveryChoice,
+      userPicked: flow.deliveryPicked,
+    );
+    if (choice == null) {
+      sync(notifier.clearDeliveryChoice);
+      return const SizedBox.shrink();
+    }
+    if (flow.deliveryChoiceFor(q) != choice) {
+      sync(
+        () => notifier.setDeliveryChoice(
+          choice,
+          query: q,
+          // A picked window that's no longer offered falls back to the
+          // suggestion, which the customer hasn't picked.
+          userPicked: flow.deliveryPicked && choice == flow.deliveryChoice,
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Divider(height: 1, thickness: 0.5, color: c.cardBorder, indent: 50),
+        _PickupRow(
+          icon: Icons.event_available_rounded,
+          label: 'Delivery time',
+          value: choice.displayLabel(),
+          missing: false,
+          action: 'Change',
+          footnote: choice.isEarliest ? 'Earliest available' : null,
+          onTap: () async {
+            final picked = await showBookingDeliveryPicker(
+              context,
+              options: options,
+              current: choice,
+            );
+            if (picked == null) return;
+            notifier.setDeliveryChoice(picked, query: q, userPicked: true);
+          },
+        ),
+      ],
     );
   }
 }

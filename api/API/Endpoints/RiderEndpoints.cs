@@ -103,6 +103,7 @@ public static class RiderEndpoints
                 .Include(a => a.Order).ThenInclude(o => o.User)
                 .Include(a => a.Order).ThenInclude(o => o.Address)
                 .Include(a => a.Order).ThenInclude(o => o.PickupSlot)
+                .Include(a => a.Order).ThenInclude(o => o.DeliverySlot)
                 .Include(a => a.Order).ThenInclude(o => o.Items)
                 .FirstOrDefaultAsync();
 
@@ -196,7 +197,10 @@ public static class RiderEndpoints
                 Area: tags.Area,
                 CareKind: tags.CareKind,
                 PremiumItemCount: tags.PremiumItemCount,
-                TotalItemCount: tags.TotalItemCount),
+                TotalItemCount: tags.TotalItemCount,
+                DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
+                DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
                 new RiderAssignmentCustomerDto(
                     order.User?.Name ?? "",
                     MaskPhone(order.User?.Phone ?? ""),
@@ -373,6 +377,7 @@ public static class RiderEndpoints
                 .Include(a => a.Order).ThenInclude(o => o.User)
                 .Include(a => a.Order).ThenInclude(o => o.Address)
                 .Include(a => a.Order).ThenInclude(o => o.PickupSlot)
+                .Include(a => a.Order).ThenInclude(o => o.DeliverySlot)
                 .Include(a => a.Order).ThenInclude(o => o.Items)
                 .OrderByDescending(a => a.CompletedAt ?? a.UpdatedAt)
                 .Skip(skip)
@@ -453,7 +458,10 @@ public static class RiderEndpoints
                 Area: tags.Area,
                 CareKind: tags.CareKind,
                 PremiumItemCount: tags.PremiumItemCount,
-                TotalItemCount: tags.TotalItemCount),
+                TotalItemCount: tags.TotalItemCount,
+                DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
+                DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -525,6 +533,7 @@ public static class RiderEndpoints
                 .Include(a => a.Order).ThenInclude(o => o.User)
                 .Include(a => a.Order).ThenInclude(o => o.Address)
                 .Include(a => a.Order).ThenInclude(o => o.PickupSlot)
+                .Include(a => a.Order).ThenInclude(o => o.DeliverySlot)
                 .Include(a => a.Order).ThenInclude(o => o.Items)
                 .OrderBy(a => a.OfferExpiresAt)
                 .FirstOrDefaultAsync();
@@ -610,6 +619,7 @@ public static class RiderEndpoints
                 .Include(a => a.Order).ThenInclude(o => o.User)
                 .Include(a => a.Order).ThenInclude(o => o.Address)
                 .Include(a => a.Order).ThenInclude(o => o.PickupSlot)
+                .Include(a => a.Order).ThenInclude(o => o.DeliverySlot)
                 .Include(a => a.Order).ThenInclude(o => o.Items)
                 .FirstOrDefaultAsync();
 
@@ -746,7 +756,10 @@ public static class RiderEndpoints
                 Area: tags.Area,
                 CareKind: tags.CareKind,
                 PremiumItemCount: tags.PremiumItemCount,
-                TotalItemCount: tags.TotalItemCount),
+                TotalItemCount: tags.TotalItemCount,
+                DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
+                DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),

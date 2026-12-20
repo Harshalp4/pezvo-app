@@ -47,6 +47,13 @@ class FacilityOrderModel {
   final String? pickupStart;
   final String? pickupEnd;
 
+  /// Delivery date `yyyy-MM-dd`, start/end "HH:mm" and range "10:00-12:00".
+  /// All null when no delivery time is set (or on an older API).
+  final String? deliveryDate;
+  final String? deliveryStart;
+  final String? deliveryEnd;
+  final String? deliverySlot;
+
   /// Locality for the AREA filter ("Dombivli East").
   final String? area;
 
@@ -86,6 +93,10 @@ class FacilityOrderModel {
     this.careTurnaroundHours,
     this.pickupStart,
     this.pickupEnd,
+    this.deliveryDate,
+    this.deliveryStart,
+    this.deliveryEnd,
+    this.deliverySlot,
     this.area,
     this.careKind = CareKind.regular,
     this.premiumItemCount = 0,
@@ -100,9 +111,24 @@ class FacilityOrderModel {
         range: pickupSlot,
       );
 
+  /// Delivery slot (null = no delivery time set).
+  OpsSlot? get deliveryOpsSlot => OpsSlot.parse(
+        date: deliveryDate,
+        start: deliveryStart,
+        end: deliveryEnd,
+        range: deliverySlot,
+      );
+
+  /// Ready / out for delivery / delivered: the delivery time is what matters.
+  bool get isDeliveryStage => isDeliveryStageStatus(status);
+
+  /// Slot the shop board filters, sorts and groups by: the pickup slot until
+  /// the order is ready, then the delivery slot.
+  OpsSlot? get boardSlot => isDeliveryStage ? deliveryOpsSlot : slot;
+
   OpsTags get opsTags => OpsTags(
         care: careKind,
-        slot: slot,
+        slot: boardSlot,
         area: area,
         premiumCount: premiumItemCount,
         totalCount: totalItemCount > 0 ? totalItemCount : garmentCount,
@@ -161,6 +187,10 @@ class FacilityOrderModel {
       careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
       pickupStart: _optString(json['pickupStart']),
       pickupEnd: _optString(json['pickupEnd']),
+      deliveryDate: _optString(json['deliveryDate']),
+      deliveryStart: _optString(json['deliveryStart']),
+      deliveryEnd: _optString(json['deliveryEnd']),
+      deliverySlot: _optString(json['deliverySlot']),
       area: deriveArea(apiArea: json['area'] as String?),
       careKind: computeCareKind(
         apiCareKind: json['careKind'],
@@ -172,3 +202,14 @@ class FacilityOrderModel {
     );
   }
 }
+
+/// Statuses where the order is waiting for / on its way back to the customer.
+const _deliveryStageStatuses = {
+  'Ready',
+  'ReadyForDelivery',
+  'OutForDelivery',
+  'Delivered',
+};
+
+bool isDeliveryStageStatus(String status) =>
+    _deliveryStageStatuses.contains(status);

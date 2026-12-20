@@ -163,6 +163,10 @@ class AssignmentOrderModel {
   final String? pickupDate; // "2026-12-07"
   final String? pickupStart; // "08:00"
   final String? pickupEnd; // "10:00"
+  // Delivery slot as local date + times (null when not set / older API).
+  final String? deliveryDate; // "2026-12-22"
+  final String? deliveryStart; // "10:00"
+  final String? deliveryEnd; // "12:00"
   final List<ShoeItemModel> shoeItems;
   final List<String> pickupPhotoUrls;
   // Facility pipeline telemetry — lets the rider history tracker expand the
@@ -217,6 +221,9 @@ class AssignmentOrderModel {
     this.pickupDate,
     this.pickupStart,
     this.pickupEnd,
+    this.deliveryDate,
+    this.deliveryStart,
+    this.deliveryEnd,
     this.shoeItems = const [],
     this.pickupPhotoUrls = const [],
     this.facilityStage,
@@ -245,6 +252,10 @@ class AssignmentOrderModel {
   /// Pickup slot (null when unscheduled).
   OpsSlot? get pickupSlot =>
       OpsSlot.parse(date: pickupDate, start: pickupStart, end: pickupEnd);
+
+  /// Delivery slot (null when not set).
+  OpsSlot? get deliverySlot =>
+      OpsSlot.parse(date: deliveryDate, start: deliveryStart, end: deliveryEnd);
 
   /// Premium pieces: from the API, else counted from the lines.
   int get premiumCount => premiumItemCount > 0
@@ -291,6 +302,9 @@ class AssignmentOrderModel {
       pickupDate: json['pickupDate'] as String?,
       pickupStart: json['pickupStart'] as String?,
       pickupEnd: json['pickupEnd'] as String?,
+      deliveryDate: _optStr(json['deliveryDate']),
+      deliveryStart: _optStr(json['deliveryStart']),
+      deliveryEnd: _optStr(json['deliveryEnd']),
       shoeItems:
           (json['shoeItems'] as List<dynamic>?)
               ?.map((e) => ShoeItemModel.fromJson(e as Map<String, dynamic>))
@@ -338,6 +352,12 @@ class AssignmentOrderModel {
       totalItemCount: (json['totalItemCount'] as num?)?.toInt() ?? 0,
     );
   }
+}
+
+String? _optStr(dynamic v) {
+  if (v is! String) return null;
+  final s = v.trim();
+  return s.isEmpty ? null : s;
 }
 
 class AssignmentItemModel {

@@ -5,6 +5,7 @@ import 'package:pezvo_app/core/constants/api_constants.dart';
 import 'package:pezvo_app/core/errors/app_exception.dart';
 import 'package:pezvo_app/core/network/api_response.dart';
 import 'package:pezvo_app/core/network/dio_client.dart';
+import 'package:pezvo_app/features/orders/domain/delivery_slots.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_model.dart';
@@ -132,6 +133,60 @@ class OrdersRepository {
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
+  }
+
+  /// GET /api/slots/delivery — delivery windows offered at booking (before
+  /// the order exists). Anonymous.
+  Future<DeliveryOptions> getBookingDeliveryOptions(
+    DeliveryOptionsQuery query,
+  ) async {
+    try {
+      final response = await _dio.get(
+        '${ApiConstants.slots}/delivery',
+        queryParameters: query.toQueryParameters(),
+      );
+      return DeliveryOptions.fromJson(_payloadMap(response.data));
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    }
+  }
+
+  /// GET /api/orders/:id/delivery-slots — windows the order can move to.
+  Future<DeliveryOptions> getOrderDeliveryOptions(String orderId) async {
+    try {
+      final response = await _dio.get(
+        '${ApiConstants.orders}/$orderId/delivery-slots',
+      );
+      return DeliveryOptions.fromJson(_payloadMap(response.data));
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    }
+  }
+
+  /// PUT /api/orders/:id/delivery-slot — choose / change the delivery
+  /// window. A 400 carries the reason (too early, full, out for delivery).
+  Future<OrderDetailModel> setDeliverySlot({
+    required String orderId,
+    required String deliveryDate, // YYYY-MM-DD
+    required String deliverySlotId,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '${ApiConstants.orders}/$orderId/delivery-slot',
+        data: {'deliveryDate': deliveryDate, 'deliverySlotId': deliverySlotId},
+      );
+      return OrderDetailModel.fromJson(_payloadMap(response.data));
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    }
+  }
+
+  /// `{success, data: {...}}` → the data map (or the body itself).
+  static Map<String, dynamic> _payloadMap(Object? body) {
+    if (body is! Map) return const {};
+    final data = body['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return Map<String, dynamic>.from(body);
   }
 
   /// POST /api/orders/:id/cancel — cancel a pre-pickup order.

@@ -9,6 +9,10 @@ class OrderItemModel {
   // Care level of this line ("regular" / "premium" / "express"); the level's
   // name is in [treatmentName]. null for services without care levels.
   final String? careLevelCode;
+  // "Premium" etc. and the level's short promise ("Hand finish · …"), when
+  // the server sends them. See care_promise.dart for the fallbacks.
+  final String? careLevelName;
+  final String? carePromise;
 
   const OrderItemModel({
     required this.id,
@@ -19,6 +23,8 @@ class OrderItemModel {
     required this.pricePerPiece,
     required this.subtotal,
     this.careLevelCode,
+    this.careLevelName,
+    this.carePromise,
   });
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
@@ -33,7 +39,15 @@ class OrderItemModel {
       pricePerPiece: price,
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? (price * qty),
       careLevelCode: json['careLevelCode'] as String?,
+      careLevelName: _optString(json['careLevelName']),
+      carePromise: _optString(json['carePromise']),
     );
+  }
+
+  static String? _optString(Object? v) {
+    if (v is! String) return null;
+    final s = v.trim();
+    return s.isEmpty ? null : s;
   }
 
   Map<String, dynamic> toJson() {
@@ -46,6 +60,8 @@ class OrderItemModel {
       'pricePerPiece': pricePerPiece,
       'subtotal': subtotal,
       if (careLevelCode != null) 'careLevelCode': careLevelCode,
+      if (careLevelName != null) 'careLevelName': careLevelName,
+      if (carePromise != null) 'carePromise': carePromise,
     };
   }
 

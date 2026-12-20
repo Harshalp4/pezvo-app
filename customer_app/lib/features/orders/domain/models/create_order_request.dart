@@ -1,3 +1,5 @@
+import 'package:pezvo_app/features/orders/domain/delivery_slots.dart';
+
 class CreateOrderRequest {
   final String addressId;
   final String? pickupSlotId;
@@ -20,6 +22,9 @@ class CreateOrderRequest {
   // booking without items (the rider counts), and the service it belongs to.
   final String? careLevel;
   final String? careServiceId;
+  // Delivery day + window the customer chose (or the "Earliest available"
+  // suggestion they kept). null → the server picks.
+  final DeliveryChoice? delivery;
 
   const CreateOrderRequest({
     required this.addressId,
@@ -36,6 +41,7 @@ class CreateOrderRequest {
     this.paymentMethod = 'cash',
     this.careLevel,
     this.careServiceId,
+    this.delivery,
   });
 
   /// Returns true if the pickupSlotId looks like a valid UUID (not a fallback).
@@ -70,6 +76,12 @@ class CreateOrderRequest {
       if (careLevel != null) 'careLevel': careLevel,
       if (careLevel != null && _isValidGuid(careServiceId))
         'careServiceId': careServiceId,
+      if (delivery != null &&
+          delivery!.date.isNotEmpty &&
+          _isValidGuid(delivery!.slotId)) ...{
+        'deliveryDate': delivery!.date,
+        'deliverySlotId': delivery!.slotId,
+      },
     };
   }
 

@@ -58,6 +58,13 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasForeignKey(o => o.PickupSlotId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne(o => o.DeliverySlot)
+            .WithMany()
+            .HasForeignKey(o => o.DeliverySlotId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(o => new { o.DeliveryDate, o.DeliverySlotId });
+
         builder.HasOne(o => o.UserDiscount)
             .WithMany()
             .HasForeignKey(o => o.UserDiscountId)

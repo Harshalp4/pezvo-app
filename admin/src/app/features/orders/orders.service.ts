@@ -126,6 +126,39 @@ export interface OrderDetail {
   readyAt: string | null;
   outForDeliveryAt: string | null;
   deliveryOtp: string | null;
+  // Delivery time (newer API; absent on old responses).
+  deliveryDate?: string | null;
+  deliverySlot?: SlotInfo | null;
+  promisedBy?: string | null;
+  earliestDeliveryDate?: string | null;
+  garmentsReceivedAt?: string | null;
+}
+
+export interface DeliverySlotOption {
+  id: string;
+  startTime: string; // "10:00"
+  endTime: string;
+  available: number;
+  isFull: boolean;
+  isTooEarly: boolean;
+  isEarliest: boolean;
+}
+
+export interface DeliveryDay {
+  date: string; // "2026-12-22"
+  label: string;
+  slots: DeliverySlotOption[];
+}
+
+export interface DeliverySlotOptions {
+  earliestDate: string;
+  earliestAt: string | null;
+  canChange: boolean;
+  reason: string | null;
+  selectedDate: string | null;
+  selectedSlotId: string | null;
+  suggested: { date: string; slotId: string } | null;
+  days: DeliveryDay[];
 }
 
 export type GarmentTagStatus = 'NotPrinted' | 'Printed' | 'Verified';
@@ -218,6 +251,20 @@ export class OrdersService {
   garments(id: string): Observable<OrderGarments> {
     return this.http
       .get<ApiEnvelope<OrderGarments>>(`${this.base}/${id}/garments`)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Delivery days + slots for staff (full / too-early ones flagged, still pickable). */
+  deliverySlots(id: string): Observable<DeliverySlotOptions> {
+    return this.http
+      .get<ApiEnvelope<DeliverySlotOptions>>(`${this.base}/${id}/delivery-slots`)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Set (or with nulls, clear) the delivery time. The customer gets a push. */
+  setDeliverySlot(id: string, deliveryDate: string | null, deliverySlotId: string | null): Observable<OrderDetail> {
+    return this.http
+      .put<ApiEnvelope<OrderDetail>>(`${this.base}/${id}/delivery-slot`, { deliveryDate, deliverySlotId })
       .pipe(map((r) => r.data));
   }
 

@@ -34,9 +34,13 @@ public static class OrderEndpoints
         });
 
         group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, IOrderService orderService,
-            IAzureBlobService blob) =>
+            IAzureBlobService blob, Pezvo.API.Application.Services.DeliverySlots.CustomerOrderExtras extras) =>
         {
             var result = await orderService.GetOrderDetailAsync(id, user.GetUserId());
+            // Promised time, earliest delivery day, garments with signed photos,
+            // care promises per line.
+            if (result.IsSuccess)
+                result = Result<OrderDetailDto>.Success(await extras.EnrichAsync(result.Value!));
             // Pickup photos live in private storage: hand the customer
             // short-lived signed links, or the app can't load them.
             if (result.IsSuccess && result.Value!.PickupPhotoUrls.Count > 0)

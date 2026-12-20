@@ -27,6 +27,8 @@ import 'package:pezvo_app/features/orders/presentation/screens/invoice_viewer_sc
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/features/orders/presentation/widgets/operational_otp_banner.dart';
+import 'package:pezvo_app/features/orders/domain/care_promise.dart';
+import 'package:pezvo_app/features/orders/presentation/widgets/order_detail_extras.dart';
 import '../../../offers/presentation/widgets/next_order_card.dart';
 import '../../../offers/presentation/widgets/offer_ribbon_bar.dart';
 
@@ -472,386 +474,421 @@ class _OrderDetailContent extends ConsumerWidget {
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Pickup / delivery OTP — the customer reads this to the rider
-                // at the door. Shown here as well as on the tracker so it's
-                // visible no matter where the order was opened from.
-                if (order.pickupOtp != null && order.pickupOtp!.isNotEmpty)
-                  OperationalOtpBanner(
-                    otp: order.pickupOtp!,
-                    title: 'SHOW THIS PICKUP CODE TO THE RIDER',
-                    help:
-                        'Your rider enters this code after you approve the final item count.',
-                  ),
-                if (order.deliveryOtp != null && order.deliveryOtp!.isNotEmpty)
-                  OperationalOtpBanner(
-                    otp: order.deliveryOtp!,
-                    title: 'SHOW THIS DELIVERY CODE TO THE RIDER',
-                    help:
-                        'Your rider enters this code after handing the order back to you.',
-                  ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Offer ribbon only for `orders` ribbons (next booking).
-                      const OfferRibbonBar(
-                        screen: 'orders',
-                        forceStyle: 'teal',
-                        navigateOnApply: false,
-                        margin: EdgeInsets.only(bottom: 12),
-                      ),
-                      _OrderStatusHero(order: order),
-                      const CarePromiseSeal(margin: EdgeInsets.only(top: 12)),
-                      const NextOrderCard(margin: EdgeInsets.only(top: 12)),
-                      const SizedBox(height: 18),
-                      // ITEMS section — grouped by service
-                      _SectionHeader(title: 'ITEMS'),
-                      const SizedBox(height: 8),
-                      if (order.isAwaitingCount && order.items.isEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: context.colors.primary.withOpacity(0.05),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: context.colors.primary.withOpacity(0.25),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.local_shipping_outlined,
-                                size: 18,
-                                color: context.colors.primary,
+          child: RefreshIndicator(
+            onRefresh: () => ref.refresh(orderDetailProvider(order.id).future),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Pickup / delivery OTP — the customer reads this to the rider
+                  // at the door. Shown here as well as on the tracker so it's
+                  // visible no matter where the order was opened from.
+                  if (order.pickupOtp != null && order.pickupOtp!.isNotEmpty)
+                    OperationalOtpBanner(
+                      otp: order.pickupOtp!,
+                      title: 'SHOW THIS PICKUP CODE TO THE RIDER',
+                      help:
+                          'Your rider enters this code after you approve the final item count.',
+                    ),
+                  if (order.deliveryOtp != null &&
+                      order.deliveryOtp!.isNotEmpty)
+                    OperationalOtpBanner(
+                      otp: order.deliveryOtp!,
+                      title: 'SHOW THIS DELIVERY CODE TO THE RIDER',
+                      help:
+                          'Your rider enters this code after handing the order back to you.',
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Offer ribbon only for `orders` ribbons (next booking).
+                        const OfferRibbonBar(
+                          screen: 'orders',
+                          forceStyle: 'teal',
+                          navigateOnApply: false,
+                          margin: EdgeInsets.only(bottom: 12),
+                        ),
+                        _OrderStatusHero(order: order),
+                        if (order.needsDeliveryChoice) ...[
+                          const SizedBox(height: 12),
+                          ChooseDeliveryCard(orderId: order.id),
+                        ],
+                        if (DeliveryTimeCard.showsFor(order) &&
+                            order.effectiveStatus != 'delivered' &&
+                            order.effectiveStatus != 'cancelled') ...[
+                          const SizedBox(height: 12),
+                          DeliveryTimeCard(order: order),
+                        ],
+                        const CarePromiseSeal(margin: EdgeInsets.only(top: 12)),
+                        const NextOrderCard(margin: EdgeInsets.only(top: 12)),
+                        const SizedBox(height: 18),
+                        // ITEMS section — grouped by service
+                        _SectionHeader(title: 'ITEMS'),
+                        const SizedBox(height: 8),
+                        if (order.isAwaitingCount && order.items.isEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: context.colors.primary.withOpacity(0.05),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: context.colors.primary.withOpacity(0.25),
+                                width: 0.8,
                               ),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  ((order.careLevelName ?? '').isNotEmpty
-                                          ? 'Ironing · ${order.careLevelName}. '
-                                          : '') +
-                                      (order.walletRequested
-                                          ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Wallet will be used on that bill, from the balance left then.'
-                                          : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: context.colors.textPrimary,
-                                    height: 1.4,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.local_shipping_outlined,
+                                  size: 18,
+                                  color: context.colors.primary,
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    ((order.careLevelName ?? '').isNotEmpty
+                                            ? 'Ironing · ${order.careLevelName}. '
+                                            : '') +
+                                        (order.walletRequested
+                                            ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Wallet will be used on that bill, from the balance left then.'
+                                            : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.colors.textPrimary,
+                                      height: 1.4,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        ..._buildGroupedItems(order),
-                      const SizedBox(height: 16),
-
-                      // Price breakdown — hidden until items exist
-                      if (!order.isAwaitingCount || order.items.isNotEmpty) ...[
-                        _SectionHeader(title: 'PRICE BREAKDOWN'),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: context.colors.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: context.colors.border,
-                              width: 0.5,
+                              ],
                             ),
-                          ),
-                          child: Column(
-                            children: [
-                              _PriceRow(
-                                label: 'Subtotal',
-                                amount: order.subTotal,
-                              ),
-                              if (order.studentDiscount > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label: 'Student discount',
-                                  amount: -order.studentDiscount,
-                                  valueColor: AppColors.green,
-                                ),
-                              ],
-                              if (order.coinDiscount > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label: 'Coins (${order.coinsRedeemed} coins)',
-                                  amount: -order.coinDiscount,
-                                  valueColor: AppColors.green,
-                                ),
-                              ],
-                              if (order.expressCharge > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label: 'Express delivery',
-                                  amount: order.expressCharge,
-                                ),
-                              ],
-                              if (order.adminDiscount > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label: 'Admin discount',
-                                  amount: -order.adminDiscount,
-                                  valueColor: AppColors.green,
-                                ),
-                              ],
-                              if (order.couponDiscount > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label:
-                                      (order.appliedCouponCode != null &&
-                                              order
-                                                  .appliedCouponCode!
-                                                  .isNotEmpty)
-                                          ? 'Coupon (${order.appliedCouponCode})'
-                                          : 'Coupon',
-                                  amount: -order.couponDiscount,
-                                  valueColor: AppColors.green,
-                                ),
-                              ],
-                              if (order.walletDiscount > 0) ...[
-                                const SizedBox(height: 8),
-                                _PriceRow(
-                                  label: 'Paid from Pezvo Wallet',
-                                  amount: -order.walletDiscount,
-                                  valueColor: AppColors.green,
-                                ),
-                              ],
-                              const SizedBox(height: 10),
-                              Divider(color: context.colors.divider, height: 1),
-                              const SizedBox(height: 10),
-                              _PriceRow(
-                                label: 'Total paid',
-                                amount: order.totalAmount,
-                                isBold: true,
-                              ),
-                            ],
-                          ),
-                        ),
+                          )
+                        else
+                          ..._buildGroupedItems(order),
                         const SizedBox(height: 16),
-                      ],
 
-                      // ── Invoice (view / download / share) ──
-                      // Only once items are counted: before that there's no
-                      // bill to invoice.
-                      if (order.hasBill) ...[
-                        _SectionHeader(title: 'INVOICE'),
-                        const SizedBox(height: 8),
-                        _InvoiceCard(order: order),
-                        const SizedBox(height: 16),
-                      ],
+                        // Garments tagged at intake, with photos and notes.
+                        if (order.garments.isNotEmpty) ...[
+                          _SectionHeader(
+                            title: 'YOUR GARMENTS (${order.garments.length})',
+                          ),
+                          const SizedBox(height: 8),
+                          GarmentsSection(garments: order.garments),
+                          const SizedBox(height: 16),
+                        ],
 
-                      // Pickup photos
-                      if (order.pickupPhotoUrls.isNotEmpty) ...[
-                        _SectionHeader(
-                          title:
-                              'PICKUP PHOTOS (${order.totalItemCount} ITEMS)',
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: context.colors.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: context.colors.border,
-                              width: 0.5,
+                        // Price breakdown — hidden until items exist
+                        if (!order.isAwaitingCount ||
+                            order.items.isNotEmpty) ...[
+                          _SectionHeader(title: 'PRICE BREAKDOWN'),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: context.colors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: context.colors.border,
+                                width: 0.5,
+                              ),
                             ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  ...order.pickupPhotoUrls
-                                      .take(4)
-                                      .map(
-                                        (url) => Container(
-                                          margin: const EdgeInsets.only(
-                                            right: 8,
-                                          ),
-                                          width: 56,
-                                          height: 56,
-                                          decoration: BoxDecoration(
-                                            color: context.colors.surfaceLight,
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            image: DecorationImage(
-                                              image: NetworkImage(url),
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  if (order.pickupPhotoUrls.length > 4)
-                                    Container(
-                                      width: 56,
-                                      height: 56,
-                                      decoration: BoxDecoration(
-                                        color: context.colors.surfaceLight,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          '+${order.pickupPhotoUrls.length - 4}',
-                                          style: AppTextStyles.body.copyWith(
-                                            color: context.colors.textSecondary,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                            child: Column(
+                              children: [
+                                _PriceRow(
+                                  label: 'Subtotal',
+                                  amount: order.subTotal,
+                                ),
+                                if (order.studentDiscount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label: 'Student discount',
+                                    amount: -order.studentDiscount,
+                                    valueColor: AppColors.green,
+                                  ),
                                 ],
-                              ),
-                              const SizedBox(height: 10),
-                              GestureDetector(
-                                onTap:
-                                    () => context.push(
-                                      '/order/${order.id}/photos',
-                                      extra: order.pickupPhotoUrls,
-                                    ),
-                                child: Text(
-                                  'View all →',
-                                  style: AppTextStyles.body.copyWith(
-                                    color: context.colors.brandBlue,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
+                                if (order.coinDiscount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label:
+                                        'Coins (${order.coinsRedeemed} coins)',
+                                    amount: -order.coinDiscount,
+                                    valueColor: AppColors.green,
                                   ),
+                                ],
+                                if (order.expressCharge > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label: 'Express delivery',
+                                    amount: order.expressCharge,
+                                  ),
+                                ],
+                                if (order.adminDiscount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label: 'Admin discount',
+                                    amount: -order.adminDiscount,
+                                    valueColor: AppColors.green,
+                                  ),
+                                ],
+                                if (order.couponDiscount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label:
+                                        (order.appliedCouponCode != null &&
+                                                order
+                                                    .appliedCouponCode!
+                                                    .isNotEmpty)
+                                            ? 'Coupon (${order.appliedCouponCode})'
+                                            : 'Coupon',
+                                    amount: -order.couponDiscount,
+                                    valueColor: AppColors.green,
+                                  ),
+                                ],
+                                if (order.walletDiscount > 0) ...[
+                                  const SizedBox(height: 8),
+                                  _PriceRow(
+                                    label: 'Paid from Pezvo Wallet',
+                                    amount: -order.walletDiscount,
+                                    valueColor: AppColors.green,
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                Divider(
+                                  color: context.colors.divider,
+                                  height: 1,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Pickup slot + selected address
-                      if (order.pickupSlot != null ||
-                          order.address != null) ...[
-                        _SectionHeader(title: 'PICKUP'),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: context.colors.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: context.colors.border,
-                              width: 0.5,
+                                const SizedBox(height: 10),
+                                _PriceRow(
+                                  label: 'Total paid',
+                                  amount: order.totalAmount,
+                                  isBold: true,
+                                ),
+                              ],
                             ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (order.pickupSlot != null)
-                                _PickupRow(
-                                  icon: Icons.schedule_rounded,
-                                  label: 'Time slot',
-                                  value: order.pickupSlot!.displayFull,
-                                  onChange:
-                                      _canReschedule
-                                          ? () => showReschedulePickupSheet(
-                                            context,
-                                            orderId: order.id,
-                                          )
-                                          : null,
-                                ),
-                              if (order.pickupSlot != null &&
-                                  order.address != null)
-                                const SizedBox(height: 12),
-                              if (order.address != null)
-                                _PickupRow(
-                                  icon: Icons.location_on_outlined,
-                                  label: order.address!.label,
-                                  value: [
-                                        order.address!.addressLine1,
-                                        order.address!.addressLine2,
-                                        order.address!.city,
-                                        order.address!.pincode,
-                                      ]
-                                      .where(
-                                        (e) => e != null && e.trim().isNotEmpty,
-                                      )
-                                      .join(', '),
-                                  onChange:
-                                      _canReschedule
-                                          ? () => showChangeOrderAddressSheet(
-                                            context,
-                                            orderId: order.id,
-                                            currentAddressId: order.address!.id,
-                                          )
-                                          : null,
-                                ),
-                              if (order.isGoldenHour &&
-                                  order.goldenHourCoins > 0) ...[
-                                const SizedBox(height: 10),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // ── Invoice (view / download / share) ──
+                        // Only once items are counted: before that there's no
+                        // bill to invoice.
+                        if (order.hasBill) ...[
+                          _SectionHeader(title: 'INVOICE'),
+                          const SizedBox(height: 8),
+                          _InvoiceCard(order: order),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Pickup photos
+                        if (order.pickupPhotoUrls.isNotEmpty) ...[
+                          _SectionHeader(
+                            title:
+                                'PICKUP PHOTOS (${order.totalItemCount} ITEMS)',
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: context.colors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: context.colors.border,
+                                width: 0.5,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Row(
                                   children: [
-                                    Icon(
-                                      Icons.wb_sunny_outlined,
-                                      size: 16,
-                                      color: GoldTones.text(context),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Golden hour pickup · +${order.goldenHourCoins} coins on delivery',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: GoldTones.text(context),
+                                    ...order.pickupPhotoUrls
+                                        .take(4)
+                                        .map(
+                                          (url) => Container(
+                                            margin: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            width: 56,
+                                            height: 56,
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  context.colors.surfaceLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              image: DecorationImage(
+                                                image: NetworkImage(url),
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    if (order.pickupPhotoUrls.length > 4)
+                                      Container(
+                                        width: 56,
+                                        height: 56,
+                                        decoration: BoxDecoration(
+                                          color: context.colors.surfaceLight,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            '+${order.pickupPhotoUrls.length - 4}',
+                                            style: AppTextStyles.body.copyWith(
+                                              color:
+                                                  context.colors.textSecondary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
                                   ],
                                 ),
-                              ],
-                              if (_canReschedule) ...[
                                 const SizedBox(height: 10),
-                                Text(
-                                  'You can change the time or address until '
-                                  'the rider is on the way.',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: context.colors.textHint,
+                                GestureDetector(
+                                  onTap:
+                                      () => context.push(
+                                        '/order/${order.id}/photos',
+                                        extra: order.pickupPhotoUrls,
+                                      ),
+                                  child: Text(
+                                    'View all →',
+                                    style: AppTextStyles.body.copyWith(
+                                      color: context.colors.brandBlue,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                          const SizedBox(height: 16),
+                        ],
 
-                      // Timeline
-                      _SectionHeader(title: 'TIMELINE'),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: context.colors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: context.colors.border,
-                            width: 0.5,
+                        // Pickup slot + selected address
+                        if (order.pickupSlot != null ||
+                            order.address != null) ...[
+                          _SectionHeader(title: 'PICKUP'),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: context.colors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: context.colors.border,
+                                width: 0.5,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (order.pickupSlot != null)
+                                  _PickupRow(
+                                    icon: Icons.schedule_rounded,
+                                    label: 'Time slot',
+                                    value: order.pickupSlot!.displayFull,
+                                    onChange:
+                                        _canReschedule
+                                            ? () => showReschedulePickupSheet(
+                                              context,
+                                              orderId: order.id,
+                                            )
+                                            : null,
+                                  ),
+                                if (order.pickupSlot != null &&
+                                    order.address != null)
+                                  const SizedBox(height: 12),
+                                if (order.address != null)
+                                  _PickupRow(
+                                    icon: Icons.location_on_outlined,
+                                    label: order.address!.label,
+                                    value: [
+                                          order.address!.addressLine1,
+                                          order.address!.addressLine2,
+                                          order.address!.city,
+                                          order.address!.pincode,
+                                        ]
+                                        .where(
+                                          (e) =>
+                                              e != null && e.trim().isNotEmpty,
+                                        )
+                                        .join(', '),
+                                    onChange:
+                                        _canReschedule
+                                            ? () => showChangeOrderAddressSheet(
+                                              context,
+                                              orderId: order.id,
+                                              currentAddressId:
+                                                  order.address!.id,
+                                            )
+                                            : null,
+                                  ),
+                                if (order.isGoldenHour &&
+                                    order.goldenHourCoins > 0) ...[
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.wb_sunny_outlined,
+                                        size: 16,
+                                        color: GoldTones.text(context),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Golden hour pickup · +${order.goldenHourCoins} coins on delivery',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: GoldTones.text(context),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                if (_canReschedule) ...[
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'You can change the time or address until '
+                                    'the rider is on the way.',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: context.colors.textHint,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Timeline
+                        _SectionHeader(title: 'TIMELINE'),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: context.colors.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: context.colors.border,
+                              width: 0.5,
+                            ),
+                          ),
+                          child: _OrderTimeline(order: order),
                         ),
-                        child: _OrderTimeline(order: order),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -988,6 +1025,17 @@ class _OrderDetailContent extends ConsumerWidget {
             ),
             // Item rows
             ...items.map((item) {
+              // Care level lines show the level badge and what it promises.
+              final hasLevel = item.careLevelCode != null;
+              final promise =
+                  hasLevel
+                      ? carePromiseFor(
+                        promise: item.carePromise,
+                        code: item.careLevelCode,
+                        promisedBy: order.promisedBy,
+                        turnaroundHours: order.careTurnaroundHours,
+                      )
+                      : null;
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -996,16 +1044,31 @@ class _OrderDetailContent extends ConsumerWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        // Care level lines show the level ("Shirt · Premium").
-                        item.careLevelCode != null &&
-                                (item.treatmentName ?? '').isNotEmpty
-                            ? '${item.garmentTypeName} · Ironing ${item.treatmentName}'
-                            : item.garmentTypeName,
-                        style: AppTextStyles.body.copyWith(
-                          fontSize: 13,
-                          color: AppColors.textPrimary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                item.garmentTypeName,
+                                style: AppTextStyles.body.copyWith(
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              if (hasLevel)
+                                CareLevelBadge(
+                                  code: item.careLevelCode,
+                                  name:
+                                      item.careLevelName ?? item.treatmentName,
+                                ),
+                            ],
+                          ),
+                          CarePromiseText(promise: promise),
+                        ],
                       ),
                     ),
                     Text(
@@ -1061,6 +1124,7 @@ class _OrderTimeline extends StatelessWidget {
   // / ready) when available.
   List<_TimelineEvent> get _events {
     final events = <_TimelineEvent>[];
+    final received = order.garmentsReceivedAt;
 
     if (order.deliveredAt != null) {
       events.add(
@@ -1105,6 +1169,20 @@ class _OrderTimeline extends StatelessWidget {
           label: label,
           date: order.processingStartedAt!,
           color: AppColors.primary,
+        ),
+      );
+    }
+
+    if (received != null) {
+      final n = order.garmentsReceivedCount;
+      events.add(
+        _TimelineEvent(
+          label:
+              n != null && n > 0
+                  ? 'We received your $n garment${n == 1 ? '' : 's'}'
+                  : 'We received your garments',
+          date: received,
+          color: AppColors.green,
         ),
       );
     }
@@ -1728,9 +1806,19 @@ class _OrderStatusHero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (order.hasPremiumCare && !cancelled) const PremiumCareChip(),
+            ],
           ),
           if (!cancelled) ...[
             const SizedBox(height: 10),

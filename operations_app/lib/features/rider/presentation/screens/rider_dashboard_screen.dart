@@ -621,9 +621,13 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       slotLine = '\u{26A1} Urgent · ASAP pickup';
     } else if (isAtFacility) {
       slotLine = 'Processing at facility';
+    } else if (!isPickup && job.order?.deliverySlot != null) {
+      // Delivery time agreed with the customer.
+      slotLine = deliverSlotLine(job.order!.deliverySlot!, DateTime.now());
     } else if (job.order?.isExpressDelivery == true) {
       slotLine = 'Express · priority';
-    } else if (job.order?.pickupSlotDisplay != null &&
+    } else if (isPickup &&
+        job.order?.pickupSlotDisplay != null &&
         job.order!.pickupSlotDisplay!.isNotEmpty) {
       slotLine = 'Slot ${job.order!.pickupSlotDisplay}';
     } else if (isPickup) {

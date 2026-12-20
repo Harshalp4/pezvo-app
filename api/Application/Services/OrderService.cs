@@ -381,6 +381,28 @@ public class OrderService : IOrderService
                     return Result<OrderDetailDto>.Failure("Pickup slot is full for the selected date.");
             }
 
+            // Optional delivery time chosen at booking (newer app builds).
+            // Same rules as changing it later: not before the clothes can be
+            // ready, and not a full slot.
+            if (request.DeliverySlotId.HasValue || request.DeliveryDate.HasValue)
+            {
+                if (!request.DeliverySlotId.HasValue || !request.DeliveryDate.HasValue)
+                    return Result<OrderDetailDto>.Failure("Please pick a delivery day and time.");
+                var deliverySlots = new DeliverySlots.DeliverySlotService(_context);
+                var probe = new Order
+                {
+                    Status = OrderStatus.Pending,
+                    PickupDate = isUrgent ? null : request.PickupDate,
+                    PickupSlotId = isUrgent ? null : request.PickupSlotId,
+                    CareTurnaroundHours = orderLevel?.TurnaroundHours,
+                    IsExpressDelivery = isExpressDelivery,
+                };
+                var earliest = await deliverySlots.EarliestReadyUtcAsync(probe);
+                var (_, deliveryError) = await deliverySlots.ValidateAsync(earliest, request.DeliveryDate.Value,
+                    request.DeliverySlotId.Value, null, staff: false);
+                if (deliveryError != null) return Result<OrderDetailDto>.Failure(deliveryError);
+            }
+
             // Golden hour is decided server-side from the same slot list the
             // customer was shown — never trusted from the client.
             var (goldenSlotId, goldenCoins) = request.PickupSlotId.HasValue && request.PickupDate.HasValue
@@ -400,6 +422,8 @@ public class OrderService : IOrderService
                 AddressId = request.AddressId,
                 PickupSlotId = request.PickupSlotId,
                 PickupDate = request.PickupDate,
+                DeliveryDate = request.DeliverySlotId.HasValue ? request.DeliveryDate : null,
+                DeliverySlotId = request.DeliveryDate.HasValue ? request.DeliverySlotId : null,
                 Status = OrderStatus.Pending,
                 SubTotal = subTotal,
                 CoinDiscount = coinDiscount,
@@ -977,8 +1001,16 @@ public class OrderService : IOrderService
         if (newStatus == OrderStatus.Delivered)
             await _rewards.OnOrderDeliveredAsync(order.Id);
 
-        await _safeNotify(order.UserId, "Order Update",
-            $"Your order {order.OrderNumber} status: {order.Status}", order.Id);
+        if (newStatus == OrderStatus.ReadyForDelivery)
+        {
+            // Ready: tell the customer when we're delivering, or ask them to pick a time.
+            var deliverySlot = order.DeliverySlotId is Guid dsId ? await _slotRepo.GetByIdAsync(dsId) : null;
+            var (readyTitle, readyBody) = DeliverySlots.DeliverySlotService.ReadyMessage(order, deliverySlot, now);
+            await _safeNotify(order.UserId, readyTitle, readyBody, order.Id);
+        }
+        else
+            await _safeNotify(order.UserId, "Order Update",
+                $"Your order {order.OrderNumber} status: {order.Status}", order.Id);
         await _safeFirestore(order.Id, order.Status.ToString());
 
         // When an order becomes Confirmed it is available for pickup but not yet

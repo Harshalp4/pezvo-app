@@ -7,6 +7,7 @@ import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/widgets/celebration.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/core/widgets/pezvo_button.dart';
+import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
 import 'package:pezvo_app/features/orders/presentation/providers/order_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart'
@@ -66,6 +67,10 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
         isUrgent
             ? 'Finding you the nearest rider…'
             : (slot != null ? '${slot.displayFull}' : 'Scheduled');
+
+    // Delivery window chosen at booking (newer servers only).
+    final deliveryText =
+        order is OrderDetailModel ? order.deliveryDisplay : null;
 
     final address = order?.address;
     final addressLabel = (address?.label as String?) ?? 'Pickup address';
@@ -165,6 +170,12 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                     _TicketRowData('🧺', servicesText, servicesSub),
                     if (careTitle != null)
                       _TicketRowData('✨', careTitle, careSub),
+                    if (deliveryText != null)
+                      _TicketRowData(
+                        '🚚',
+                        'Delivery $deliveryText',
+                        'You can change this from your order',
+                      ),
                   ],
                   payLabel:
                       isAwaitingCount

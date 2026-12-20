@@ -17,6 +17,7 @@ import 'core/services/app_update_gate.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/orders/presentation/providers/order_provider.dart';
 import 'core/config/api_env.dart';
 import 'core/widgets/api_switch.dart';
 import 'firebase_options.dart';
@@ -204,6 +205,9 @@ class _PezvoAppState extends ConsumerState<PezvoApp> {
     final router = ref.read(appRouterProvider);
     final orderId = message.data['orderId']?.trim();
     if (orderId != null && orderId.isNotEmpty) {
+      // The detail may be cached from earlier in the session: fetch it fresh
+      // so "Your clothes are ready" opens on the ready order.
+      ref.invalidate(orderDetailProvider(orderId));
       router.push('/order/$orderId/detail');
     } else {
       router.push('/profile/notifications');

@@ -115,11 +115,14 @@ public static class GarmentEndpoints
         // still at PickedUp this also completes facility intake (same rules as
         // accept-intake), so the legacy accept button isn't needed.
         g.MapPost("/orders/{id:guid}/garments/release", async (Guid id, ClaimsPrincipal user,
-            IGarmentService svc, IRealtimePusher pusher, IAzureBlobService blob) =>
+            IGarmentService svc, IRealtimePusher pusher, IAzureBlobService blob,
+            Pezvo.API.Application.Services.DeliverySlots.GarmentsReceivedNotifier receivedNotifier) =>
         {
             var r = await svc.ReleaseAsync(id, user.GetUserId());
             if (!r.IsSuccess) return Result<GarmentOrderDto>.Failure(r.Error!, r.StatusCode).ToResult();
             var (order, moved) = r.Value;
+            // Intake done: "We received your N garments" — once per order.
+            await receivedNotifier.NotifyOnceAsync(id);
             if (moved)
             {
                 _ = pusher.PushToUserAsync(await svc.OrderOwnerAsync(id), "OrderUpdated", new

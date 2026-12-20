@@ -1,3 +1,5 @@
+import 'package:pezvo_app/core/utils/slot_format.dart';
+
 class OrderModel {
   final String id;
   final String orderNumber;
@@ -21,6 +23,10 @@ class OrderModel {
   final String? careLevelCode;
   final String? careLevelName;
   final int? careTurnaroundHours;
+  // Delivery day ("2026-12-22") and window ("10:00 AM – 12:00 PM"), when
+  // chosen. Older servers send neither.
+  final String? deliveryDate;
+  final String? deliverySlotDisplay;
 
   const OrderModel({
     required this.id,
@@ -38,7 +44,20 @@ class OrderModel {
     this.careLevelCode,
     this.careLevelName,
     this.careTurnaroundHours,
+    this.deliveryDate,
+    this.deliverySlotDisplay,
   });
+
+  /// "Tomorrow · 10:00 AM – 12:00 PM" / "Mon 22 Dec", or null when no
+  /// delivery day is known.
+  String? get deliveryLabel {
+    final raw = deliveryDate?.trim();
+    final d = raw == null || raw.isEmpty ? null : DateTime.tryParse(raw);
+    if (d == null) return null;
+    final window = deliverySlotDisplay?.trim();
+    final day = friendlyDay(d);
+    return window == null || window.isEmpty ? day : '$day · $window';
+  }
 
   /// Same logic as [OrderDetailModel.effectiveStatus] — collapses the
   /// coarse "InProcess" bucket into the live facility sub-stage so the
@@ -98,6 +117,14 @@ class OrderModel {
       careLevelCode: json['careLevelCode'] as String?,
       careLevelName: json['careLevelName'] as String?,
       careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
+      deliveryDate:
+          json['deliveryDate'] is String
+              ? json['deliveryDate'] as String
+              : null,
+      deliverySlotDisplay:
+          json['deliverySlotDisplay'] is String
+              ? json['deliverySlotDisplay'] as String
+              : null,
     );
   }
 

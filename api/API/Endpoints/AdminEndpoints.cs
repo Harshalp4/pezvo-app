@@ -257,9 +257,13 @@ public static class AdminEndpoints
             return result.ToResult();
         });
 
-        group.MapGet("/orders/{id:guid}", async (Guid id, IAdminService adminService) =>
+        group.MapGet("/orders/{id:guid}", async (Guid id, IAdminService adminService,
+            Application.Services.DeliverySlots.CustomerOrderExtras extras) =>
         {
             var result = await adminService.GetOrderDetailForAdminAsync(id);
+            if (result.IsSuccess)
+                result = Application.DTOs.Common.Result<Application.DTOs.Order.OrderDetailDto>.Success(
+                    await extras.EnrichAsync(result.Value!));
             return result.ToResult();
         });
 

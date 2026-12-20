@@ -28,6 +28,12 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<Application.Services.Garments.IGarmentService, Application.Services.Garments.GarmentService>();
         services.AddScoped<ILookupService, LookupService>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<Application.Services.DeliverySlots.DeliverySlotService>();
+        services.AddScoped<Application.Services.DeliverySlots.CustomerOrderExtras>();
+        services.AddScoped<Application.Services.DeliverySlots.GarmentsReceivedNotifier>();
+        services.AddScoped<Application.Services.OwnerSummary.AttentionService>();
+        services.AddScoped<Application.Services.OwnerSummary.DailySummarySender>();
         services.AddScoped<OrderImportService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IRiderService, RiderService>();

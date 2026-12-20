@@ -240,6 +240,60 @@
         }
       </section>
 
+      <!-- Delivery time (customer picks in the app; staff can set it after a call) -->
+      <section class="card delivery">
+        <h2>Delivery time</h2>
+        @if (deliveryLabel(); as dl) {
+          <div class="d-value">🚚 {{ dl }}</div>
+        } @else {
+          <div class="d-value none">Not chosen yet</div>
+        }
+        @if (o().promisedBy; as pb) {
+          <div class="sub">Promised ready {{ pb | date:'d MMM, h:mm a' }}</div>
+        }
+        @if (o().status === 'ReadyForDelivery' && !deliveryLabel()) {
+          <div class="d-warn">Ready with no delivery time — call the customer.</div>
+        }
+        @if (canEditDelivery() && !editingSlot()) {
+          <button class="btn ghost sm" type="button" (click)="openSlotEditor()">{{ deliveryLabel() ? 'Change' : 'Set time' }}</button>
+        }
+        @if (editingSlot()) {
+          <div class="d-editor">
+            @if (!slotOptions() && !slotError()) { <div class="sub">Loading times…</div> }
+            @if (slotOptions(); as opts) {
+              <div class="d-days">
+                @for (d of opts.days; track d.date) {
+                  <button type="button" class="d-chip" [class.on]="slotDay() === d.date.slice(0, 10)" (click)="pickDay(d.date.slice(0, 10))">{{ d.label }}</button>
+                }
+              </div>
+              @if (slotDayObj(); as day) {
+                @if (day.slots.length === 0) { <div class="sub">No times left on this day.</div> }
+                <div class="d-slots">
+                  @for (s of day.slots; track s.id) {
+                    <button type="button" class="d-chip" [class.on]="slotId() === s.id" (click)="slotId.set(s.id)"
+                            [title]="s.isFull ? 'Full — you can still book it' : s.isTooEarly ? 'Before the clothes are due ready' : ''">
+                      {{ s.startTime }}–{{ s.endTime }}
+                      @if (s.isFull) { <span class="d-flag full">Full</span> }
+                      @if (s.isTooEarly) { <span class="d-flag early">Early</span> }
+                      @if (s.isEarliest) { <span class="d-flag best">Earliest</span> }
+                    </button>
+                  }
+                </div>
+              }
+            }
+            @if (slotError(); as e) { <div class="d-err">{{ e }}</div> }
+            <div class="d-actions">
+              <button class="btn primary sm" type="button" (click)="saveSlot()" [disabled]="slotSaving() || !slotId()">{{ slotSaving() ? 'Saving…' : 'Save' }}</button>
+              @if (deliveryLabel()) {
+                <button class="btn ghost sm" type="button" (click)="saveSlot(true)" [disabled]="slotSaving()">Remove</button>
+              }
+              <button class="btn ghost sm" type="button" (click)="editingSlot.set(false)" [disabled]="slotSaving()">Cancel</button>
+            </div>
+            <div class="sub">The customer gets a notification with the new time.</div>
+          </div>
+        }
+      </section>
+
       @if (o().facilityInfo; as fi) {
         <section class="card">
           <h2>Facility</h2>

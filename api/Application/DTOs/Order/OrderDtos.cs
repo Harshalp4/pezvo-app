@@ -24,7 +24,10 @@ public record CreateOrderRequest(
     string? CareLevel = null,
     // Service the order-level care level belongs to (rider-count orders).
     // Optional: the first service offering the level is used when missing.
-    Guid? CareServiceId = null);
+    Guid? CareServiceId = null,
+    // Optional delivery time (newer app builds). Old builds don't send it.
+    DateOnly? DeliveryDate = null,
+    Guid? DeliverySlotId = null);
 
 // CareLevel: "regular" | "premium" | "express" for services with care levels.
 // Omitted (older app builds) = the plain item price exactly as before.
@@ -90,7 +93,10 @@ public record OrderDto(
     decimal WalletDiscount = 0,
     string? AppliedCouponCode = null,
     string? CareLevelCode = null,
-    string? CareLevelName = null);
+    string? CareLevelName = null,
+    // Chosen delivery day and "10:00 AM – 12:00 PM" (null = not chosen yet).
+    DateOnly? DeliveryDate = null,
+    string? DeliverySlotDisplay = null);
 
 public record OrderDetailDto(
     Guid Id, string OrderNumber, string Status, string PaymentStatus,
@@ -146,13 +152,37 @@ public record OrderDetailDto(
     // turnaround) and its promised turnaround in hours.
     string? CareLevelCode = null,
     string? CareLevelName = null,
-    int? CareTurnaroundHours = null);
+    int? CareTurnaroundHours = null,
+    // ── Delivery time ──
+    // Chosen delivery day + slot (Date = delivery day). Null = not chosen.
+    DateOnly? DeliveryDate = null,
+    SlotDto? DeliverySlot = null,
+    // Customer may still pick / change it (until out for delivery).
+    bool CanChangeDeliverySlot = false,
+    // Earliest day the clothes can come back (null once it can't change).
+    DateOnly? EarliestDeliveryDate = null,
+    // When the clothes are promised ready (UTC); null before a pickup time exists.
+    DateTime? PromisedBy = null,
+    // ── Garments received at the shop ──
+    DateTime? GarmentsReceivedAt = null,
+    int? GarmentsReceivedCount = null,
+    // Tagged garments with signed photos (empty until the shop tags them).
+    List<CustomerGarmentDto>? Garments = null);
+
+// One tagged garment as the customer sees it.
+public record CustomerGarmentDto(
+    Guid Id, string PieceCode, string Label, string? ComponentLabel, string? Colour,
+    string? Description, string? CareNotes, string? ConditionNotes, string? CareLevelCode,
+    List<string> PhotoUrls);
 
 public record OrderItemDto(
     Guid Id, string ServiceName, string? GarmentTypeName,
     string? TreatmentName, decimal TreatmentMultiplier,
     int Quantity, decimal PricePerPiece, decimal Subtotal,
-    string? CareLevelCode = null);
+    string? CareLevelCode = null,
+    // "Premium" and its short promise ("Hand finish · …", "Ready by 6 PM").
+    string? CareLevelName = null,
+    string? CarePromise = null);
 
 // Date is contextual: in availability listings it's the queried date, in
 // order details it's the booked pickup date. Templates themselves are

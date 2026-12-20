@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pezvo_app/core/providers/app_config_provider.dart'
     show CareLevelPrompt;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pezvo_app/features/orders/domain/delivery_slots.dart';
 import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
 import 'package:pezvo_app/features/orders/domain/models/create_order_request.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_item_model.dart';
@@ -81,6 +82,15 @@ class CreateOrderFlowState {
   // Level of the order being repeated ("Same as last time: Premium").
   final String? lastTimeCareLevel;
 
+  // ─── Delivery time (optional) ──────────────────────────────────────────
+  // The delivery window sent with the order, and the GET /api/slots/delivery
+  // query it was picked for. Only sent while that query still matches the
+  // booking (see [deliveryChoiceFor]). [deliveryPicked]: the customer chose
+  // it themselves (else it's the "Earliest available" suggestion).
+  final DeliveryChoice? deliveryChoice;
+  final DeliveryOptionsQuery? deliveryChoiceQuery;
+  final bool deliveryPicked;
+
   const CreateOrderFlowState({
     this.selectedServices = const [],
     this.garmentCounts = const {},
@@ -101,6 +111,9 @@ class CreateOrderFlowState {
     this.ironingDeclined = false,
     this.careLevelAsked = false,
     this.lastTimeCareLevel,
+    this.deliveryChoice,
+    this.deliveryChoiceQuery,
+    this.deliveryPicked = false,
   });
 
   CreateOrderFlowState copyWith({
@@ -126,6 +139,10 @@ class CreateOrderFlowState {
     String? lastTimeCareLevel,
     bool clearSlot = false,
     bool clearAddress = false,
+    DeliveryChoice? deliveryChoice,
+    DeliveryOptionsQuery? deliveryChoiceQuery,
+    bool? deliveryPicked,
+    bool clearDelivery = false,
   }) {
     return CreateOrderFlowState(
       selectedServices: selectedServices ?? this.selectedServices,
@@ -148,8 +165,66 @@ class CreateOrderFlowState {
       ironingDeclined: ironingDeclined ?? this.ironingDeclined,
       careLevelAsked: careLevelAsked ?? this.careLevelAsked,
       lastTimeCareLevel: lastTimeCareLevel ?? this.lastTimeCareLevel,
+      deliveryChoice:
+          clearDelivery ? null : (deliveryChoice ?? this.deliveryChoice),
+      deliveryChoiceQuery:
+          clearDelivery
+              ? null
+              : (deliveryChoiceQuery ?? this.deliveryChoiceQuery),
+      deliveryPicked:
+          clearDelivery ? false : (deliveryPicked ?? this.deliveryPicked),
     );
   }
+
+  /// GET /api/slots/delivery inputs for this booking, or null until a
+  /// pickup time is chosen. [careService] is the service whose level covers
+  /// a booking without items; [standardHours] is the turnaround of lines
+  /// without their own hours; [today] is used for urgent (ASAP) pickups.
+  DeliveryOptionsQuery? deliveryQuery({
+    ServiceModel? careService,
+    int standardHours = 48,
+    DateTime? today,
+  }) {
+    final String pickupDate;
+    String? slotId;
+    if (isUrgent) {
+      final t = today ?? DateTime.now();
+      pickupDate =
+          '${t.year.toString().padLeft(4, '0')}-'
+          '${t.month.toString().padLeft(2, '0')}-'
+          '${t.day.toString().padLeft(2, '0')}';
+    } else {
+      final slot = selectedSlot;
+      if (slot == null || slot.date.isEmpty) return null;
+      pickupDate = slot.date;
+      slotId = slot.id;
+    }
+    final ironing = ironingService(careService);
+    final List<CareLevelModel> levels =
+        isSkippingItems
+            ? [
+              if (ironing != null && careLevelFor(ironing) != null)
+                careLevelFor(ironing)!,
+            ]
+            : [
+              for (final s in careServicesInCart)
+                if (careLevelFor(s) != null) careLevelFor(s)!,
+            ];
+    return DeliveryOptionsQuery(
+      pickupDate: pickupDate,
+      pickupSlotId: slotId,
+      careLevel: deliveryCareLevelOf([
+        for (final l in levels) (code: l.code, hours: l.turnaroundHours),
+      ], standardHours: standardHours),
+      express: effectiveExpress,
+      urgent: isUrgent,
+    );
+  }
+
+  /// The delivery window to send for [query]: the stored choice only when it
+  /// was picked for exactly this booking (pickup time, level, express).
+  DeliveryChoice? deliveryChoiceFor(DeliveryOptionsQuery? query) =>
+      query != null && query == deliveryChoiceQuery ? deliveryChoice : null;
 
   // ─── Computed values ──────────────────────────────────────────────────────
 
@@ -812,6 +887,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     ServiceModel? careService,
     bool studentVerified = false,
     bool? couponOverStudent,
+    int deliveryStandardHours = 48,
   }) {
     if (state.selectedAddress == null) {
       throw StateError('No address selected');
@@ -848,7 +924,46 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       acceptedTermsVersion: acceptedTermsVersion,
       careLevel: pickupLevel?.code,
       careServiceId: pickupLevel == null ? null : ironing!.id,
+      // Delivery window: only when it was picked for this exact booking (a
+      // stale one, e.g. from before the pickup time changed, isn't sent).
+      delivery: state.deliveryChoiceFor(
+        state.deliveryQuery(
+          careService: careService,
+          standardHours: deliveryStandardHours,
+        ),
+      ),
     );
+  }
+
+  /// Stores the delivery window for [query]. [userPicked]: the customer
+  /// chose it (kept while still offered); else it's the suggestion.
+  void setDeliveryChoice(
+    DeliveryChoice? choice, {
+    required DeliveryOptionsQuery query,
+    bool userPicked = false,
+  }) {
+    if (choice == null) {
+      clearDeliveryChoice();
+      return;
+    }
+    if (choice == state.deliveryChoice &&
+        query == state.deliveryChoiceQuery &&
+        userPicked == state.deliveryPicked) {
+      return;
+    }
+    state = state.copyWith(
+      deliveryChoice: choice,
+      deliveryChoiceQuery: query,
+      deliveryPicked: userPicked,
+    );
+  }
+
+  /// Book without a delivery window (options failed or none offered).
+  void clearDeliveryChoice() {
+    if (state.deliveryChoice == null && state.deliveryChoiceQuery == null) {
+      return;
+    }
+    state = state.copyWith(clearDelivery: true);
   }
 
   /// Pre-fills the basket (services + garment counts) from a past order so the

@@ -95,7 +95,27 @@ class OpsSlot {
     final d = _day()!;
     return '${d.day} ${_months[d.month - 1]} $timeLabel';
   }
+
+  /// "Today", "Tomorrow", "Yesterday" or "Mon 22 Dec". Null when undated.
+  String? dayLabel(DateTime now) {
+    final d = _day();
+    if (d == null) return null;
+    final off = dayOffset(now);
+    if (off == 0) return 'Today';
+    if (off == 1) return 'Tomorrow';
+    if (off == -1) return 'Yesterday';
+    return '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+  }
+
+  /// Day and time for a card line: "Mon 22 Dec · 10 AM–12 PM",
+  /// "Tomorrow · 8–10 AM" (time only when undated).
+  String fullLabel(DateTime now) {
+    final day = dayLabel(now);
+    return day == null ? timeLabel : '$day · $timeLabel';
+  }
 }
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',

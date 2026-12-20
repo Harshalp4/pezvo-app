@@ -846,7 +846,9 @@ class _OperatorDashboardScreenState
     }
     if (o.step == OperatorStep.deliver) {
       return (
-        'Out for delivery',
+        o.deliverySlot != null
+            ? 'Out for delivery · ${o.deliverySlot!.fullLabel(DateTime.now())}'
+            : 'Out for delivery',
         AppColors.purple,
         Icons.local_shipping_outlined,
       );
@@ -860,7 +862,9 @@ class _OperatorDashboardScreenState
     }
     if (o.step == OperatorStep.takeForDelivery) {
       return (
-        'Ready · take out for delivery',
+        o.deliverySlot != null
+            ? 'Ready · deliver ${o.deliverySlot!.fullLabel(DateTime.now())}'
+            : 'Ready · take out for delivery',
         AppColors.green,
         Icons.check_circle_outline_rounded,
       );

@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { OrdersService, OrderDetail, OrderGarments, GarmentPiece } from './orders.service';
+import { OrdersService, OrderDetail, OrderGarments, GarmentPiece, DeliverySlotOptions, DeliveryDay } from './orders.service';
 import { statusLabel, statusColor, ORDER_TIMELINE_STEPS } from '../../shared/order-status';
 
 interface TimelineEntry {
@@ -24,6 +24,33 @@ export class OrderDetailComponent implements OnInit {
   loading = signal(true);
   error = signal<string | null>(null);
   garments = signal<OrderGarments | null>(null);
+
+  // Delivery time editor
+  slotOptions = signal<DeliverySlotOptions | null>(null);
+  editingSlot = signal(false);
+  slotDay = signal<string | null>(null);
+  slotId = signal<string | null>(null);
+  slotSaving = signal(false);
+  slotError = signal<string | null>(null);
+
+  slotDayObj = computed<DeliveryDay | null>(
+    () => this.slotOptions()?.days.find((d) => d.date === this.slotDay()) ?? null
+  );
+
+  /** "Mon 22 Dec · 10:00 – 12:00", or null when none chosen. */
+  deliveryLabel = computed<string | null>(() => {
+    const o = this.order();
+    const s = o?.deliverySlot;
+    if (!o?.deliveryDate || !s) return null;
+    const d = new Date(o.deliveryDate + 'T00:00:00');
+    const day = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    return `${day} · ${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`;
+  });
+
+  canEditDelivery = computed<boolean>(() => {
+    const st = this.order()?.status;
+    return !!st && st !== 'Delivered' && st !== 'Cancelled';
+  });
 
   /** Non-null accessor for use in templates where we've already guarded on order(). */
   o = computed<OrderDetail>(() => this.order()!);
@@ -63,6 +90,52 @@ export class OrderDetailComponent implements OnInit {
       error: (err) => {
         this.error.set(err?.error?.message || 'Failed to load order');
         this.loading.set(false);
+      },
+    });
+  }
+
+  openSlotEditor(): void {
+    const o = this.order();
+    if (!o) return;
+    this.editingSlot.set(true);
+    this.slotError.set(null);
+    this.slotOptions.set(null);
+    this.ordersService.deliverySlots(o.id).subscribe({
+      next: (opts) => {
+        this.slotOptions.set(opts);
+        const day = opts.selectedDate ?? opts.suggested?.date ?? opts.days.find((d) => d.slots.length)?.date ?? null;
+        this.slotDay.set(day ? day.slice(0, 10) : null);
+        this.slotId.set(opts.selectedSlotId ?? opts.suggested?.slotId ?? null);
+      },
+      error: (err) => this.slotError.set(err?.error?.message || 'Could not load delivery times'),
+    });
+  }
+
+  pickDay(date: string): void {
+    this.slotDay.set(date);
+    this.slotId.set(null);
+  }
+
+  saveSlot(clear = false): void {
+    const o = this.order();
+    if (!o) return;
+    const day = clear ? null : this.slotDay();
+    const id = clear ? null : this.slotId();
+    if (!clear && (!day || !id)) {
+      this.slotError.set('Pick a day and a time.');
+      return;
+    }
+    this.slotSaving.set(true);
+    this.slotError.set(null);
+    this.ordersService.setDeliverySlot(o.id, day, id).subscribe({
+      next: (updated) => {
+        this.order.set({ ...o, ...updated });
+        this.slotSaving.set(false);
+        this.editingSlot.set(false);
+      },
+      error: (err) => {
+        this.slotError.set(err?.error?.message || 'Could not save the delivery time');
+        this.slotSaving.set(false);
       },
     });
   }
