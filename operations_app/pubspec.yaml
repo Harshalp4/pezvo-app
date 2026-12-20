@@ -1,7 +1,7 @@
 name: pezvo_operations
 description: Pezvo Operations - Rider & Facility Staff App
 publish_to: 'none'
-version: 1.0.5+6
+version: 1.0.6+7
 
 environment:
   sdk: ^3.8.0
