@@ -104,6 +104,20 @@ public static class UserEndpoints
             return result.ToResult();
         });
 
+        // POST /api/users/me/test-alert — ops app "Test alarm". Sends the SAME
+        // data-only, high-priority FCM job message as a real new-job push
+        // (shared builder in NotificationService), but only to the caller's
+        // own registered device(s). Staff roles only.
+        // 200 → { sent, failed, reasons[], message } from Firebase's per-token
+        // results; 400 when this user has no registered device.
+        group.MapPost("/me/test-alert", async (ClaimsPrincipal user, INotificationService notifications) =>
+        {
+            var result = await notifications.SendTestJobAlertAsync(user.GetUserId());
+            if (result.Sent == 0 && result.Failed == 0)
+                return Results.BadRequest(ApiResponse.Fail(result.Message));
+            return Results.Ok(ApiResponse<TestAlertResult>.Ok(result));
+        }).RequireAuthorization(p => p.RequireRole("Rider", "Operator", "FacilityStaff", "Admin"));
+
         // Account deletion (App Store Guideline 5.1.1(v) + DPDP/GDPR): permanently
         // anonymises the caller's account and blocks future login.
         group.MapDelete("/me", async (ClaimsPrincipal user, IUserService userService) =>

@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Application.Services.Garments;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
@@ -54,6 +55,7 @@ public static class FacilityEndpoints
         // from PickedUp through ReadyForDelivery (i.e. in the four-bucket flow).
         group.MapGet("/orders", async (
             IRepository<Order> orderRepo,
+            IRepository<ServiceZone> zoneRepo,
             string? storeId,
             string? date,
             string? status) =>
@@ -132,7 +134,11 @@ public static class FacilityEndpoints
                 .Take(200)
                 .ToListAsync();
 
-            var list = orders.Select(o => (object)new
+            var zones = await zoneRepo.Query().AsNoTracking().ToListAsync();
+            var list = orders.Select(o =>
+            {
+                var tags = OrderListTags.For(o, zones);
+                return (object)new
             {
                 id = o.Id,
                 orderNumber = o.OrderNumber,
@@ -155,9 +161,20 @@ public static class FacilityEndpoints
                 outForDeliveryAt = o.OutForDeliveryAt,
                 deliveredAt = o.DeliveredAt,
                 pickupDate = o.PickupDate,
+                // 24-hour "HH:mm-HH:mm" (was 12-hour "hh", which showed a
+                // 2–4 PM slot as "02:00-04:00").
                 pickupSlot = o.PickupSlot == null ? null
-                    : $"{o.PickupSlot.StartTime:hh\\:mm}-{o.PickupSlot.EndTime:hh\\:mm}",
+                    : $"{o.PickupSlot.StartTime:HH\\:mm}-{o.PickupSlot.EndTime:HH\\:mm}",
+                // Same plain slot values as the rider job list.
+                pickupStart = o.PickupSlot?.StartTime.ToString("HH:mm"),
+                pickupEnd = o.PickupSlot?.EndTime.ToString("HH:mm"),
                 pincode = o.Address?.Pincode,
+                // Ops list tags: AREA filter, care kind for card styling and
+                // sorting, "N of M premium".
+                area = tags.Area,
+                careKind = tags.CareKind,
+                premiumItemCount = tags.PremiumItemCount,
+                totalItemCount = tags.TotalItemCount,
                 hasShoeItems = false,
                 specialInstructions = o.SpecialInstructions,
                 facilityNotes = o.FacilityNotes,
@@ -170,6 +187,7 @@ public static class FacilityEndpoints
                 isUrgent = o.IsUrgent,
                 isGoldenHour = o.IsGoldenHour,
                 goldenHourCoins = o.GoldenHourCoins,
+            };
             }).ToList();
 
             return Result<List<object>>.Success(list).ToResult();
@@ -1153,10 +1171,11 @@ public static class FacilityEndpoints
         {
             var slot = order.PickupSlot;
             pickupSlotDisplay = order.PickupDate.HasValue
-                ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}"
-                : $"{slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}";
+                ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}"
+                : $"{slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}";
         }
 
+        var detailTags = OrderListTags.For(order, (ServiceZone?)null);
         var timeline = new List<object>();
         void AddIf(DateTime? ts, string status, string? note = null)
         {
@@ -1214,6 +1233,10 @@ public static class FacilityEndpoints
             careLevelCode = order.CareLevelCode,
             careLevelName = order.CareLevelName,
             careTurnaroundHours = order.CareTurnaroundHours,
+            // Whole-order care look + "N of M premium" (same as the board list).
+            careKind = detailTags.CareKind,
+            premiumItemCount = detailTags.PremiumItemCount,
+            totalItemCount = detailTags.TotalItemCount,
             isUrgent = order.IsUrgent,
             garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0,
             isAwaitingCount = order.IsAwaitingCount,

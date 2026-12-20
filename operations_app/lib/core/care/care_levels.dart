@@ -308,3 +308,80 @@ Map<String, dynamic> careItemPayload({
     'careLevel': ?level,
   };
 }
+
+// ── Whole-order care kind (card look + sort) ───────────────────────────────
+
+/// How an order looks in ops lists: Regular (plain card), Premium (gold) or
+/// Express (orange). Mirrors the API's `careKind` (OrderCareKind.Compute).
+enum CareKind { regular, premium, express }
+
+/// "premium" -> [CareKind.premium]; null for blank/unknown (older API).
+CareKind? parseCareKind(dynamic v) {
+  switch (v?.toString().trim().toLowerCase()) {
+    case 'regular':
+      return CareKind.regular;
+    case 'premium':
+      return CareKind.premium;
+    case 'express':
+    case 'premium_express':
+      return CareKind.express;
+    default:
+      return null;
+  }
+}
+
+/// The ONE rule for an order's care kind:
+///   Express  if express delivery or any line is express;
+///   Premium  if any line is premium;
+///   Regular  otherwise.
+/// Before the items are counted (no lines yet) the order's booked level
+/// decides. When the API already sent [apiCareKind] it wins (same rule, but
+/// the server sees every line); express delivery always means Express.
+CareKind computeCareKind({
+  dynamic apiCareKind,
+  bool isExpressDelivery = false,
+  String? orderLevel,
+  Iterable<String?> lineLevels = const [],
+}) {
+  if (isExpressDelivery) return CareKind.express;
+  final fromApi = parseCareKind(apiCareKind);
+  if (fromApi != null) return fromApi;
+  final lines = [for (final l in lineLevels) normalizeCareLevelCode(l)];
+  if (lines.contains('express')) return CareKind.express;
+  if (lines.contains('premium')) return CareKind.premium;
+  if (lines.whereType<String>().isEmpty) {
+    final booked = normalizeCareLevelCode(orderLevel);
+    if (booked == 'express') return CareKind.express;
+    if (booked == 'premium') return CareKind.premium;
+  }
+  return CareKind.regular;
+}
+
+/// Sort rank: Express first, then Premium, then Regular.
+int careKindRank(CareKind k) => switch (k) {
+      CareKind.express => 0,
+      CareKind.premium => 1,
+      CareKind.regular => 2,
+    };
+
+/// Premium or Express (Express is "Premium Express": premium handling too).
+bool isPremiumCare(CareKind k) => k != CareKind.regular;
+
+/// Where a handling cue is shown.
+enum CareCueFor { riderPickup, riderDelivery, shop }
+
+/// Short handling instruction for premium/express orders; null for Regular.
+String? careHandlingCue(CareKind k, CareCueFor where) {
+  if (k == CareKind.regular) return null;
+  return switch (where) {
+    CareCueFor.riderPickup => "Use garment bag · hang, don't fold",
+    CareCueFor.riderDelivery => 'Premium delivery · handle with care',
+    CareCueFor.shop => 'Hand finish · separate rack',
+  };
+}
+
+/// "3 of 5 premium" when counts are known, else null.
+String? premiumCountLine(int premiumCount, int totalCount) {
+  if (premiumCount <= 0 || totalCount <= 0) return null;
+  return '$premiumCount of $totalCount premium';
+}

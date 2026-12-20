@@ -6,7 +6,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
+import 'package:pezvo_operations/core/router/app_router.dart';
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/services/local_notifications_service.dart';
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
@@ -18,6 +21,10 @@ class IncomingAlertArgs {
   final String? address; // full pickup address (where to go)
   final int? itemCount; // number of garments (what to expect)
   final bool urgent;
+  // "regular" | "premium" | "express" (null on older pushes).
+  final String? careKind;
+  // Alarm self-test (fake order): buttons just go home.
+  final bool isTest;
   const IncomingAlertArgs({
     this.orderId,
     this.orderNumber,
@@ -25,6 +32,8 @@ class IncomingAlertArgs {
     this.address,
     this.itemCount,
     this.urgent = true,
+    this.careKind,
+    this.isTest = false,
   });
 }
 
@@ -63,6 +72,10 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
   void _onTheWay() {
     _stopAndClose();
     final auth = ref.read(authProvider);
+    if (widget.args.isTest) {
+      context.go(homeRouteForRole(auth.role));
+      return;
+    }
     // Route to the pickup pool so the rider/operator can grab/start it.
     if (auth.isOperator) {
       context.go('/operator/dashboard');
@@ -130,8 +143,19 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
   @override
   Widget build(BuildContext context) {
     final urgent = widget.args.urgent;
-    final accent = urgent ? const Color(0xFFEF4444) : AppColors.primary;
-    final title = urgent ? '⚡ URGENT pickup' : 'New pickup';
+    final care = parseCareKind(widget.args.careKind) ?? CareKind.regular;
+    final accent = care == CareKind.express
+        ? CareKindColors.orange
+        : care == CareKind.premium
+            ? CareKindColors.gold
+            : (urgent ? const Color(0xFFEF4444) : AppColors.primary);
+    final title = widget.args.isTest
+        ? 'Test alarm'
+        : switch (care) {
+            CareKind.express => '⚡ EXPRESS pickup',
+            CareKind.premium => '★ PREMIUM pickup',
+            CareKind.regular => urgent ? '⚡ URGENT pickup' : 'New pickup',
+          };
     final area = widget.args.area;
     final orderNo = widget.args.orderNumber;
     // Prefer the full address; fall back to the area/locality.
@@ -168,6 +192,10 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                   ),
                 ),
                 const SizedBox(height: 34),
+                if (care != CareKind.regular) ...[
+                  CareKindChip(kind: care, large: true),
+                  const SizedBox(height: 10),
+                ],
                 Text(title,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
@@ -198,6 +226,11 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                         if (where.isNotEmpty) const SizedBox(height: 12),
                         _alertInfoRow(Icons.checkroom_rounded,
                             '$items ${items == 1 ? 'item' : 'items'} to collect', accent),
+                      ],
+                      if (care != CareKind.regular) ...[
+                        if (where.isNotEmpty || items > 0) const SizedBox(height: 12),
+                        _alertInfoRow(Icons.checkroom_rounded,
+                            careHandlingCue(care, CareCueFor.riderPickup)!, accent),
                       ],
                       if (orderNo != null && orderNo.isNotEmpty) ...[
                         if (where.isNotEmpty || items > 0) const SizedBox(height: 12),

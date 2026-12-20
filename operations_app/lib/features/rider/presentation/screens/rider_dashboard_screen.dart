@@ -12,7 +12,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/services/battery_exemption.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
+import 'package:pezvo_operations/core/widgets/ops_filter_bar.dart';
+import 'package:pezvo_operations/features/rider/domain/rider_job_tags.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
 import 'package:pezvo_operations/core/services/local_notifications_service.dart';
@@ -104,11 +108,17 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       // trace in the notification shade.
       LocalNotificationsService.instance.showJobAlert(
         isUrgent: urgent,
-        title: urgent ? '⚡ URGENT pickup available' : 'New pickup available',
+        title: LocalNotificationsService.jobAlertTitle(
+          urgent: urgent,
+          careKind: notification['careKind']?.toString(),
+        ),
         body: urgent
             ? '${area ?? 'A customer'} needs a pickup now — accept before someone else does.'
             : 'Order ${orderNumber ?? ''} is ready to pick up.',
         orderId: orderId,
+        orderNumber: orderNumber,
+        area: area,
+        careKind: notification['careKind']?.toString(),
       );
       // Urgent: take over the screen with the incoming-call alert (it owns the
       // looping siren + can only be cleared by a button). For a normal pickup
@@ -121,6 +131,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 area: area,
                 address: notification['address'] as String?,
                 itemCount: (notification['itemCount'] as num?)?.toInt(),
+                careKind: notification['careKind']?.toString(),
                 urgent: true));
       }
       return;
@@ -212,14 +223,30 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
         activeList = all;
     }
 
-    // Urgent first, then newest first (order number PZV-YYYYMMDD-NNNN sorts
+    // Express first, then Premium, then by pickup slot; then urgent first,
+    // then newest first (order number PZV-YYYYMMDD-NNNN sorts
     // chronologically, so a descending compare = most recent on top).
-    activeList.sort((a, b) {
-      final ua = a.job.order?.isUrgent == true ? 1 : 0;
-      final ub = b.job.order?.isUrgent == true ? 1 : 0;
-      if (ua != ub) return ub - ua;
-      return (b.job.order?.orderNumber ?? '').compareTo(a.job.order?.orderNumber ?? '');
-    });
+    final now = DateTime.now();
+    final filter = ref.watch(riderJobFilterProvider);
+    final filterOptions = buildOpsFilterOptions(
+      activeList,
+      _tagsOf,
+      filter,
+      now,
+      premiumChip: CareFilter.premiumOrExpress,
+    );
+    final shownList = sortOps(
+      applyOpsFilter(activeList, _tagsOf, filter, now),
+      _tagsOf,
+      now,
+      then: (a, b) {
+        final ua = a.job.order?.isUrgent == true ? 1 : 0;
+        final ub = b.job.order?.isUrgent == true ? 1 : 0;
+        if (ua != ub) return ub - ua;
+        return (b.job.order?.orderNumber ?? '')
+            .compareTo(a.job.order?.orderNumber ?? '');
+      },
+    );
 
     final cols = PezvoBreakpoints.cardColumns(context);
 
@@ -249,6 +276,13 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 activeIndex: _tabIndex,
                 onTap: (i) => setState(() => _tabIndex = i),
               ),
+              if (activeList.isNotEmpty || filter.isActive)
+                RiderFilterBar(
+                  options: filterOptions,
+                  filter: filter,
+                  onChanged: (f) =>
+                      ref.read(riderJobFilterProvider.notifier).state = f,
+                ),
               if (state.isLoading && state.jobs == null)
                 const Padding(
                   padding: EdgeInsets.only(top: 40),
@@ -266,14 +300,71 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 _offline()
               else if (activeList.isEmpty)
                 _empty(_emptyKind(_tabIndex, state.searchQuery))
+              else if (shownList.isEmpty)
+                _noFilterMatch()
               else
-                _jobList(activeList, cols),
+                for (final g in groupBySlot(shownList, _tagsOf, now)) ...[
+                  _slotHeading(g),
+                  _jobList(g.items, cols),
+                ],
             ],
           ),
         ),
       ),
     );
   }
+
+  static OpsTags _tagsOf(_TaggedJob t) => riderJobTags(t.job, t.type);
+
+  /// "2–4 PM · NOW · 4 JOBS" heading above each slot group.
+  Widget _slotHeading(SlotGroup<_TaggedJob> g) {
+    final color = switch (g.kind) {
+      SlotGroupKind.now => PezvoTokens.primary,
+      SlotGroupKind.late => PezvoTokens.red,
+      _ => AppColors.textSecondary,
+    };
+    return Padding(
+      key: ValueKey('slot-group-${g.kind.name}-${g.slot?.key ?? ''}'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Text(
+        g.title,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _noFilterMatch() => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
+        child: Column(
+          children: [
+            Icon(Icons.filter_alt_off_outlined,
+                size: 40, color: AppColors.textHint),
+            const SizedBox(height: 10),
+            Text(
+              'No jobs match these filters',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton(
+                onPressed: () => ref.read(riderJobFilterProvider.notifier).state =
+                    const OpsListFilter(),
+                child: const Text('Clear filters'),
+              ),
+            ),
+          ],
+        ),
+      );
 
   /// Renders the job cards either as a vertical list (phone, 1 col) or a
   /// responsive grid (tablet, 2-3 cols).
@@ -509,7 +600,10 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
         ? 'At Facility'
         : (isPickup ? 'Pickup' : 'Delivery');
     final customer = job.customer?.name ?? 'Customer';
-    final city = job.address?.city ?? job.address?.addressLine1 ?? '';
+    final city = riderJobTags(job, type).area ??
+        job.address?.city ??
+        job.address?.addressLine1 ??
+        '';
     final subtitle = city.isEmpty ? customer : '$customer · $city';
 
     String slotLine;
@@ -570,9 +664,13 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
         ? PezvoChipColor.teal
         : (isReady ? PezvoChipColor.green : PezvoChipColor.purple);
 
-    final cardBorder = isScheduled
-        ? const BorderSide(color: PezvoTokens.primary, width: 2)
-        : null;
+    final tags = riderJobTags(job, type);
+    final care = tags.care;
+    // Premium gold / Express orange win over the "scheduled" teal border.
+    final cardBorder = CareKindColors.border(care) ??
+        (isScheduled
+            ? const BorderSide(color: PezvoTokens.primary, width: 2)
+            : null);
 
     // One clear next action + where the rider is in the job.
     final next = riderNextStep(job);
@@ -581,6 +679,7 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       margin: grid ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 0, 14, 10),
       padding: const EdgeInsets.all(16),
       border: cardBorder,
+      background: CareKindColors.tint(care),
       onTap: () {
         // The rider is acting on a job — silence the urgent siren.
         UrgentAlarmService.instance.stop();
@@ -643,19 +742,12 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                 const SizedBox(width: 6),
               ],
               PezvoChip(label: statusChipLabel, color: statusChipColor),
-              if (job.order?.careLevelCode != null) ...[
-                const SizedBox(width: 6),
-                CareLevelTag(code: job.order!.careLevelCode),
-              ] else if (job.order?.isExpressDelivery == true) ...[
-                const SizedBox(width: 6),
-                const PezvoChip(
-                  label: 'EXPRESS',
-                  color: PezvoChipColor.red,
-                  icon: Icons.bolt,
-                ),
-              ],
             ],
           ),
+          if (care != CareKind.regular) ...[
+            const SizedBox(height: 8),
+            CareKindChip(kind: care),
+          ],
           const SizedBox(height: 10),
 
           // Row 2: subtitle — customer · city
@@ -679,6 +771,12 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
               color: AppColors.textSecondary,
               fontWeight: FontWeight.w500,
             ),
+          ),
+          CareKindLines(
+            kind: care,
+            cueFor: riderCueFor(type),
+            premiumCount: tags.premiumCount,
+            totalCount: tags.totalCount,
           ),
           // Full pickup address + tap-to-call phone (useful for the leg).
           if ((job.address?.addressLine1 ?? '').isNotEmpty)

@@ -1,6 +1,7 @@
 namespace Pezvo.API.Application.Services;
 
 using AutoMapper;
+using FirebaseAdmin;
 using FirebaseAdmin.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
@@ -267,7 +268,7 @@ public class NotificationService : INotificationService
     // must never fail the order write.
     public async Task NotifyRidersOfNewJobAsync(
         Guid orderId, string orderNumber, bool isUrgent, string? area,
-        string? address = null, int itemCount = 0)
+        string? address = null, int itemCount = 0, string careKind = OrderCareKind.Regular)
     {
         try
         {
@@ -276,67 +277,21 @@ public class NotificationService : INotificationService
                     && (u.Role == UserRole.Rider || u.Role == UserRole.Operator)));
             if (tokens.Count == 0) return;
 
-            var title = isUrgent ? "⚡ URGENT pickup available" : "New pickup available";
-            var body = isUrgent
-                ? $"{area ?? "A customer"} needs a pickup now — accept before someone else does."
-                : $"Order {orderNumber}{(area != null ? $" · {area}" : "")} is ready to pick up.";
-            var channel = isUrgent ? "urgent_jobs" : "new_jobs";
+            var push = BuildNewJobPush(orderId, orderNumber, isUrgent, area, address, itemCount, careKind);
 
             for (var i = 0; i < tokens.Count; i += 500)
             {
                 var batch = tokens.Skip(i).Take(500).ToList();
                 try
                 {
-                    // Data payload — carries everything the ops app needs to
-                    // rebuild the incoming-call alert and deep-link to the job.
-                    var data = new Dictionary<string, string>
-                    {
-                        ["type"] = "NewJob",
-                        ["orderId"] = orderId.ToString(),
-                        ["orderNumber"] = orderNumber,
-                        ["urgent"] = isUrgent ? "true" : "false",
-                        ["channel"] = channel,
-                        ["area"] = area ?? "",
-                        ["address"] = address ?? "",
-                        ["itemCount"] = itemCount > 0 ? itemCount.ToString() : "",
-                        ["title"] = title,
-                        ["body"] = body,
-                    };
-
-                    var message = new MulticastMessage
-                    {
-                        Tokens = batch,
-                        Data = data,
-                        Android = new AndroidConfig
-                        {
-                            Priority = Priority.High,
-                            // Every job push is DATA-ONLY on Android: the OS draws
-                            // nothing itself and wakes the ops app, which raises a
-                            // full-screen alert that keeps ringing until a rider
-                            // taps it (like an incoming call), even when closed.
-                        },
-                        Apns = new ApnsConfig
-                        {
-                            Headers = new Dictionary<string, string>
-                            {
-                                ["apns-priority"] = "10",
-                            },
-                            Aps = new Aps
-                            {
-                                Sound = isUrgent ? "urgent_alert.caf" : "default",
-                                ContentAvailable = true,
-                            },
-                        },
-                    };
-
-                    var result = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
+                    var result = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(
+                        BuildJobMulticast(batch, push));
                     if (result.FailureCount > 0)
                     {
-                        var reasons = result.Responses.Where(r => !r.IsSuccess)
-                            .Select(r => r.Exception?.MessagingErrorCode?.ToString() ?? r.Exception?.Message ?? "unknown");
                         _logger.LogWarning(
                             "New-job FCM for order {OrderNumber}: {Ok} delivered to Google, {Failed} failed ({Reasons})",
-                            orderNumber, result.SuccessCount, result.FailureCount, string.Join(", ", reasons));
+                            orderNumber, result.SuccessCount, result.FailureCount,
+                            string.Join(", ", FailureReasons(result)));
                     }
                 }
                 catch (Exception ex)
@@ -346,14 +301,131 @@ public class NotificationService : INotificationService
             }
 
             _logger.LogInformation(
-                "New-job push ({Urgent}) sent to {Count} rider/operator devices for order {OrderNumber}",
-                isUrgent ? "urgent" : "normal", tokens.Count, orderNumber);
+                "New-job push ({Urgent}, {Care}) sent to {Count} rider/operator devices for order {OrderNumber}",
+                isUrgent ? "urgent" : "normal", push.CareKind, tokens.Count, orderNumber);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "NotifyRidersOfNewJobAsync failed for order {OrderId}", orderId);
         }
     }
+
+    /// <summary>
+    /// Alarm self-test from the ops app: the SAME data-only, high-priority job
+    /// message the real new-job push sends (same builder), but only to the
+    /// caller's own devices, titled "Test alarm" with order number "TEST".
+    /// </summary>
+    public async Task<TestAlertResult> SendTestJobAlertAsync(Guid userId)
+    {
+        var tokens = await TokensForAsync(_userRepo.Query().Where(u => u.Id == userId));
+        if (tokens.Count == 0)
+            return new TestAlertResult(0, 0, new List<string>(), NoDeviceMessage);
+        if (FirebaseApp.DefaultInstance == null)
+            return new TestAlertResult(0, tokens.Count, new List<string> { "push_not_configured" },
+                "Alerts aren't set up on the server yet. Tell the admin.");
+
+        var push = BuildNewJobPush(Guid.Empty, "TEST", isUrgent: false, area: "Test",
+            address: "This is only a test", itemCount: 0, careKind: OrderCareKind.Regular,
+            titleOverride: "Test alarm", isTest: true);
+        BatchResponse result;
+        try
+        {
+            result = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(
+                BuildJobMulticast(tokens, push));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Test alarm FCM failed for user {UserId}", userId);
+            return new TestAlertResult(0, tokens.Count, new List<string> { ex.Message },
+                "Couldn't send right now. Check the internet and try again.");
+        }
+        await PruneDeadTokensAsync(tokens, result);
+        var reasons = FailureReasons(result).ToList();
+        var message = result.SuccessCount > 0
+            ? "Sent. Your phone should ring in a few seconds."
+            : "Couldn't reach this device. Log out and in again, and allow notifications.";
+        return new TestAlertResult(result.SuccessCount, result.FailureCount, reasons, message);
+    }
+
+    public const string NoDeviceMessage =
+        "This device isn't registered for alerts yet. Log out and in again, and allow notifications.";
+
+    /// <summary>Title, body, channel and data of a new-job push. Shared by the real push and the self-test.</summary>
+    public record JobPush(string Title, string Body, string Channel, bool Loud, string CareKind,
+        Dictionary<string, string> Data);
+
+    /// <summary>
+    /// Builds the new-job push. Premium/Express jobs lead with "★ PREMIUM
+    /// pickup" / "⚡ EXPRESS pickup"; otherwise the existing urgent/normal
+    /// wording. Urgent and Express jobs ride the loud "urgent_jobs" channel.
+    /// </summary>
+    public static JobPush BuildNewJobPush(
+        Guid orderId, string orderNumber, bool isUrgent, string? area, string? address,
+        int itemCount, string careKind, string? titleOverride = null, bool isTest = false)
+    {
+        var care = careKind is OrderCareKind.Express or OrderCareKind.Premium ? careKind : OrderCareKind.Regular;
+        var title = titleOverride ?? care switch
+        {
+            OrderCareKind.Express => isUrgent ? "⚡ EXPRESS pickup · URGENT" : "⚡ EXPRESS pickup available",
+            OrderCareKind.Premium => isUrgent ? "★ PREMIUM pickup · URGENT" : "★ PREMIUM pickup available",
+            _ => isUrgent ? "⚡ URGENT pickup available" : "New pickup available",
+        };
+        var body = isUrgent
+            ? $"{area ?? "A customer"} needs a pickup now — accept before someone else does."
+            : $"Order {orderNumber}{(area != null ? $" · {area}" : "")} is ready to pick up.";
+        if (isTest) body = "Test alarm. If you hear this, new job alerts will ring on this phone.";
+        var loud = isUrgent || care == OrderCareKind.Express;
+        var channel = loud ? "urgent_jobs" : "new_jobs";
+
+        // Data payload — carries everything the ops app needs to rebuild the
+        // incoming-call alert and deep-link to the job.
+        var data = new Dictionary<string, string>
+        {
+            ["type"] = "NewJob",
+            ["orderId"] = orderId.ToString(),
+            ["orderNumber"] = orderNumber,
+            ["urgent"] = isUrgent ? "true" : "false",
+            ["channel"] = channel,
+            ["area"] = area ?? "",
+            ["address"] = address ?? "",
+            ["itemCount"] = itemCount > 0 ? itemCount.ToString() : "",
+            ["careKind"] = care,
+            ["title"] = title,
+            ["body"] = body,
+        };
+        if (isTest) data["test"] = "true";
+        return new JobPush(title, body, channel, loud, care, data);
+    }
+
+    private static MulticastMessage BuildJobMulticast(List<string> tokens, JobPush push) => new()
+    {
+        Tokens = tokens,
+        Data = push.Data,
+        Android = new AndroidConfig
+        {
+            Priority = Priority.High,
+            // Every job push is DATA-ONLY on Android: the OS draws nothing
+            // itself and wakes the ops app, which raises a full-screen alert
+            // that keeps ringing until a rider taps it (like an incoming
+            // call), even when closed.
+        },
+        Apns = new ApnsConfig
+        {
+            Headers = new Dictionary<string, string>
+            {
+                ["apns-priority"] = "10",
+            },
+            Aps = new Aps
+            {
+                Sound = push.Loud ? "urgent_alert.caf" : "default",
+                ContentAvailable = true,
+            },
+        },
+    };
+
+    private static IEnumerable<string> FailureReasons(BatchResponse result) =>
+        result.Responses.Where(r => !r.IsSuccess)
+            .Select(r => r.Exception?.MessagingErrorCode?.ToString() ?? r.Exception?.Message ?? "unknown");
 
     /// <summary>
     /// Pickup reminder for the scheduler. Targets the assigned rider's user when

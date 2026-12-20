@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
@@ -141,3 +142,7 @@ final facilityStatsProvider =
   final repository = ref.watch(facilityRepositoryProvider);
   return repository.getStats();
 });
+
+/// Shop board SLOT / AREA / CARE chips. Kept for as long as the app runs.
+final shopBoardFilterProvider =
+    StateProvider<OpsListFilter>((ref) => const OpsListFilter());

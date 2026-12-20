@@ -46,7 +46,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       title: (data['title'] as String?)?.isNotEmpty == true
           ? data['title'] as String
           : (message.notification?.title ??
-              (isUrgent ? '⚡ URGENT pickup available' : 'New pickup available')),
+              LocalNotificationsService.jobAlertTitle(
+                  urgent: isUrgent, careKind: data['careKind'] as String?)),
       body: (data['body'] as String?)?.isNotEmpty == true
           ? data['body'] as String
           : (message.notification?.body ??
@@ -58,6 +59,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       area: data['area'] as String?,
       address: data['address'] as String?,
       itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
+      careKind: data['careKind'] as String?,
+      isTest: data['test'] == 'true',
     );
   } catch (e) {
     dev.log('[FCM] background handler skipped: $e', name: 'FCM');
@@ -149,7 +152,8 @@ class FcmService {
           title: (data['title'] as String?)?.isNotEmpty == true
               ? data['title'] as String
               : (message.notification?.title ??
-                  (isUrgent ? '⚡ URGENT pickup available' : 'New pickup available')),
+                  LocalNotificationsService.jobAlertTitle(
+                      urgent: isUrgent, careKind: data['careKind'])),
           body: (data['body'] as String?)?.isNotEmpty == true
               ? data['body'] as String
               : (message.notification?.body ?? 'Tap to view the job.'),
@@ -158,6 +162,8 @@ class FcmService {
           area: data['area'],
           address: data['address'],
           itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
+          careKind: data['careKind'],
+          isTest: data['test'] == 'true',
         );
       });
 

@@ -18,7 +18,10 @@ public interface INotificationService
     // available (Uber/Swiggy-style). Urgent jobs use the loud "urgent_jobs"
     // channel with a full-screen-capable priority; normal jobs use "new_jobs".
     // Fire-and-forget from the caller's perspective — never throws.
-    Task NotifyRidersOfNewJobAsync(Guid orderId, string orderNumber, bool isUrgent, string? area, string? address = null, int itemCount = 0);
+    Task NotifyRidersOfNewJobAsync(Guid orderId, string orderNumber, bool isUrgent, string? area, string? address = null, int itemCount = 0, string careKind = "regular");
+
+    // Alarm self-test: the same job push, only to the caller's own devices.
+    Task<TestAlertResult> SendTestJobAlertAsync(Guid userId);
 
     Task NotifyPickupReminderAsync(Guid orderId, string orderNumber, string? area, string title, string body, bool siren, Guid? assignedUserId);
 
@@ -28,5 +31,8 @@ public interface INotificationService
     Task<List<BroadcastHistoryDto>> GetBroadcastHistoryAsync();
     Task<Result<bool>> DeleteBroadcastAsync(DateTime sentAt, string title);
 }
+
+/// <summary>Firebase per-token outcome of an alarm self-test, plus a plain message for staff.</summary>
+public record TestAlertResult(int Sent, int Failed, List<string> Reasons, string Message);
 
 public record BroadcastHistoryDto(string Title, string Body, DateTime SentAt, int RecipientCount, int ReadCount);

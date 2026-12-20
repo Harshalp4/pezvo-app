@@ -14,6 +14,7 @@ public class RiderService : IRiderService
     private readonly IRepository<User> _userRepo;
     private readonly IRepository<OrderAssignment> _assignmentRepo;
     private readonly IRepository<Order> _orderRepo;
+    private readonly IRepository<ServiceZone> _zoneRepo;
     private readonly IFirestoreService _firestoreService;
     private readonly IAzureBlobService _blobService;
     private readonly IMapper _mapper;
@@ -38,11 +39,13 @@ public class RiderService : IRiderService
         IRepository<User> userRepo,
         IRepository<OrderAssignment> assignmentRepo,
         IRepository<Order> orderRepo,
+        IRepository<ServiceZone> zoneRepo,
         IFirestoreService firestoreService,
         IAzureBlobService blobService,
         IMapper mapper,
         IConfiguration config)
     {
+        _zoneRepo = zoneRepo;
         _riderRepo = riderRepo;
         _userRepo = userRepo;
         _assignmentRepo = assignmentRepo;
@@ -249,6 +252,7 @@ public class RiderService : IRiderService
             .OrderByDescending(a => a.AssignedAt)
             .ToListAsync();
 
+        _zones ??= await _zoneRepo.Query().AsNoTracking().ToListAsync();
         RiderAssignmentDto ToDto(OrderAssignment a) => BuildAssignmentDto(a);
 
         // Partition pickups by status on the server so the dashboard tabs
@@ -314,18 +318,23 @@ public class RiderService : IRiderService
         await _assignmentRepo.SaveChangesAsync();
     }
 
+    // Service zones (small table) for the AREA tag; loaded once per request.
+    private List<ServiceZone>? _zones;
+    private List<ServiceZone> Zones => _zones ??= _zoneRepo.Query().AsNoTracking().ToList();
+
     // Builds the rich DTO used by every rider-assignment response so shape stays in sync.
     private RiderAssignmentDto BuildAssignmentDto(OrderAssignment a)
     {
         var order = a.Order;
+        var tags = OrderListTags.For(order, Zones);
         var garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0;
         string? pickupSlotDisplay = null;
         if (order.PickupSlot != null)
         {
             var slot = order.PickupSlot;
             pickupSlotDisplay = order.PickupDate.HasValue
-                ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}"
-                : $"{slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}";
+                ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}"
+                : $"{slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}";
         }
 
         int? secondsRemaining = null;
@@ -375,7 +384,11 @@ public class RiderService : IRiderService
                 PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
                 CareLevelCode: order.CareLevelCode,
                 CareLevelName: order.CareLevelName,
-                CareTurnaroundHours: order.CareTurnaroundHours),
+                CareTurnaroundHours: order.CareTurnaroundHours,
+                Area: tags.Area,
+                CareKind: tags.CareKind,
+                PremiumItemCount: tags.PremiumItemCount,
+                TotalItemCount: tags.TotalItemCount),
             new RiderAssignmentCustomerDto(
                 order.User?.Name ?? "",
                 MaskPhone(order.User?.Phone ?? ""),

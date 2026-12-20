@@ -462,6 +462,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
+/// Public: home screen for a role (used when a test alarm is tapped).
+String homeRouteForRole(String? role) => _homeForRole(role);
+
 /// Landing route for an authenticated role. Unknown/other roles fall back to
 /// /login (the app only supports Rider / FacilityStaff / Admin).
 String _homeForRole(String? role) {

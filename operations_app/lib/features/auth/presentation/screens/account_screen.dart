@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_version.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/test_alarm_card.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -167,6 +168,11 @@ class AccountScreen extends ConsumerWidget {
               onTap: () => context.push('/change-password'),
             ),
           ),
+
+          const SizedBox(height: 24),
+
+          // Check that new job alerts really ring on this device.
+          const TestAlarmCard(),
 
           const SizedBox(height: 24),
 

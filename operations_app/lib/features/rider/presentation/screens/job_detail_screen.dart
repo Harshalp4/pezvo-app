@@ -1,3 +1,4 @@
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
@@ -133,6 +134,14 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ★ PREMIUM / EXPRESS banner with the pickup handling cue.
+          CareKindBanner(
+            kind: job.order?.careKind ?? CareKind.regular,
+            cueFor: CareCueFor.riderPickup,
+            premiumCount: job.order?.premiumCount ?? 0,
+            totalCount: job.order?.totalCount ?? 0,
+            margin: const EdgeInsets.only(bottom: 16),
+          ),
           _buildProgressCard(job),
           const SizedBox(height: 16),
           _buildMapPlaceholder(job),

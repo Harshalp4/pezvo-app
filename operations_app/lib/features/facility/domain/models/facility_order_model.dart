@@ -1,4 +1,5 @@
 import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 
 class FacilityOrderModel {
   final String id;
@@ -41,6 +42,19 @@ class FacilityOrderModel {
   // Promised turnaround for the level; null = standard/express hours.
   final int? careTurnaroundHours;
 
+  // Ops list tags (older API: derived here / defaults).
+  /// Slot start/end as "HH:mm" (null on older API; [pickupSlot] is used then).
+  final String? pickupStart;
+  final String? pickupEnd;
+
+  /// Locality for the AREA filter ("Dombivli East").
+  final String? area;
+
+  /// Whole-order care look: Regular / Premium / Express.
+  final CareKind careKind;
+  final int premiumItemCount;
+  final int totalItemCount;
+
   FacilityOrderModel({
     required this.id,
     required this.orderNumber,
@@ -70,7 +84,29 @@ class FacilityOrderModel {
     this.careLevelCode,
     this.careLevelName,
     this.careTurnaroundHours,
+    this.pickupStart,
+    this.pickupEnd,
+    this.area,
+    this.careKind = CareKind.regular,
+    this.premiumItemCount = 0,
+    this.totalItemCount = 0,
   });
+
+  /// Pickup slot for filters, sort and grouping (null = no slot).
+  OpsSlot? get slot => OpsSlot.parse(
+        date: pickupDate,
+        start: pickupStart,
+        end: pickupEnd,
+        range: pickupSlot,
+      );
+
+  OpsTags get opsTags => OpsTags(
+        care: careKind,
+        slot: slot,
+        area: area,
+        premiumCount: premiumItemCount,
+        totalCount: totalItemCount > 0 ? totalItemCount : garmentCount,
+      );
 
   /// Parsed [pickupDate], or null if missing / malformed.
   DateTime? get pickupDateTime {
@@ -123,6 +159,16 @@ class FacilityOrderModel {
       careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
       careLevelName: _optString(json['careLevelName']),
       careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
+      pickupStart: _optString(json['pickupStart']),
+      pickupEnd: _optString(json['pickupEnd']),
+      area: deriveArea(apiArea: json['area'] as String?),
+      careKind: computeCareKind(
+        apiCareKind: json['careKind'],
+        isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
+        orderLevel: normalizeCareLevelCode(json['careLevelCode']),
+      ),
+      premiumItemCount: (json['premiumItemCount'] as num?)?.toInt() ?? 0,
+      totalItemCount: (json['totalItemCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

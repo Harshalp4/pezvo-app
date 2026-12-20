@@ -21,6 +21,8 @@ class ApiConstants {
   // Users
   static const String usersMe = '/api/users/me';
   static const String fcmToken = '/api/users/me/fcm-token';
+  // Alarm self-test: the real job push, sent only to this user's devices.
+  static const String testAlert = '/api/users/me/test-alert';
 
   // Rider - Pickup Assignments
   static const String riderPickupAssignments = '/api/rider/pickup-assignments';

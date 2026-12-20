@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -124,6 +126,14 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ★ PREMIUM / EXPRESS banner with the delivery handling cue.
+          CareKindBanner(
+            kind: job.order?.careKind ?? CareKind.regular,
+            cueFor: CareCueFor.riderDelivery,
+            premiumCount: job.order?.premiumCount ?? 0,
+            totalCount: job.order?.totalCount ?? 0,
+            margin: const EdgeInsets.only(bottom: 16),
+          ),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),

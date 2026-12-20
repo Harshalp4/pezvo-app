@@ -35,7 +35,9 @@ public record RecentJobDto(
 public record RiderJobDto(
     Guid AssignmentId, Guid OrderId, string OrderNumber,
     string Type, string Status, string CustomerName, string CustomerPhone,
-    string AddressLine1, string City, double Lat, double Lng);
+    string AddressLine1, string City, double Lat, double Lng,
+    string? Area = null, string CareKind = "regular",
+    int PremiumItemCount = 0, int TotalItemCount = 0);
 
 // Rich shape consumed by the operations app (/api/riders/me/jobs).
 //
@@ -124,7 +126,14 @@ public record RiderAssignmentOrderDto(
     // chosen) for the REGULAR / PREMIUM / EXPRESS tag, and its turnaround.
     string? CareLevelCode = null,
     string? CareLevelName = null,
-    int? CareTurnaroundHours = null);
+    int? CareTurnaroundHours = null,
+    // Ops list tags (OrderListTags): locality for the AREA filter, the whole
+    // order's care kind ("regular" | "premium" | "express") for card styling
+    // and sorting, and "N of M premium" piece counts.
+    string? Area = null,
+    string CareKind = "regular",
+    int PremiumItemCount = 0,
+    int TotalItemCount = 0);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".

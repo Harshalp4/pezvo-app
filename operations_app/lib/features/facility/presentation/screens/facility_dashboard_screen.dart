@@ -12,7 +12,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
+import 'package:pezvo_operations/core/widgets/ops_filter_bar.dart';
 import 'package:pezvo_operations/core/services/signalr_service.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
 import 'package:pezvo_operations/core/utils/order_notes.dart';
@@ -355,28 +358,25 @@ class _FacilityDashboardScreenState
         i.o.customerName.toLowerCase().contains(q);
   }
 
+  /// Express first, then Premium, then by pickup slot, then the column's
+  /// own order (incoming: bags at the counter first; others: most urgent
+  /// promise first, then whatever has waited longest).
   List<_BoardItem> _sorted(ShopColumn c, List<_BoardItem> list) {
-    final out = List<_BoardItem>.of(list);
-    if (c == ShopColumn.incoming) {
-      out.sort((a, b) {
+    final far = DateTime(9999);
+    int existing(_BoardItem a, _BoardItem b) {
+      if (c == ShopColumn.incoming) {
         if (a.handedOver != b.handedOver) return a.handedOver ? -1 : 1;
-        final ak = '${a.o.pickupDate ?? '9999-99-99'} ${a.o.pickupSlot ?? ''}';
-        final bk = '${b.o.pickupDate ?? '9999-99-99'} ${b.o.pickupSlot ?? ''}';
-        return ak.compareTo(bk);
-      });
-    } else {
-      // Most urgent promise first; then whatever has waited longest.
-      final far = DateTime(9999);
-      out.sort((a, b) {
-        final pa = promisedBy(a.o, _hours) ?? far;
-        final pb = promisedBy(b.o, _hours) ?? far;
-        final byPromise = pa.compareTo(pb);
-        if (byPromise != 0) return byPromise;
-        return (a.o.statusUpdatedAt ?? far)
-            .compareTo(b.o.statusUpdatedAt ?? far);
-      });
+        return 0;
+      }
+      final pa = promisedBy(a.o, _hours) ?? far;
+      final pb = promisedBy(b.o, _hours) ?? far;
+      final byPromise = pa.compareTo(pb);
+      if (byPromise != 0) return byPromise;
+      return (a.o.statusUpdatedAt ?? far)
+          .compareTo(b.o.statusUpdatedAt ?? far);
     }
-    return out;
+
+    return sortOps(list, (i) => i.o.opsTags, DateTime.now(), then: existing);
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -384,12 +384,26 @@ class _FacilityDashboardScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(facilityOrdersProvider);
+    final opsFilter = ref.watch(shopBoardFilterProvider);
+    final now = DateTime.now();
     final columns = _columns(state);
     final quick = state.quickFilter;
-    final visible = {
+    final quickPassed = {
       for (final e in columns.entries)
         e.key: e.value.where((i) => _passesQuick(i, quick)).toList(),
     };
+    // SLOT / AREA / CARE chips narrow every column; chip counts are for the
+    // open column, so they match what's on screen.
+    final visible = {
+      for (final e in quickPassed.entries)
+        e.key: applyOpsFilter(e.value, (i) => i.o.opsTags, opsFilter, now),
+    };
+    final filterOptions = buildOpsFilterOptions(
+      quickPassed[state.column]!,
+      (i) => i.o.opsTags,
+      opsFilter,
+      now,
+    );
     final all = columns.values.expand((l) => l).toList();
     final dueCount =
         all.where((i) => _passesQuick(i, ShopQuickFilter.dueToday)).length;
@@ -448,6 +462,15 @@ class _FacilityDashboardScreenState
               const SizedBox(height: 12),
               _quickFilters(quick, dueCount, lateCount),
               const SizedBox(height: 12),
+              if (state.hasLoaded) ...[
+                ShopFilterPanel(
+                  options: filterOptions,
+                  filter: opsFilter,
+                  onChanged: (f) =>
+                      ref.read(shopBoardFilterProvider.notifier).state = f,
+                ),
+                const SizedBox(height: 12),
+              ],
               _searchField(),
               const SizedBox(height: 16),
               if (missingTags.isNotEmpty) ...[
@@ -479,7 +502,12 @@ class _FacilityDashboardScreenState
     );
     final delivered = column == ShopColumn.outForDelivery &&
             state.quickFilter == ShopQuickFilter.all
-        ? _deliveredToday(state).where(_passesSearch).toList()
+        ? applyOpsFilter(
+            _deliveredToday(state).where(_passesSearch).toList(),
+            (i) => i.o.opsTags,
+            ref.read(shopBoardFilterProvider),
+            DateTime.now(),
+          )
         : const <_BoardItem>[];
 
     return [
@@ -702,6 +730,18 @@ class _FacilityDashboardScreenState
         onAction: _clearSearch,
       );
     }
+    final opsFilter = ref.read(shopBoardFilterProvider);
+    if (opsFilter.isActive) {
+      return _EmptyState(
+        icon: Icons.filter_alt_off_outlined,
+        title: 'No orders match these filters',
+        message: 'Try another slot, area or care type.',
+        actionLabel: 'Clear filters',
+        actionIcon: Icons.close,
+        onAction: () => ref.read(shopBoardFilterProvider.notifier).state =
+            const OpsListFilter(),
+      );
+    }
     if (state.quickFilter != ShopQuickFilter.all) {
       final late = state.quickFilter == ShopQuickFilter.late;
       return _EmptyState(
@@ -859,8 +899,12 @@ class _FacilityDashboardScreenState
         ? 'Arrived · check in'
         : (i.handedOver ? shopStatusLabel(o.status) : action.label);
 
+    final care = o.careKind;
+    final careBorder = CareKindColors.border(care);
     return _OrderCard(
-      borderColor: late ? PezvoTokens.red : null,
+      // Late keeps its red border; otherwise Premium gold / Express orange.
+      borderColor: late ? PezvoTokens.red : careBorder?.color,
+      background: CareKindColors.tint(care),
       onTap: () => _openSheet(i),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -873,9 +917,12 @@ class _FacilityDashboardScreenState
               text: _pickupLabel(o),
               muted: o.pickupDate == null && o.pickupSlot == null,
             ),
-            if (o.pincode != null) ...[
+            if (o.area != null || o.pincode != null) ...[
               const SizedBox(height: 8),
-              _InfoLine(icon: Icons.place_outlined, text: o.pincode!),
+              _InfoLine(
+                icon: Icons.place_outlined,
+                text: [o.area, o.pincode].whereType<String>().join(' · '),
+              ),
             ],
             const SizedBox(height: 8),
           ],
@@ -905,6 +952,12 @@ class _FacilityDashboardScreenState
                 ),
               ],
             ],
+          ),
+          CareKindLines(
+            kind: care,
+            cueFor: CareCueFor.shop,
+            premiumCount: o.premiumItemCount,
+            totalCount: o.opsTags.totalCount,
           ),
           if (pickupLate) ...[
             const SizedBox(height: 8),
@@ -1043,9 +1096,15 @@ class _FacilityDashboardScreenState
                         ),
                       ),
                     ),
-                    if (o.careLevelCode != null) ...[
+                    if (o.careKind != CareKind.regular ||
+                        o.careLevelCode != null) ...[
                       const SizedBox(width: 6),
-                      CareLevelTag(code: o.careLevelCode),
+                      Flexible(
+                        child: CareKindChip(
+                          kind: o.careKind,
+                          dueLabel: _dueLabel(o),
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -1068,6 +1127,13 @@ class _FacilityDashboardScreenState
         ],
       );
 
+  /// Due time for the EXPRESS chip ("6 PM"), when the promise is known.
+  String? _dueLabel(FacilityOrderModel o) {
+    if (o.careKind != CareKind.express) return null;
+    final p = promisedBy(o, _hours);
+    return p == null ? null : dueTimeLabel(p, DateTime.now());
+  }
+
   List<Widget> _badges(FacilityOrderModel o) {
     final badges = <Widget>[
       if (o.isUrgent)
@@ -1076,13 +1142,7 @@ class _FacilityDashboardScreenState
           icon: Icons.priority_high,
           color: PezvoTokens.red,
         ),
-      // An EXPRESS care level already shows its own tag.
-      if (o.isExpressDelivery && o.careLevelCode != 'express')
-        const _Badge(
-          label: 'Express',
-          icon: Icons.bolt,
-          color: PezvoTokens.red,
-        ),
+      // Express orders show the EXPRESS chip in the header instead.
       if (o.garmentTrackingEnabled)
         const _Badge(
           label: 'Tagged',
@@ -1205,11 +1265,17 @@ class _OrderCard extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
   final Color? borderColor;
-  const _OrderCard({required this.child, required this.onTap, this.borderColor});
+  final Color? background;
+  const _OrderCard({
+    required this.child,
+    required this.onTap,
+    this.borderColor,
+    this.background,
+  });
 
   @override
   Widget build(BuildContext context) => Material(
-        color: PezvoTokens.surface,
+        color: background ?? PezvoTokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(

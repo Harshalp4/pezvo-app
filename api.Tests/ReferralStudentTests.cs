@@ -322,7 +322,8 @@ public class RecordingNotifications : INotificationService
     public Task<Result<bool>> DeleteAsync(Guid userId, Guid notificationId) => throw new NotImplementedException();
     public Task<Result<bool>> DeleteAllAsync(Guid userId) => throw new NotImplementedException();
     public Task<int> BroadcastAsync(string title, string body) => Task.FromResult(0);
-    public Task NotifyRidersOfNewJobAsync(Guid orderId, string orderNumber, bool isUrgent, string? area, string? address = null, int itemCount = 0) => Task.CompletedTask;
+    public Task NotifyRidersOfNewJobAsync(Guid orderId, string orderNumber, bool isUrgent, string? area, string? address = null, int itemCount = 0, string careKind = "regular") => Task.CompletedTask;
+    public Task<TestAlertResult> SendTestJobAlertAsync(Guid userId) => Task.FromResult(new TestAlertResult(0, 0, new List<string>(), ""));
     public Task NotifyPickupReminderAsync(Guid orderId, string orderNumber, string? area, string title, string body, bool siren, Guid? assignedUserId) => Task.CompletedTask;
     public Task NotifyPickupEscalationAsync(Guid orderId, string orderNumber, string? area) => Task.CompletedTask;
     public Task<List<BroadcastHistoryDto>> GetBroadcastHistoryAsync() => Task.FromResult(new List<BroadcastHistoryDto>());

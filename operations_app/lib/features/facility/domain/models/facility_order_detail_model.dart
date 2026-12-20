@@ -61,6 +61,18 @@ class FacilityOrderDetailModel {
     this.careTurnaroundHours,
   });
 
+  /// Whole-order care look (same rule as the board list / API careKind).
+  CareKind get careKind => computeCareKind(
+        isExpressDelivery: isExpressDelivery,
+        orderLevel: careLevelCode,
+        lineLevels: items.map((i) => i.careLevelCode),
+      );
+
+  /// Premium + express pieces, for "N of M premium".
+  int get premiumItemCount => items
+      .where((i) => i.careLevelCode == 'premium' || i.careLevelCode == 'express')
+      .fold(0, (a, i) => a + i.quantity);
+
   /// When the bag was collected from the customer (timeline), device-local.
   DateTime? get pickedUpAt {
     for (final status in const ['PickedUp', 'AtFacility']) {

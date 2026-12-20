@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/features/rider/data/rider_repository.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 
@@ -293,3 +294,7 @@ final currentOfferProvider =
     StateNotifierProvider<CurrentOfferNotifier, CurrentOfferState>((ref) {
   return CurrentOfferNotifier(ref.watch(riderRepositoryProvider));
 });
+
+/// Rider job list slot / area / "Premium only" filter. Kept while the app runs.
+final riderJobFilterProvider =
+    StateProvider<OpsListFilter>((ref) => const OpsListFilter());

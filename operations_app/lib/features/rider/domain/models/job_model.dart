@@ -1,4 +1,5 @@
 import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 
 class RiderJobsResponse {
   final List<AssignmentModel> pickupJobs;
@@ -195,6 +196,11 @@ class AssignmentOrderModel {
   final String? careLevelName;
   // Promised turnaround for the level; null = standard hours.
   final int? careTurnaroundHours;
+  // Ops list tags from the API (older API: derived / defaults).
+  final String? area;
+  final CareKind careKind;
+  final int premiumItemCount;
+  final int totalItemCount;
 
   AssignmentOrderModel({
     required this.id,
@@ -230,7 +236,24 @@ class AssignmentOrderModel {
     this.careLevelCode,
     this.careLevelName,
     this.careTurnaroundHours,
+    this.area,
+    this.careKind = CareKind.regular,
+    this.premiumItemCount = 0,
+    this.totalItemCount = 0,
   });
+
+  /// Pickup slot (null when unscheduled).
+  OpsSlot? get pickupSlot =>
+      OpsSlot.parse(date: pickupDate, start: pickupStart, end: pickupEnd);
+
+  /// Premium pieces: from the API, else counted from the lines.
+  int get premiumCount => premiumItemCount > 0
+      ? premiumItemCount
+      : items
+          .where((i) => i.careLevelCode == 'premium' || i.careLevelCode == 'express')
+          .fold(0, (a, i) => a + i.quantity);
+
+  int get totalCount => totalItemCount > 0 ? totalItemCount : garmentCount;
 
   /// True when the bill is still unpaid (no captured payment recorded).
   bool get isUnpaid => paymentStatus.toLowerCase() != 'captured';
@@ -301,6 +324,18 @@ class AssignmentOrderModel {
       careLevelCode: normalizeCareLevelCode(json['careLevelCode']),
       careLevelName: json['careLevelName'] as String?,
       careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
+      area: normalizeArea(json['area'] as String?),
+      careKind: computeCareKind(
+        apiCareKind: json['careKind'],
+        isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
+        orderLevel: normalizeCareLevelCode(json['careLevelCode']),
+        lineLevels: [
+          for (final e in (json['items'] as List<dynamic>? ?? const []))
+            if (e is Map) normalizeCareLevelCode(e['careLevelCode']),
+        ],
+      ),
+      premiumItemCount: (json['premiumItemCount'] as num?)?.toInt() ?? 0,
+      totalItemCount: (json['totalItemCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

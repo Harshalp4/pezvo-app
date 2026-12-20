@@ -10,6 +10,7 @@ using Pezvo.API.Application.DTOs.Garments;
 using Pezvo.API.Application.DTOs.Order;
 using Pezvo.API.Application.DTOs.Rider;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Application.Services.Garments;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
@@ -92,6 +93,7 @@ public static class RiderEndpoints
             ClaimsPrincipal user,
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
+            IRepository<ServiceZone> zoneRepo,
             IAzureBlobService blobService) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
@@ -110,14 +112,16 @@ public static class RiderEndpoints
             }
 
             var order = assignment.Order;
+            var zones = await zoneRepo.Query().AsNoTracking().ToListAsync();
+            var tags = OrderListTags.For(order, zones);
             var garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0;
             string? pickupSlotDisplay = null;
             if (order.PickupSlot != null)
             {
                 var slot = order.PickupSlot;
                 pickupSlotDisplay = order.PickupDate.HasValue
-                    ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}"
-                    : $"{slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}";
+                    ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}"
+                    : $"{slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}";
             }
 
             static string MaskPhone(string p)
@@ -188,7 +192,11 @@ public static class RiderEndpoints
                 PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
                 CareLevelCode: order.CareLevelCode,
                 CareLevelName: order.CareLevelName,
-                CareTurnaroundHours: order.CareTurnaroundHours),
+                CareTurnaroundHours: order.CareTurnaroundHours,
+                Area: tags.Area,
+                CareKind: tags.CareKind,
+                PremiumItemCount: tags.PremiumItemCount,
+                TotalItemCount: tags.TotalItemCount),
                 new RiderAssignmentCustomerDto(
                     order.User?.Name ?? "",
                     MaskPhone(order.User?.Phone ?? ""),
@@ -334,6 +342,7 @@ public static class RiderEndpoints
             ClaimsPrincipal user,
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
+            IRepository<ServiceZone> zoneRepo,
             IAzureBlobService blobService,
             int? limit,
             int? offset,
@@ -390,17 +399,19 @@ public static class RiderEndpoints
             var pickupJobs = new List<RiderAssignmentDto>();
             var deliveryJobs = new List<RiderAssignmentDto>();
 
+            var zones = await zoneRepo.Query().AsNoTracking().ToListAsync();
             foreach (var a in assignments)
             {
                 var order = a.Order;
+                var tags = OrderListTags.For(order, zones);
                 var garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0;
                 string? pickupSlotDisplay = null;
                 if (order.PickupSlot != null)
                 {
                     var slot = order.PickupSlot;
                     pickupSlotDisplay = order.PickupDate.HasValue
-                    ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}"
-                    : $"{slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}";
+                    ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}"
+                    : $"{slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}";
                 }
 
                 var dto = new RiderAssignmentDto(
@@ -438,7 +449,11 @@ public static class RiderEndpoints
                 PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
                 CareLevelCode: order.CareLevelCode,
                 CareLevelName: order.CareLevelName,
-                CareTurnaroundHours: order.CareTurnaroundHours),
+                CareTurnaroundHours: order.CareTurnaroundHours,
+                Area: tags.Area,
+                CareKind: tags.CareKind,
+                PremiumItemCount: tags.PremiumItemCount,
+                TotalItemCount: tags.TotalItemCount),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -629,7 +644,8 @@ public static class RiderEndpoints
             ClaimsPrincipal user,
             IRepository<Rider> riderRepo,
             IRepository<OrderAssignment> assignmentRepo,
-            IRepository<Order> orderRepo) =>
+            IRepository<Order> orderRepo,
+            IRepository<ServiceZone> zoneRepo) =>
         {
             // Ensure the caller is a real rider/operator (403 otherwise).
             await GetOrCreateRiderAsync(user, riderRepo);
@@ -678,16 +694,18 @@ public static class RiderEndpoints
                 return p;
             }
 
+            var zones = await zoneRepo.Query().AsNoTracking().ToListAsync();
             var pickups = orders.Select(order =>
             {
+                var tags = OrderListTags.For(order, zones);
                 var garmentCount = order.Items?.Sum(i => i.Quantity) ?? 0;
                 string? pickupSlotDisplay = null;
                 if (order.PickupSlot != null)
                 {
                     var slot = order.PickupSlot;
                     pickupSlotDisplay = order.PickupDate.HasValue
-                        ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}"
-                        : $"{slot.StartTime:hh\\:mm}-{slot.EndTime:hh\\:mm}";
+                        ? $"{order.PickupDate.Value:dd MMM}, {slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}"
+                        : $"{slot.StartTime:HH\\:mm}-{slot.EndTime:HH\\:mm}";
                 }
 
                 // No assignment exists yet — the operator claims one via
@@ -724,7 +742,11 @@ public static class RiderEndpoints
                 PickupEnd: order.PickupSlot?.EndTime.ToString("HH:mm"),
                 CareLevelCode: order.CareLevelCode,
                 CareLevelName: order.CareLevelName,
-                CareTurnaroundHours: order.CareTurnaroundHours),
+                CareTurnaroundHours: order.CareTurnaroundHours,
+                Area: tags.Area,
+                CareKind: tags.CareKind,
+                PremiumItemCount: tags.PremiumItemCount,
+                TotalItemCount: tags.TotalItemCount),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),

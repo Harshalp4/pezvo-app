@@ -539,7 +539,8 @@ public class OrderService : IOrderService
             // for its next poll. Urgent orders get the loud broadcast. The area
             // (address locality/city) gives riders context in the alert.
             var pickupAddr = await _context.Set<Address>().FindAsync(request.AddressId);
-            var area = string.IsNullOrWhiteSpace(pickupAddr?.City) ? pickupAddr?.AddressLine2 : pickupAddr!.City;
+            // Same locality string the ops lists use for their AREA filter.
+            var area = await JobAreaAsync(pickupAddr);
             // Full pickup address + item count so the ops alert can show the
             // rider/operator where to go and what to expect, at a glance.
             var fullAddress = pickupAddr == null
@@ -547,8 +548,10 @@ public class OrderService : IOrderService
                 : string.Join(", ", new[] { pickupAddr.FullLine1, pickupAddr.City }
                     .Where(s => !string.IsNullOrWhiteSpace(s)));
             var itemCount = items?.Sum(i => i.Quantity) ?? 0;
+            var careKind = OrderCareKind.Compute(order.IsExpressDelivery, order.CareLevelCode,
+                (items ?? new List<OrderItem>()).Select(i => i.CareLevelCode));
             await NotifyNewJobAvailableAsync(
-                order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount);
+                order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount, careKind);
 
             // Referral rewards are paid on the first DELIVERED order
             // (RewardsService.OnOrderDeliveredAsync), so placing and cancelling
@@ -984,7 +987,12 @@ public class OrderService : IOrderService
         // its 20s poll. Fire-and-forget — a hub failure must never fail the write.
         if (newStatus == OrderStatus.Confirmed)
         {
-            await NotifyNewJobAvailableAsync(order.Id, order.OrderNumber);
+            var confirmedAddr = await _context.Set<Address>().FindAsync(order.AddressId);
+            var lineLevels = await _context.Set<OrderItem>()
+                .Where(i => i.OrderId == order.Id).Select(i => i.CareLevelCode).ToListAsync();
+            await NotifyNewJobAvailableAsync(order.Id, order.OrderNumber, false,
+                await JobAreaAsync(confirmedAddr), null, 0,
+                OrderCareKind.Compute(order.IsExpressDelivery, order.CareLevelCode, lineLevels));
         }
 
         return Result<OrderDetailDto>.Success(_mapper.Map<OrderDetailDto>(order));
@@ -1794,7 +1802,7 @@ public class OrderService : IOrderService
     // never fail the order write that triggered it.
     private async Task NotifyNewJobAvailableAsync(
         Guid orderId, string orderNumber, bool isUrgent = false, string? area = null,
-        string? address = null, int itemCount = 0)
+        string? address = null, int itemCount = 0, string careKind = OrderCareKind.Regular)
     {
         // 1. SignalR — instant in-app refresh/alert for riders with the app open.
         try
@@ -1807,6 +1815,7 @@ public class OrderService : IOrderService
                 area,
                 address,
                 itemCount,
+                careKind,
             });
         }
         catch (Exception ex)
@@ -1817,7 +1826,25 @@ public class OrderService : IOrderService
         // 2. FCM — high-priority push so a CLOSED/backgrounded ops app still
         //    lights up (SignalR alone only reaches open apps). Best-effort.
         await _notificationService.NotifyRidersOfNewJobAsync(
-            orderId, orderNumber, isUrgent, area, address, itemCount);
+            orderId, orderNumber, isUrgent, area, address, itemCount, careKind);
+    }
+
+    /// Locality for a new-job alert (OrderArea rules, zone matched by pincode).
+    private async Task<string?> JobAreaAsync(Address? address)
+    {
+        if (address == null) return null;
+        try
+        {
+            var pin = address.Pincode?.Trim() ?? "";
+            var zones = pin.Length == 0
+                ? new List<ServiceZone>()
+                : await _context.ServiceZones.AsNoTracking().Where(z => z.Pincode == pin).ToListAsync();
+            return OrderArea.For(address, OrderArea.ZoneFor(zones, pin));
+        }
+        catch
+        {
+            return OrderArea.For(address, null);
+        }
     }
 
     private static PaymentMethod? ParsePaymentMethod(string? raw) =>

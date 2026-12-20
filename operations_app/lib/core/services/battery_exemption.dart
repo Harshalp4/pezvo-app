@@ -20,6 +20,14 @@ class BatteryExemption {
     }
   }
 
+  /// Opens Android's "let this app run in the background" prompt.
+  static Future<void> requestExempt() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('requestExempt');
+    } catch (_) {}
+  }
+
   static Future<void> askIfNeeded(BuildContext context) async {
     if (_askedThisLaunch) return;
     _askedThisLaunch = true;

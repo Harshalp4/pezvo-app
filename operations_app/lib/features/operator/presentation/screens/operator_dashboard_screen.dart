@@ -23,6 +23,7 @@ import 'package:pezvo_operations/core/services/local_notifications_service.dart'
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/rider/presentation/screens/incoming_alert_screen.dart';
 import 'package:pezvo_operations/core/storage/auth_token_storage.dart';
+import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
@@ -160,11 +161,17 @@ class _OperatorDashboardScreenState
       final orderId = notification['orderId'] as String?;
       LocalNotificationsService.instance.showJobAlert(
         isUrgent: urgent,
-        title: urgent ? '⚡ URGENT pickup available' : 'New pickup available',
+        title: LocalNotificationsService.jobAlertTitle(
+          urgent: urgent,
+          careKind: notification['careKind']?.toString(),
+        ),
         body: urgent
             ? '${area ?? 'A customer'} needs a pickup now — accept before someone else does.'
             : 'Order ${orderNumber ?? ''} is ready to pick up.',
         orderId: orderId,
+        orderNumber: orderNumber,
+        area: area,
+        careKind: notification['careKind']?.toString(),
       );
       _unreadCount.value = _unreadCount.value + 1;
       AlertInbox.add(
@@ -193,6 +200,7 @@ class _OperatorDashboardScreenState
             area: area,
             address: notification['address'] as String?,
             itemCount: (notification['itemCount'] as num?)?.toInt(),
+                careKind: notification['careKind']?.toString(),
             urgent: true,
           ),
         );
@@ -702,6 +710,9 @@ class _OperatorDashboardScreenState
   // Urgent ASAP pickups always lead. Then either the newest booking first,
   // or (pickup-time mode) overdue → earliest slot → no slot.
   int _compare(OperatorOrder a, OperatorOrder b) {
+    // Express first, then Premium, then the chosen order.
+    final care = careKindRank(a.careKind).compareTo(careKindRank(b.careKind));
+    if (care != 0) return care;
     final urgent = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
     if (urgent != 0) return urgent;
     if (_byPickupTime) {
@@ -886,6 +897,8 @@ class _OperatorDashboardScreenState
     return PezvoCard(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      border: CareKindColors.border(o.careKind),
+      background: CareKindColors.tint(o.careKind),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -912,22 +925,22 @@ class _OperatorDashboardScreenState
                 ),
                 const SizedBox(width: 6),
               ],
-              if (o.careLevelCode != null) ...[
-                // Same REGULAR / PREMIUM / EXPRESS tag as rider jobs and
-                // the shop board.
-                CareLevelTag(code: o.careLevelCode),
-                const SizedBox(width: 6),
-              ] else if (o.isExpressDelivery) ...[
-                const PezvoChip(
-                  label: 'EXPRESS',
-                  color: PezvoChipColor.red,
-                  icon: Icons.bolt,
-                ),
-                const SizedBox(width: 6),
-              ],
               PezvoChip(label: chipLabel, color: chipColor),
             ],
           ),
+          // Same ★ PREMIUM / EXPRESS look as rider jobs and the shop board.
+          if (o.careKind != CareKind.regular) ...[
+            const SizedBox(height: 8),
+            CareKindChip(kind: o.careKind),
+            CareKindLines(
+              kind: o.careKind,
+              cueFor: o.step == OperatorStep.deliver
+                  ? CareCueFor.riderDelivery
+                  : (o.isPickupStage ? CareCueFor.riderPickup : CareCueFor.shop),
+              premiumCount: o.premiumItemCount,
+              totalCount: o.totalItemCount,
+            ),
+          ],
           const SizedBox(height: 10),
 
           // When — the line that decides the day's plan.

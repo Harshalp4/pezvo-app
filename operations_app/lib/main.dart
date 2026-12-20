@@ -40,6 +40,9 @@ void main() async {
   runApp(const ProviderScope(child: PezvoOperationsApp()));
 }
 
+// FCM registered for the signed-in user in this app run (see build).
+bool _fcmRegisteredThisRun = false;
+
 // One-shot guard so the soft "update available" sheet triggers once per session.
 bool _opsSoftUpdateChecked = false;
 
@@ -52,12 +55,17 @@ IncomingAlertArgs? _parseAlertPayload(String? payload) {
     if (decoded is Map) {
       final u = decoded['urgent'];
       return IncomingAlertArgs(
-        orderId: decoded['orderId'] as String?,
-        orderNumber: decoded['orderNumber'] as String?,
-        area: decoded['area'] as String?,
-        address: decoded['address'] as String?,
+        orderId: decoded['orderId']?.toString(),
+        orderNumber: decoded['orderNumber']?.toString(),
+        area: decoded['area']?.toString(),
+        address: decoded['address']?.toString(),
         itemCount: (decoded['itemCount'] as num?)?.toInt(),
         urgent: u == true || u == 'true',
+        careKind: decoded['careKind']?.toString(),
+        isTest: LocalNotificationsService.isTestAlert(
+          orderId: decoded['orderId']?.toString(),
+          test: decoded['test'],
+        ),
       );
     }
   } catch (_) {
@@ -85,24 +93,55 @@ class PezvoOperationsApp extends ConsumerWidget {
       ref.read(authProvider.notifier).logout();
     };
 
+    // A saved session (app reopened, no login screen) must still wire FCM:
+    // foreground alerts, token refresh and tap handling are set up by
+    // registerWithApi, which used to run only after a fresh login. Safe to
+    // call more than once (FcmService guards its own setup).
+    void registerFcmIfSignedIn(bool signedIn) {
+      if (signedIn && !_fcmRegisteredThisRun) {
+        _fcmRegisteredThisRun = true;
+        Future.microtask(
+          () => ref.read(fcmServiceProvider).registerWithApi(ref.read(dioProvider)),
+        );
+      } else if (!signedIn) {
+        _fcmRegisteredThisRun = false;
+      }
+    }
+
+    registerFcmIfSignedIn(ref.read(authProvider).isAuthenticated);
+    ref.listen(authProvider, (_, next) => registerFcmIfSignedIn(next.isAuthenticated));
+
     // Deep-link a notification tap to the relevant job/order. Guarded so it's a
     // no-op when Firebase isn't configured (no config file present yet).
     FcmService.onNotificationTap = (data) {
-      final orderId = data['orderId'] as String?;
-      final assignmentId = data['assignmentId'] as String?;
+      final orderId = data['orderId']?.toString();
+      final assignmentId = data['assignmentId']?.toString();
       final isUrgent = data['urgent'] == 'true' || data['urgent'] == true;
       final auth = ref.read(authProvider);
+      // Test alarm: fake order, so just open the home screen.
+      if (LocalNotificationsService.isTestAlert(
+        orderId: orderId,
+        test: data['test'],
+      )) {
+        UrgentAlarmService.instance.stop();
+        router.go(homeRouteForRole(auth.role));
+        return;
+      }
       // Urgent pickup → the incoming-call alert (it re-arms the siren so the
       // rider still has to acknowledge it, even opened from a tap).
       if (isUrgent && (auth.isRider || auth.isOperator)) {
-        router.push('/alert',
-            extra: IncomingAlertArgs(
-                orderId: orderId,
-                orderNumber: data['orderNumber'] as String?,
-                area: data['area'] as String?,
-                address: data['address'] as String?,
-                itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
-                urgent: true));
+        router.push(
+          '/alert',
+          extra: IncomingAlertArgs(
+            orderId: orderId,
+            orderNumber: data['orderNumber'] as String?,
+            area: data['area'] as String?,
+            address: data['address'] as String?,
+            itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
+            careKind: data['careKind']?.toString(),
+            urgent: true,
+          ),
+        );
         return;
       }
       if (assignmentId != null && assignmentId.isNotEmpty && auth.isRider) {
@@ -120,6 +159,13 @@ class PezvoOperationsApp extends ConsumerWidget {
     LocalNotificationsService.onTap = (payload) {
       final args = _parseAlertPayload(payload);
       final auth = ref.read(authProvider);
+      // Test alarm (any role): fake order, so just open the home screen.
+      if (args != null && args.isTest) {
+        UrgentAlarmService.instance.stop();
+        LocalNotificationsService.instance.cancelJobAlert(args.orderId);
+        router.go(homeRouteForRole(auth.role));
+        return;
+      }
       if (!(auth.isRider || auth.isOperator)) return;
       if (args != null && args.urgent) {
         router.push('/alert', extra: args);
@@ -136,7 +182,10 @@ class PezvoOperationsApp extends ConsumerWidget {
       if (payload == null) return;
       final args = _parseAlertPayload(payload);
       final auth = ref.read(authProvider);
-      if (args != null && args.urgent && (auth.isRider || auth.isOperator)) {
+      if (args != null &&
+          args.urgent &&
+          !args.isTest &&
+          (auth.isRider || auth.isOperator)) {
         router.push('/alert', extra: args);
       }
     });

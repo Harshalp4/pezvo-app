@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 
@@ -77,6 +79,10 @@ class OperatorOrder {
   final bool isUrgent;
   // Care level ("regular" | "premium" | "express"); null on older orders.
   final String? careLevelCode;
+  // Whole-order care look (Regular / Premium / Express) + "N of M premium".
+  final CareKind careKind;
+  final int premiumItemCount;
+  final int totalItemCount;
   // Operational details surfaced on the dashboard card (available for pickup-
   // stage orders; null once on the facility floor).
   final String? pickupSlot; // e.g. "Today · 2–4 PM"
@@ -107,6 +113,9 @@ class OperatorOrder {
     this.isExpressDelivery = false,
     this.isUrgent = false,
     this.careLevelCode,
+    this.careKind = CareKind.regular,
+    this.premiumItemCount = 0,
+    this.totalItemCount = 0,
     this.pickupSlot,
     this.area,
     this.addressLine,
@@ -167,8 +176,11 @@ class OperatorOrder {
       isExpressDelivery: order?.isExpressDelivery ?? false,
       isUrgent: order?.isUrgent ?? false,
       careLevelCode: order?.careLevelCode,
+      careKind: order?.careKind ?? CareKind.regular,
+      premiumItemCount: order?.premiumCount ?? 0,
+      totalItemCount: order?.totalCount ?? 0,
       pickupSlot: order?.pickupSlotDisplay,
-      area: a.address?.city,
+      area: _area(a),
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
       bookedAt: a.order?.bookedAt,
@@ -202,8 +214,11 @@ class OperatorOrder {
       isExpressDelivery: a.order?.isExpressDelivery ?? false,
       isUrgent: a.order?.isUrgent ?? false,
       careLevelCode: a.order?.careLevelCode,
+      careKind: a.order?.careKind ?? CareKind.regular,
+      premiumItemCount: a.order?.premiumCount ?? 0,
+      totalItemCount: a.order?.totalCount ?? 0,
       pickupSlot: a.order?.pickupSlotDisplay,
-      area: a.address?.city,
+      area: _area(a),
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
       bookedAt: a.order?.bookedAt,
@@ -262,6 +277,10 @@ class OperatorOrder {
       isExpressDelivery: o.isExpressDelivery,
       isUrgent: o.isUrgent,
       careLevelCode: o.careLevelCode,
+      careKind: o.careKind,
+      premiumItemCount: o.premiumItemCount,
+      totalItemCount: o.opsTags.totalCount,
+      area: o.area,
       updatedAt: o.statusUpdatedAt?.toLocal(),
       services: o.serviceNames.isEmpty ? null : o.serviceNames.join(', '),
       instructions: o.specialInstructions,
@@ -280,8 +299,11 @@ class OperatorOrder {
       isExpressDelivery: a.order?.isExpressDelivery ?? false,
       isUrgent: a.order?.isUrgent ?? false,
       careLevelCode: a.order?.careLevelCode,
+      careKind: a.order?.careKind ?? CareKind.regular,
+      premiumItemCount: a.order?.premiumCount ?? 0,
+      totalItemCount: a.order?.totalCount ?? 0,
       pickupSlot: a.order?.pickupSlotDisplay,
-      area: a.address?.city,
+      area: _area(a),
       addressLine: _composeAddress(a.address),
       phone: a.customer?.phone ?? a.customer?.maskedPhone,
       bookedAt: a.order?.bookedAt,
@@ -303,6 +325,12 @@ class OperatorOrder {
     );
   }
 }
+
+String? _area(AssignmentModel a) => deriveArea(
+      apiArea: a.order?.area,
+      city: a.address?.city,
+      addressLine2: a.address?.addressLine2,
+    );
 
 String? _services(AssignmentOrderModel? o) {
   if (o == null) return null;

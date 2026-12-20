@@ -104,6 +104,8 @@ class LocalNotificationsService {
     String? area,
     String? address,
     int? itemCount,
+    String? careKind,
+    bool isTest = false,
   }) =>
       jsonEncode({
         'urgent': urgent,
@@ -112,7 +114,30 @@ class LocalNotificationsService {
         if (area != null) 'area': area,
         if (address != null && address.isNotEmpty) 'address': address,
         if (itemCount != null && itemCount > 0) 'itemCount': itemCount,
+        if (careKind != null && careKind.isNotEmpty) 'careKind': careKind,
+        if (isTest) 'test': true,
       });
+
+  /// Alert title, same wording as the server's new-job push:
+  /// "★ PREMIUM pickup available" / "⚡ EXPRESS pickup available", else the
+  /// usual urgent / normal wording.
+  static String jobAlertTitle({required bool urgent, String? careKind}) {
+    switch (careKind?.trim().toLowerCase()) {
+      case 'express':
+        return urgent ? '⚡ EXPRESS pickup · URGENT' : '⚡ EXPRESS pickup available';
+      case 'premium':
+        return urgent ? '★ PREMIUM pickup · URGENT' : '★ PREMIUM pickup available';
+      default:
+        return urgent ? '⚡ URGENT pickup available' : 'New pickup available';
+    }
+  }
+
+  /// True for the alarm self-test (fake order): taps go home, not to a job.
+  static bool isTestAlert({String? orderId, Object? test}) =>
+      test == true ||
+      test == 'true' ||
+      orderId == 'TEST' ||
+      (orderId != null && RegExp(r'^[0-]+$').hasMatch(orderId));
 
   Future<void> _createChannels() async {
     final android = _plugin.resolvePlatformSpecificImplementation<
@@ -163,6 +188,8 @@ class LocalNotificationsService {
     String? area,
     String? address,
     int? itemCount,
+    String? careKind,
+    bool isTest = false,
   }) async {
     if (!_ready) await init();
     try {
@@ -212,11 +239,53 @@ class LocalNotificationsService {
           area: area,
           address: address,
           itemCount: itemCount,
+          careKind: careKind,
+          isTest: isTest,
         ),
       );
     } catch (e) {
       dev.log('[LocalNotif] show failed: $e', name: 'LocalNotif');
     }
+  }
+
+  /// Are notifications allowed for this app? Null when unknown (platform
+  /// without a check, or the check failed).
+  Future<bool?> notificationsEnabled() async {
+    if (!_ready) await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) return await android.areNotificationsEnabled();
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (ios != null) return (await ios.checkPermissions())?.isEnabled;
+    } catch (e) {
+      dev.log('[LocalNotif] permission check failed: $e', name: 'LocalNotif');
+    }
+    return null;
+  }
+
+  /// Ask for notification permission again. Returns the new state (false
+  /// when the user blocked it for good; they must turn it on in Settings).
+  Future<bool?> requestPermission() async {
+    if (!_ready) await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) {
+        await android.requestNotificationsPermission();
+        await _createChannels();
+        return await android.areNotificationsEnabled();
+      }
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (ios != null) {
+        return await ios.requestPermissions(alert: true, badge: true, sound: true);
+      }
+    } catch (e) {
+      dev.log('[LocalNotif] permission request failed: $e', name: 'LocalNotif');
+    }
+    return null;
   }
 
   /// Cancel the ongoing urgent alert notification for [orderId] (called once the
