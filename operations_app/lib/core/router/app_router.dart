@@ -20,6 +20,9 @@ import '../../features/rider/presentation/screens/otp_confirm_screen.dart';
 import '../../features/rider/presentation/screens/pickup_complete_screen.dart';
 import '../../features/rider/presentation/screens/delivery_screen.dart';
 import '../../features/rider/presentation/screens/delivery_otp_screen.dart';
+import '../../features/rider/presentation/screens/handover_check_screen.dart';
+import '../../features/facility/presentation/screens/pack_check_screen.dart';
+import '../../features/garments/domain/garment_check.dart';
 import '../../features/rider/presentation/screens/earnings_screen.dart';
 import '../../features/rider/presentation/screens/history_list_screen.dart';
 import '../../features/rider/presentation/screens/history_detail_screen.dart';
@@ -274,6 +277,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           assignmentId: state.pathParameters['assignmentId']!,
         ),
       ),
+      // Garment handover check at the door (before the delivery code).
+      GoRoute(
+        path: '/rider/delivery/:assignmentId/handover',
+        builder: (context, state) => HandoverCheckScreen(
+          assignmentId: state.pathParameters['assignmentId']!,
+          initial: state.extra is CheckList ? state.extra as CheckList : null,
+        ),
+      ),
 
       // Wireframe screen 5 — full-screen offer takeover with 60s countdown.
       GoRoute(
@@ -382,6 +393,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/facility/order/:orderId/garments/scan',
         builder: (context, state) =>
             VerifyTagsScreen(orderId: state.pathParameters['orderId']!),
+      ),
+      // Pack check: scan every tag into the bag, then mark Ready.
+      GoRoute(
+        path: '/facility/order/:orderId/pack',
+        builder: (context, state) => PackCheckScreen(
+          orderId: state.pathParameters['orderId']!,
+          initial: state.extra is CheckList ? state.extra as CheckList : null,
+        ),
       ),
       GoRoute(
         path: '/facility/garments/print',

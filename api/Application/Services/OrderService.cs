@@ -911,7 +911,9 @@ public class OrderService : IOrderService
         var garmentBlock = newStatus switch
         {
             OrderStatus.InProcess => await _garments.IntakeBlockAsync(order),
-            OrderStatus.ReadyForDelivery or OrderStatus.OutForDelivery or OrderStatus.Delivered
+            OrderStatus.ReadyForDelivery
+                => await _garments.ReadyBlockAsync(order) ?? await _garments.PackBlockAsync(order),
+            OrderStatus.OutForDelivery or OrderStatus.Delivered
                 => await _garments.ReadyBlockAsync(order),
             _ => null,
         };

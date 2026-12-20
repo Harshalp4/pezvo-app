@@ -282,7 +282,8 @@ public static class FacilityEndpoints
             var garmentBlock = stage switch
             {
                 StageWashing or StageIroning => await garments.ProcessingBlockAsync(order),
-                StageReady => await garments.ReadyBlockAsync(order),
+                StageReady => await garments.ReadyBlockAsync(order)
+                    ?? (order.Status == OrderStatus.ReadyForDelivery ? null : await garments.PackBlockAsync(order)),
                 _ => null,
             };
             if (garmentBlock != null) return Result<object>.Failure(garmentBlock).ToResult();

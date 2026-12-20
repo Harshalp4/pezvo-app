@@ -6,6 +6,8 @@ import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/api_response.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
+import 'package:pezvo_operations/features/facility/presentation/screens/pack_check_screen.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 
 class StatusUpdateScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -134,6 +136,16 @@ class _StatusUpdateScreenState extends ConsumerState<StatusUpdateScreen> {
   Future<void> _confirmUpdate(String currentStatus, String nextStatus) async {
     setState(() => _isUpdating = true);
 
+    if (nextStatus == 'Ready') {
+      // Tagged order: Pack check first; it marks the order Ready itself.
+      final pack = await packCheckNeeded(ref, widget.orderId);
+      if (!mounted) return;
+      if (pack != null) {
+        await _openPackCheck(pack);
+        return;
+      }
+    }
+
     try {
       final repository = ref.read(facilityRepositoryProvider);
       final notes = _notesController.text.trim();
@@ -160,8 +172,13 @@ class _StatusUpdateScreenState extends ConsumerState<StatusUpdateScreen> {
 
       context.pop();
     } catch (e) {
-      setState(() => _isUpdating = false);
       if (!mounted) return;
+      if (nextStatus == 'Ready' &&
+          isPackCheckRefusal(apiErrorMessage(e, fallback: ''))) {
+        await _openPackCheck(null);
+        return;
+      }
+      setState(() => _isUpdating = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(apiErrorMessage(
@@ -173,6 +190,14 @@ class _StatusUpdateScreenState extends ConsumerState<StatusUpdateScreen> {
         ),
       );
     }
+  }
+
+  /// Opens the Pack check; leaves this screen once the order is Ready.
+  Future<void> _openPackCheck(CheckList? pack) async {
+    final ready = await openPackCheck(context, widget.orderId, initial: pack);
+    if (!mounted) return;
+    setState(() => _isUpdating = false);
+    if (ready) context.pop();
   }
 
   @override

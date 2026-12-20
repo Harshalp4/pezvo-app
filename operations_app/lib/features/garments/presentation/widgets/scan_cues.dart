@@ -15,8 +15,14 @@ class ScanCues {
       !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
   static AudioPlayer? _player;
 
-  static Future<void> play(ScanTone tone) async {
+  /// [loud]: full volume and a double buzz, for a tag that must NOT go in
+  /// (e.g. another customer's garment at pack / handover).
+  static Future<void> play(ScanTone tone, {bool loud = false}) async {
     try {
+      if (loud) {
+        await HapticFeedback.heavyImpact();
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
       switch (tone) {
         case ScanTone.ok:
           await HapticFeedback.mediumImpact();
@@ -38,7 +44,7 @@ class ScanCues {
           ScanTone.info => 'sounds/scan_warn.wav',
           ScanTone.problem => 'sounds/scan_error.wav',
         }),
-        volume: 0.8,
+        volume: loud ? 1.0 : 0.8,
       );
     } catch (_) {}
   }

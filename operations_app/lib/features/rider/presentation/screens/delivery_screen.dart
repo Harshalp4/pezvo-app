@@ -13,6 +13,7 @@ import 'package:pezvo_operations/features/rider/presentation/widgets/collect_pay
 import 'package:pezvo_operations/features/rider/presentation/widgets/rider_map.dart';
 import 'package:pezvo_operations/features/rider/domain/rider_next_step.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/next_step_widgets.dart';
+import 'package:pezvo_operations/features/rider/presentation/screens/handover_check_screen.dart';
 
 class DeliveryScreen extends ConsumerStatefulWidget {
   final String assignmentId;
@@ -41,8 +42,25 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       return;
     }
 
+    // Tagged order with the handover check on: scan the garments at the
+    // door first (optional or required, by setting).
+    final handover = await handoverCheckNeeded(ref, widget.assignmentId);
     if (!mounted) return;
-    context.push('/rider/delivery/${widget.assignmentId}/otp');
+    if (handover != null) {
+      final go = await openHandoverCheck(
+        context,
+        widget.assignmentId,
+        initial: handover,
+      );
+      if (!mounted) return;
+      if (!go) {
+        setState(() => _isMarkingArrived = false);
+        return;
+      }
+    }
+
+    await context.push('/rider/delivery/${widget.assignmentId}/otp');
+    if (mounted) setState(() => _isMarkingArrived = false);
   }
 
   @override

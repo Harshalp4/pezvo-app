@@ -128,6 +128,58 @@ export interface OrderDetail {
   deliveryOtp: string | null;
 }
 
+export type GarmentTagStatus = 'NotPrinted' | 'Printed' | 'Verified';
+export type HandoverMode = 'off' | 'optional' | 'required';
+
+export interface GarmentPiece {
+  id: string;
+  pieceCode: string;
+  parentPieceId: string | null;
+  serviceName: string | null;
+  garmentTypeName: string | null;
+  componentLabel: string | null;
+  colour: string | null;
+  careNotes: string | null;
+  conditionNotes: string | null;
+  photoUrls: string[] | null;
+  stage: string | null;
+  isOnHold: boolean;
+  holdReason: string | null;
+  tagStatus: GarmentTagStatus;
+  tagVerifiedAt: string | null;
+  isVoided: boolean;
+  voidReason: string | null;
+  careLevel: string | null;
+  packedAt: string | null;
+  packedByName: string | null;
+  handedOverAt: string | null;
+  handedOverByName: string | null;
+  lastActorName: string | null;
+}
+
+export interface GarmentSummary {
+  expected: number;
+  active: number;
+  printed: number;
+  verified: number;
+  released: number;
+  onHold: number;
+  voided: number;
+  packed: number;
+  handedOver: number;
+}
+
+export interface GarmentOrder {
+  enrolled: boolean;
+  summary: GarmentSummary;
+  pieces: GarmentPiece[];
+}
+
+export interface OrderGarments {
+  order: GarmentOrder;
+  handoverMode: HandoverMode;
+}
+
 interface ApiEnvelope<T> {
   success: boolean;
   message: string | null;
@@ -159,6 +211,13 @@ export class OrdersService {
   detail(id: string): Observable<OrderDetail> {
     return this.http
       .get<ApiEnvelope<OrderDetail>>(`${this.base}/${id}`)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Garment tags for an order (read-only). 404 when the order has none. */
+  garments(id: string): Observable<OrderGarments> {
+    return this.http
+      .get<ApiEnvelope<OrderGarments>>(`${this.base}/${id}/garments`)
       .pipe(map((r) => r.data));
   }
 

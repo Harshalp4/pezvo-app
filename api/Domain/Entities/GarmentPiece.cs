@@ -53,6 +53,12 @@ public class GarmentPiece
     public DateTime? TagVerifiedAt { get; set; }
     public Guid? TagVerifiedBy { get; set; }
     public DateTime? ReleasedAt { get; set; }
+    // Outbound checks. Packed: scanned at the shop before the order is marked
+    // Ready. HandedOver: scanned by the rider at the customer's door.
+    public DateTime? PackedAt { get; set; }
+    public Guid? PackedBy { get; set; }
+    public DateTime? HandedOverAt { get; set; }
+    public Guid? HandedOverBy { get; set; }
     public string? VoidReason { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

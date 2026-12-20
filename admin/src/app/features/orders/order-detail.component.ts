@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { OrdersService, OrderDetail } from './orders.service';
+import { OrdersService, OrderDetail, OrderGarments, GarmentPiece } from './orders.service';
 import { statusLabel, statusColor, ORDER_TIMELINE_STEPS } from '../../shared/order-status';
 
 interface TimelineEntry {
@@ -23,6 +23,7 @@ export class OrderDetailComponent implements OnInit {
   order = signal<OrderDetail | null>(null);
   loading = signal(true);
   error = signal<string | null>(null);
+  garments = signal<OrderGarments | null>(null);
 
   /** Non-null accessor for use in templates where we've already guarded on order(). */
   o = computed<OrderDetail>(() => this.order()!);
@@ -48,6 +49,12 @@ export class OrderDetailComponent implements OnInit {
   load(id: string): void {
     this.loading.set(true);
     this.error.set(null);
+    this.garments.set(null);
+    this.ordersService.garments(id).subscribe({
+      next: (g) => this.garments.set(g),
+      // Orders without garment tags are normal (404): just hide the card.
+      error: () => this.garments.set(null),
+    });
     this.ordersService.detail(id).subscribe({
       next: (o) => {
         this.order.set(o);
@@ -103,5 +110,37 @@ export class OrderDetailComponent implements OnInit {
     const o = this.order();
     if (!o) return 0;
     return o.coinDiscount + o.studentDiscount + o.adminDiscount;
+  });
+
+  /** Garment tags card: only when the order is enrolled and has pieces. */
+  showGarments = computed<boolean>(() => {
+    const g = this.garments();
+    return !!g && g.order.enrolled && (g.order.pieces?.length ?? 0) > 0;
+  });
+
+  handoverOn = computed<boolean>(() => (this.garments()?.handoverMode ?? 'off') !== 'off');
+
+  /** Active pieces first, voided ones at the bottom. */
+  garmentPieces = computed<GarmentPiece[]>(() => {
+    const pieces = this.garments()?.order.pieces ?? [];
+    return [...pieces.filter((p) => !p.isVoided), ...pieces.filter((p) => p.isVoided)];
+  });
+
+  activeGarmentCount = computed<number>(
+    () => (this.garments()?.order.pieces ?? []).filter((p) => !p.isVoided).length
+  );
+
+  /** Plain-language summary line from the live (non-voided) pieces. */
+  garmentSummary = computed<string>(() => {
+    const pieces = (this.garments()?.order.pieces ?? []).filter((p) => !p.isVoided);
+    const n = pieces.length;
+    const scanned = pieces.filter((p) => p.tagStatus === 'Verified').length;
+    const packed = pieces.filter((p) => !!p.packedAt).length;
+    const parts = [`${n} tagged`, `${scanned} scanned in`, `${packed} of ${n} packed`];
+    if (this.handoverOn()) {
+      const handed = pieces.filter((p) => !!p.handedOverAt).length;
+      parts.push(`${handed} of ${n} handed over`);
+    }
+    return parts.join(' · ');
   });
 }

@@ -11,7 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/widgets/order_extras.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 import 'package:pezvo_operations/features/rider/data/rider_repository.dart';
+import 'package:pezvo_operations/features/rider/presentation/screens/handover_check_screen.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 import 'package:pezvo_operations/features/rider/presentation/providers/jobs_provider.dart';
 import 'package:pezvo_operations/features/rider/presentation/widgets/collect_payment_sheet.dart';
@@ -111,6 +113,29 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
         if (job != null) {
           await showCollectPaymentSheet(context, ref, assignment: job);
         }
+        return;
+      }
+      // Handover check is required and not every tag was scanned: send the
+      // rider to scan them, then they enter the code again.
+      if (isHandoverRefusal(message)) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        _controller.clear();
+        final done = await openHandoverCheck(context, widget.assignmentId);
+        if (!mounted) return;
+        setState(() => _errorMessage = done
+            ? null
+            : 'Scan every garment tag before entering the code.');
+        if (done) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('All handed over. Enter the delivery code again.'),
+              backgroundColor: AppColors.green,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        _focusNode.requestFocus();
         return;
       }
       // Any other backend rejection (wrong OTP, order in a bad state, etc.):

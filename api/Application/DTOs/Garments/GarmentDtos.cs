@@ -36,7 +36,11 @@ public record PieceDto(
     string? LastActorName,
     List<string> NextSteps,
     // Care level printed on the tag ("regular" | "premium" | "express"; null = none).
-    string? CareLevel = null);
+    string? CareLevel = null,
+    DateTime? PackedAt = null,
+    string? PackedByName = null,
+    DateTime? HandedOverAt = null,
+    string? HandedOverByName = null);
 
 public record GarmentLineDto(Guid OrderItemId, string Label, string ServiceName, string Route,
     int Quantity, int ActivePieces, Guid ServiceId, Guid? GarmentTypeId, Guid? ServiceTreatmentId,
@@ -46,7 +50,19 @@ public record DiscrepancyDto(Guid Id, Guid? OrderItemId, string ItemLabel, int B
     string? Note, bool IsResolved, string? Resolution, string? ResolutionNote, DateTime CreatedAt);
 
 public record GarmentSummaryDto(int Expected, int Active, int Printed, int Verified, int Released,
-    int OnHold, int Voided);
+    int OnHold, int Voided, int Packed = 0, int HandedOver = 0);
+
+/// <summary>Result of a pack (shop) or handover (rider) tag scan.
+/// Outcome: ok | already | wrong_order | not_found | voided | not_a_tag | invalid.</summary>
+public record CheckScanResultDto(string Outcome, string Message, string? PieceCode, int Done, int Total,
+    List<CheckPieceDto> Pieces);
+
+public record CheckPieceDto(Guid Id, string PieceCode, string Label, string? Colour, bool Done, DateTime? DoneAt);
+
+/// <summary>Garment list for one outbound check. Mode applies to handover only
+/// (off | optional | required); the pack check is always required for tagged orders.</summary>
+public record CheckListDto(Guid OrderId, string OrderNumber, bool Tagged, string Mode, int Done, int Total,
+    List<CheckPieceDto> Pieces);
 
 public record GarmentOrderDto(
     Guid OrderId,

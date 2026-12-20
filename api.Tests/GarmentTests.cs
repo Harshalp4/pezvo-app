@@ -534,4 +534,88 @@ public class GarmentServiceTests
         Assert.Equal(new[] { "DetailsUpdated", "Created" }, detail.Events.Select(e => e.Type));
         Assert.All(detail.Events, e => Assert.Equal("Test Staff", e.ActorName));
     }
+
+    // ── Outbound checks ─────────────────────────────────────────────────────
+
+    private async Task<(SeededOrder O, GarmentOrderDto Dto)> TaggedOrderAsync()
+    {
+        var o = await ThreeShirtsCountedAsync();
+        var dto = await GenerateAsync(o);
+        await PrintAndVerifyAllAsync(o, dto);
+        return (o, dto);
+    }
+
+    [Fact]
+    public async Task Ready_is_blocked_until_every_garment_is_pack_scanned()
+    {
+        var (o, dto) = await TaggedOrderAsync();
+        await using (var db = _pg.NewContext())
+        {
+            var order = await db.Orders.FindAsync(o.OrderId);
+            Assert.Contains("3 not scanned", await Svc(out _).PackBlockAsync(order!));
+        }
+        foreach (var p in dto.Pieces)
+        {
+            var r = await Svc(out _).CheckScanAsync(o.OrderId, o.StaffId, p.PieceCode, handover: false);
+            Assert.Equal("ok", r.Value!.Outcome);
+        }
+        await using var db2 = _pg.NewContext();
+        Assert.Null(await Svc(out _).PackBlockAsync((await db2.Orders.FindAsync(o.OrderId))!));
+        var list = await Svc(out _).GetCheckListAsync(o.OrderId, handover: false);
+        Assert.Equal(3, list!.Done);
+        Assert.Equal(3, list.Total);
+        Assert.Equal(1, await db2.PieceEvents.CountAsync(e => e.PieceId == dto.Pieces[0].Id && e.Type == "PackScanned"));
+    }
+
+    [Fact]
+    public async Task Pack_scan_rejects_other_orders_and_repeats()
+    {
+        var (a, aDto) = await TaggedOrderAsync();
+        var (b, _) = await TaggedOrderAsync();
+        var wrong = await Svc(out _).CheckScanAsync(b.OrderId, b.StaffId, aDto.Pieces[0].Payload, handover: false);
+        Assert.Equal("wrong_order", wrong.Value!.Outcome);
+        Assert.Contains(a.OrderNumber, wrong.Value.Message);
+        Assert.Equal(0, wrong.Value.Done);
+
+        Assert.Equal("ok", (await Svc(out _).CheckScanAsync(a.OrderId, a.StaffId, aDto.Pieces[0].PieceCode, false)).Value!.Outcome);
+        var again = await Svc(out _).CheckScanAsync(a.OrderId, a.StaffId, aDto.Pieces[0].PieceCode, false);
+        Assert.Equal("already", again.Value!.Outcome);
+        Assert.Equal(1, again.Value.Done);
+        Assert.Equal("not_a_tag", (await Svc(out _).CheckScanAsync(a.OrderId, a.StaffId, a.OrderNumber, false)).Value!.Outcome);
+    }
+
+    [Fact]
+    public async Task Handover_check_only_blocks_delivery_when_required()
+    {
+        var (o, dto) = await TaggedOrderAsync();
+        await using var db = _pg.NewContext();
+        var order = (await db.Orders.FindAsync(o.OrderId))!;
+
+        await _pg.SetConfigAsync(GarmentService.HandoverModeKey, "optional");
+        Assert.Null(await Svc(out _).HandoverBlockAsync(order));
+
+        await _pg.SetConfigAsync(GarmentService.HandoverModeKey, "required");
+        Assert.Contains("3 not scanned", await Svc(out _).HandoverBlockAsync(order));
+        foreach (var p in dto.Pieces)
+            Assert.Equal("ok", (await Svc(out _).CheckScanAsync(o.OrderId, o.StaffId, p.Payload, handover: true)).Value!.Outcome);
+        Assert.Null(await Svc(out _).HandoverBlockAsync(order));
+
+        // Handover scans don't count as pack scans.
+        Assert.Equal(0, (await Svc(out _).GetCheckListAsync(o.OrderId, handover: false))!.Done);
+        await _pg.SetConfigAsync(GarmentService.HandoverModeKey, "optional");
+    }
+
+    [Fact]
+    public async Task Untagged_orders_are_never_blocked_by_outbound_checks()
+    {
+        await _pg.SetModeAsync("optional");
+        await _pg.SetConfigAsync(GarmentService.HandoverModeKey, "required");
+        var o = await _pg.SeedOrderAsync(lines: ("Wash + Iron", "clothes", "Shirt", 2));
+        await using var db = _pg.NewContext();
+        var order = (await db.Orders.FindAsync(o.OrderId))!;
+        Assert.Null(await Svc(out _).PackBlockAsync(order));
+        Assert.Null(await Svc(out _).HandoverBlockAsync(order));
+        Assert.False((await Svc(out _).GetCheckListAsync(o.OrderId, handover: true))!.Tagged);
+        await _pg.SetConfigAsync(GarmentService.HandoverModeKey, "optional");
+    }
 }

@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.API.Filters;
 using Pezvo.API.Application.DTOs.Common;
+using Pezvo.API.Application.DTOs.Garments;
 using Pezvo.API.Application.DTOs.Order;
 using Pezvo.API.Application.DTOs.Rider;
 using Pezvo.API.Application.Interfaces;
@@ -1233,6 +1234,35 @@ public static class RiderEndpoints
 
         // Confirm delivery with the operational OTP displayed inside the
         // customer's Pezvo app. This never uses the SMS provider.
+        // Handover check: garments in this delivery and one tag scan at a time.
+        group.MapGet("/me/job/{assignmentId:guid}/garments", async (
+            Guid assignmentId, ClaimsPrincipal user, IRepository<Rider> riderRepo,
+            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments) =>
+        {
+            var rider = await GetOrCreateRiderAsync(user, riderRepo);
+            var a = await assignmentRepo.Query().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == assignmentId && x.RiderId == rider.Id);
+            if (a == null || a.Type != AssignmentType.Delivery)
+                return Result<CheckListDto>.NotFound("Delivery not found").ToResult();
+            var list = await garments.GetCheckListAsync(a.OrderId, handover: true);
+            return list == null ? Result<CheckListDto>.NotFound("Order not found").ToResult()
+                : Result<CheckListDto>.Success(list).ToResult();
+        });
+
+        group.MapPost("/me/job/{assignmentId:guid}/garments/scan", async (
+            Guid assignmentId, CheckScanRequest request, ClaimsPrincipal user, IRepository<Rider> riderRepo,
+            IRepository<OrderAssignment> assignmentRepo, IGarmentService garments) =>
+        {
+            var rider = await GetOrCreateRiderAsync(user, riderRepo);
+            var a = await assignmentRepo.Query().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == assignmentId && x.RiderId == rider.Id);
+            if (a == null || a.Type != AssignmentType.Delivery)
+                return Result<CheckScanResultDto>.NotFound("Delivery not found").ToResult();
+            if (a.Status is not (AssignmentStatus.Accepted or AssignmentStatus.InProgress or AssignmentStatus.Assigned))
+                return Result<CheckScanResultDto>.Failure("This delivery is already closed.").ToResult();
+            return (await garments.CheckScanAsync(a.OrderId, user.GetUserId(), request.Code, handover: true)).ToResult();
+        });
+
         group.MapPatch("/me/job/{assignmentId:guid}/confirm-delivery", async (
             Guid assignmentId,
             ConfirmDeliveryRequest request,
@@ -1246,7 +1276,8 @@ public static class RiderEndpoints
             IRealtimePusher pusher,
             INotificationService notifService,
             IRewardsService rewardsService,
-            IRepository<OrderItem> orderItemRepo) =>
+            IRepository<OrderItem> orderItemRepo,
+            IGarmentService garments) =>
         {
             var rider = await GetOrCreateRiderAsync(user, riderRepo);
 
@@ -1278,6 +1309,11 @@ public static class RiderEndpoints
             {
                 return Result<bool>.Failure("Invalid delivery OTP.").ToResult();
             }
+
+            // Handover check (Admin → Settings): when required, every garment
+            // tag must be scanned at the door before the delivery closes.
+            var handoverBlock = await garments.HandoverBlockAsync(order);
+            if (handoverBlock != null) return Result<bool>.Failure(handoverBlock).ToResult();
 
             // Payment gate: the order must be paid before the delivery can be
             // closed out — cash/UPI via POST collect-payment (sets Captured),

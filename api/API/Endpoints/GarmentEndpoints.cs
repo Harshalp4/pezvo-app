@@ -133,6 +133,18 @@ public static class GarmentEndpoints
             return Sas(Result<GarmentOrderDto>.Success(order), blob).ToResult();
         });
 
+        // Pack check: before Ready, scan every tag going into the bag.
+        g.MapGet("/orders/{id:guid}/garments/pack", async (Guid id, IGarmentService svc) =>
+        {
+            var list = await svc.GetCheckListAsync(id, handover: false);
+            return list == null ? Result<CheckListDto>.NotFound("Order not found").ToResult()
+                : Result<CheckListDto>.Success(list).ToResult();
+        });
+
+        g.MapPost("/orders/{id:guid}/garments/pack-scan", async (Guid id, CheckScanRequest req, ClaimsPrincipal user,
+            IGarmentService svc) =>
+            (await svc.CheckScanAsync(id, user.GetUserId(), req.Code, handover: false)).ToResult());
+
         // Typed lookup for the scanner: garment tag, typed piece code or order
         // number. Always 200 with a kind so the app can explain each failure.
         g.MapPost("/scan", async (ScanRequest req, IGarmentService svc, IAzureBlobService blob) =>
@@ -169,3 +181,29 @@ public static class GarmentEndpoints
 }
 
 public sealed record GarmentModeDto(string Mode);
+
+public sealed record CheckScanRequest(string? Code);
+
+public sealed record AdminGarmentsDto(GarmentOrderDto Order, string HandoverMode);
+
+public static class AdminGarmentEndpoints
+{
+    /// <summary>Read-only garment tags for the admin order page.</summary>
+    public static void MapAdminGarmentEndpoints(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/api/admin/orders/{id:guid}/garments", async (Guid id, IGarmentService svc, IAzureBlobService blob) =>
+        {
+            var r = await svc.GetOrderAsync(id);
+            if (!r.IsSuccess) return Result<AdminGarmentsDto>.Failure(r.Error!, r.StatusCode).ToResult();
+            var o = r.Value!;
+            o = o with
+            {
+                Pieces = o.Pieces.Select(p => p.PhotoUrls.Count == 0 ? p : p with
+                {
+                    PhotoUrls = p.PhotoUrls.Select(u => { try { return blob.GenerateSasUrl(u); } catch { return u; } }).ToList()
+                }).ToList()
+            };
+            return Result<AdminGarmentsDto>.Success(new AdminGarmentsDto(o, await svc.GetHandoverModeAsync())).ToResult();
+        }).RequireAuthorization("AdminOnly").WithTags("Garments");
+    }
+}

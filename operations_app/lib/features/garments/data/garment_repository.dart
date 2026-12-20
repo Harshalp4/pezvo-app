@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pezvo_operations/core/network/dio_client.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_models.dart';
 
 /// Facility garment-tracking API. Every call is authenticated (dio carries
@@ -166,6 +167,22 @@ class GarmentRepository {
   Future<GarmentOrder> release(String orderId) async => GarmentOrder.fromJson(
     _data(await _dio.post('/api/facility/orders/$orderId/garments/release')),
   );
+
+  /// Pack check before "Ready": which tags are already scanned into the bag.
+  Future<CheckList> getPackList(String orderId) async => CheckList.fromJson(
+    _data(await _dio.get('/api/facility/orders/$orderId/garments/pack')),
+  );
+
+  /// Scan one tag into the bag. Always 200 with an outcome.
+  Future<CheckScanResult> packScan(String orderId, String code) async =>
+      CheckScanResult.fromJson(
+        _data(
+          await _dio.post(
+            '/api/facility/orders/$orderId/garments/pack-scan',
+            data: {'code': code},
+          ),
+        ),
+      );
 
   /// Tagging mode: off | optional | required.
   Future<String> getMode() async {

@@ -57,6 +57,75 @@
         </table>
       </section>
 
+      <!-- Garment tags (only for orders tagged in the shop) -->
+      @if (showGarments()) {
+        <section class="card garments">
+          <h2>Garment tags ({{ activeGarmentCount() }})</h2>
+          <p class="g-summary">{{ garmentSummary() }}</p>
+          <ul class="pieces">
+            @for (p of garmentPieces(); track p.id) {
+              <li class="piece" [class.voided]="p.isVoided">
+                <div class="p-main">
+                  <div class="p-top">
+                    <span class="code">{{ p.pieceCode }}</span>
+                    <span class="p-name">
+                      {{ p.garmentTypeName || 'Garment' }}@if (p.componentLabel) { ({{ p.componentLabel }})}
+                      @if (p.serviceName) { <span class="p-service">· {{ p.serviceName }}</span> }
+                    </span>
+                    @if (p.colour) { <span class="p-colour">{{ p.colour }}</span> }
+                    @if (p.isOnHold && !p.isVoided) {
+                      <span class="hold">On hold{{ p.holdReason ? ': ' + p.holdReason : '' }}</span>
+                    }
+                  </div>
+                  @if (p.isVoided) {
+                    <div class="p-note void">Removed{{ p.voidReason ? ': ' + p.voidReason : '' }}</div>
+                  }
+                  @if (p.careNotes) { <div class="p-note"><strong>Care:</strong> {{ p.careNotes }}</div> }
+                  @if (p.conditionNotes) { <div class="p-note"><strong>Condition:</strong> {{ p.conditionNotes }}</div> }
+                  @if (p.photoUrls?.length) {
+                    <div class="thumbs">
+                      @for (url of p.photoUrls; track url) {
+                        <a [href]="url" target="_blank" rel="noopener" title="Open full photo">
+                          <img [src]="url" alt="Garment photo" loading="lazy" />
+                        </a>
+                      }
+                    </div>
+                  }
+                </div>
+                @if (!p.isVoided) {
+                  <div class="ticks">
+                    <div class="tick" [class.on]="p.tagStatus === 'Verified'"
+                         [title]="p.tagVerifiedAt ? 'Scanned in ' + (p.tagVerifiedAt | date:'d MMM, h:mm a') : 'Not scanned in yet'">
+                      <span class="mark">{{ p.tagStatus === 'Verified' ? '✓' : '○' }}</span>
+                      <span class="t-label">Scanned in</span>
+                      @if (p.tagVerifiedAt) { <span class="t-sub">{{ p.tagVerifiedAt | date:'d MMM, h:mm a' }}</span> }
+                    </div>
+                    <div class="tick" [class.on]="!!p.packedAt"
+                         [title]="p.packedAt ? 'Packed' + (p.packedByName ? ' by ' + p.packedByName : '') + ', ' + (p.packedAt | date:'d MMM, h:mm a') : 'Not packed yet'">
+                      <span class="mark">{{ p.packedAt ? '✓' : '○' }}</span>
+                      <span class="t-label">Packed</span>
+                      @if (p.packedAt) {
+                        <span class="t-sub">{{ p.packedByName ? p.packedByName + ' · ' : '' }}{{ p.packedAt | date:'d MMM, h:mm a' }}</span>
+                      }
+                    </div>
+                    @if (handoverOn()) {
+                      <div class="tick" [class.on]="!!p.handedOverAt"
+                           [title]="p.handedOverAt ? 'Handed over' + (p.handedOverByName ? ' by ' + p.handedOverByName : '') + ', ' + (p.handedOverAt | date:'d MMM, h:mm a') : 'Not handed over yet'">
+                        <span class="mark">{{ p.handedOverAt ? '✓' : '○' }}</span>
+                        <span class="t-label">Handed over</span>
+                        @if (p.handedOverAt) {
+                          <span class="t-sub">{{ p.handedOverByName ? p.handedOverByName + ' · ' : '' }}{{ p.handedOverAt | date:'d MMM, h:mm a' }}</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <!-- Charges -->
       <section class="card">
         <h2>Charges</h2>

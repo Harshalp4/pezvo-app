@@ -63,7 +63,7 @@ const SECTIONS: Section[] = [
   {
     id: 'barcode', area: 'Shop & ops app',
     title: 'Garment barcode tags',
-    blurb: 'Whether the shop prints and scans a barcode tag for each garment when an order arrives.',
+    blurb: 'Whether the shop prints and scans a barcode tag for each garment when an order arrives, scans every tag again when packing it as Ready, and whether riders scan tags at delivery.',
     shows: ['Ops app'],
     groups: [
       {
@@ -72,9 +72,10 @@ const SECTIONS: Section[] = [
           ['Optional', 'When staff start processing an order in the ops app, they can choose to tag its garments or skip tags for that order.'],
           ['Required', 'Staff must print and scan a tag for every garment before the order can move into cleaning. Best for tracking every piece.'],
         ],
-        note: 'Staff do this in the ops app (Shop work → Start processing). Orders that already have tags keep them if you switch this off.',
+        note: 'Staff do this in the ops app (Shop work → Start processing). Before an order can be marked Ready, the shop scans every tag again to check nothing is missing. Orders that already have tags keep them if you switch this off.',
         fields: [
           { key: 'garment_tracking_mode', label: 'Barcode tag on every garment', type: 'select', options: [['off', 'Off: shop only counts items'], ['optional', 'Optional: staff choose per order'], ['required', 'Required: tag every order (recommended)']], hint: 'Pick Off, Optional or Required. See what each one means above.', def: 'off' },
+          { key: 'garment_handover_check', label: 'Rider scans tags at delivery', type: 'select', options: [['off', 'Off: riders don’t scan at delivery'], ['optional', 'Optional: riders can scan tags at the door (recommended to start)'], ['required', 'Required: riders must scan every tag before completing delivery']], hint: 'Only for orders with garment tags. The shop always scans every tag before marking an order Ready.', def: 'optional' },
         ],
       },
     ],

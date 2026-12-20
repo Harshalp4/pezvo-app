@@ -33,9 +33,19 @@ public static class OrderEndpoints
             return result.ToResult();
         });
 
-        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, IOrderService orderService) =>
+        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, IOrderService orderService,
+            IAzureBlobService blob) =>
         {
             var result = await orderService.GetOrderDetailAsync(id, user.GetUserId());
+            // Pickup photos live in private storage: hand the customer
+            // short-lived signed links, or the app can't load them.
+            if (result.IsSuccess && result.Value!.PickupPhotoUrls.Count > 0)
+            {
+                var signed = result.Value.PickupPhotoUrls
+                    .Select(u => { try { return blob.GenerateSasUrl(u, 60); } catch { return u; } })
+                    .ToList();
+                result = Result<OrderDetailDto>.Success(result.Value with { PickupPhotoUrls = signed });
+            }
             return result.ToResult();
         });
 

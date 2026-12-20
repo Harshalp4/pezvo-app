@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pezvo_operations/core/network/dio_client.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 import 'package:pezvo_operations/features/rider/domain/models/earnings_model.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 
@@ -168,6 +169,23 @@ class RiderRepository {
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       },
     );
+  }
+
+  /// GET /api/riders/me/job/{id}/garments — handover check list. `mode` is
+  /// the handover setting (off / optional / required).
+  Future<CheckList> getHandoverList(String assignmentId) async {
+    final response = await _dio.get('/api/riders/me/job/$assignmentId/garments');
+    return CheckList.fromJson(response.data['data'] as Map<String, dynamic>);
+  }
+
+  /// POST /api/riders/me/job/{id}/garments/scan — scan one tag at the door.
+  Future<CheckScanResult> handoverScan(String assignmentId, String code) async {
+    final response = await _dio.post(
+      '/api/riders/me/job/$assignmentId/garments/scan',
+      data: {'code': code},
+    );
+    return CheckScanResult.fromJson(
+        response.data['data'] as Map<String, dynamic>);
   }
 
   /// POST /api/riders/me/job/{id}/collect-payment — records a manual

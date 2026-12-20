@@ -43,6 +43,18 @@ public interface IGarmentService
     Task<string?> ReadyBlockAsync(Order order);
     /// <summary>Block replacing billing lines once active tags exist.</summary>
     Task<string?> ItemsEditBlockAsync(Guid orderId);
+
+    // ── Outbound checks ────────────────────────────────────────────────────
+    /// <summary>Rider handover check: off | optional | required.</summary>
+    Task<string> GetHandoverModeAsync();
+    /// <summary>Garments to scan for the pack (shop) or handover (rider) check.</summary>
+    Task<CheckListDto?> GetCheckListAsync(Guid orderId, bool handover);
+    /// <summary>Scan one tag for the pack (shop) or handover (rider) check.</summary>
+    Task<Result<CheckScanResultDto>> CheckScanAsync(Guid orderId, Guid actor, string? code, bool handover);
+    /// <summary>Block moving into Ready until every garment was pack-scanned.</summary>
+    Task<string?> PackBlockAsync(Order order);
+    /// <summary>Block closing a delivery when the handover check is required and incomplete.</summary>
+    Task<string?> HandoverBlockAsync(Order order);
 }
 
 public class GarmentService : IGarmentService
@@ -103,7 +115,7 @@ public class GarmentService : IGarmentService
             .OrderBy(d => d.CreatedAt)
             .ToListAsync();
         var categories = await ServiceCategoriesAsync(order.Items.Select(i => i.ServiceId));
-        var names = await ActorNamesAsync(pieces.Select(p => p.LastActorId));
+        var names = await ActorNamesAsync(pieces.SelectMany(p => new[] { p.LastActorId, p.PackedBy, p.HandedOverBy }));
 
         var lines = order.Items.OrderBy(i => i.CreatedAt).Select(i => new GarmentLineDto(
             i.Id, LineLabel(i), i.ServiceName,
@@ -122,7 +134,9 @@ public class GarmentService : IGarmentService
             active.Count(p => p.TagStatus == TagStatus.Verified),
             active.Count(p => p.Stage != PieceStage.Registered),
             active.Count(p => p.IsOnHold),
-            pieces.Count - active.Count);
+            pieces.Count - active.Count,
+            active.Count(p => p.PackedAt != null),
+            active.Count(p => p.HandedOverAt != null));
 
         var enrolBlock = EnrolBlock(order, mode);
         var blockers = ReleaseBlockers(order, lines, active, discrepancies);
@@ -668,6 +682,108 @@ public class GarmentService : IGarmentService
         return problems.Count == 0 ? null : "Garment check failed: " + string.Join("; ", problems) + ".";
     }
 
+    // ── Outbound checks: pack at the shop, handover at the door ─────────────
+    public const string HandoverModeKey = "garment_handover_check";
+
+    public async Task<string> GetHandoverModeAsync()
+    {
+        var v = await _db.AppConfigs.AsNoTracking()
+            .Where(c => c.Key == HandoverModeKey && c.IsActive)
+            .Select(c => c.Value)
+            .FirstOrDefaultAsync();
+        v = (v ?? "").Trim().ToLowerInvariant();
+        return v is "off" or "required" ? v : "optional";
+    }
+
+    private static string CheckLabel(GarmentPiece p)
+    {
+        var name = string.IsNullOrWhiteSpace(p.GarmentTypeName) ? p.ServiceName : $"{p.GarmentTypeName} · {p.ServiceName}";
+        return string.IsNullOrWhiteSpace(p.ComponentLabel) ? name : $"{name} ({p.ComponentLabel})";
+    }
+
+    private static List<CheckPieceDto> CheckPieces(IEnumerable<GarmentPiece> active, bool handover) =>
+        active.OrderBy(p => p.CreatedAt).ThenBy(p => p.Seq)
+            .Select(p => new CheckPieceDto(p.Id, p.PieceCode, CheckLabel(p), p.Colour,
+                (handover ? p.HandedOverAt : p.PackedAt) != null,
+                handover ? p.HandedOverAt : p.PackedAt))
+            .ToList();
+
+    public async Task<CheckListDto?> GetCheckListAsync(Guid orderId, bool handover)
+    {
+        var order = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null) return null;
+        var active = await _db.GarmentPieces.AsNoTracking()
+            .Where(p => p.OrderId == orderId && p.Stage != PieceStage.Voided).ToListAsync();
+        var list = CheckPieces(active, handover);
+        var mode = handover ? await GetHandoverModeAsync() : "required";
+        return new CheckListDto(order.Id, order.OrderNumber, order.GarmentTrackingEnabled && list.Count > 0, mode,
+            list.Count(p => p.Done), list.Count, list);
+    }
+
+    public async Task<Result<CheckScanResultDto>> CheckScanAsync(Guid orderId, Guid actor, string? code, bool handover)
+    {
+        var order = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null) return Result<CheckScanResultDto>.NotFound("Order not found");
+
+        var target = PieceCodes.Parse(code);
+        if (target.Kind != ScanKind.Piece)
+            return await Reply(target.Kind == ScanKind.Order ? "not_a_tag" : "invalid",
+                target.Kind == ScanKind.Order ? "That's an order number, not a garment tag." : target.Message!, null);
+
+        var p = await FindPieceAsync(target);
+        if (p == null) return await Reply("not_found", "No garment has this tag. Check the code.", null);
+        if (p.OrderId != orderId)
+        {
+            var other = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync();
+            return await Reply("wrong_order", $"Wrong order! Tag {p.PieceCode} belongs to #{other}. Keep it out of this bag.", p.PieceCode);
+        }
+        if (p.Stage == PieceStage.Voided)
+            return await Reply("voided", $"Tag {p.PieceCode} was voided. Remove it from the garment.", p.PieceCode);
+        if ((handover ? p.HandedOverAt : p.PackedAt) != null)
+            return await Reply("already", $"{p.PieceCode} was already scanned.", p.PieceCode);
+
+        var now = DateTime.UtcNow;
+        if (handover) { p.HandedOverAt = now; p.HandedOverBy = actor; }
+        else { p.PackedAt = now; p.PackedBy = actor; }
+        Touch(p, actor, now);
+        _db.PieceEvents.Add(NewEvent(p, handover ? "HandedOver" : "PackScanned", actor, now, null, null,
+            details: handover ? "Tag scanned by the rider at handover." : "Tag scanned while packing."));
+        try { await _db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return await Reply("already", $"{p.PieceCode} was scanned at the same moment on another device.", p.PieceCode);
+        }
+        return await Reply("ok", $"{p.PieceCode} ✓ {CheckLabel(p)}", p.PieceCode);
+
+        async Task<Result<CheckScanResultDto>> Reply(string outcome, string message, string? pieceCode)
+        {
+            var list = (await GetCheckListAsync(orderId, handover))!;
+            return Result<CheckScanResultDto>.Success(
+                new CheckScanResultDto(outcome, message, pieceCode, list.Done, list.Total, list.Pieces));
+        }
+    }
+
+    public async Task<string?> PackBlockAsync(Order order)
+    {
+        if (!order.GarmentTrackingEnabled) return null;
+        var missing = await _db.GarmentPieces.CountAsync(p =>
+            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.PackedAt == null);
+        return missing > 0
+            ? $"Pack check: scan every garment tag before marking Ready ({missing} not scanned yet)."
+            : null;
+    }
+
+    public async Task<string?> HandoverBlockAsync(Order order)
+    {
+        if (!order.GarmentTrackingEnabled || await GetHandoverModeAsync() != "required") return null;
+        var missing = await _db.GarmentPieces.CountAsync(p =>
+            p.OrderId == order.Id && p.Stage != PieceStage.Voided && p.HandedOverAt == null);
+        return missing > 0
+            ? $"Scan every garment tag at handover before completing delivery ({missing} not scanned yet)."
+            : null;
+    }
+
     public async Task<string?> ItemsEditBlockAsync(Guid orderId)
     {
         var active = await _db.GarmentPieces.CountAsync(p => p.OrderId == orderId && p.Stage != PieceStage.Voided);
@@ -701,7 +817,9 @@ public class GarmentService : IGarmentService
             p.CareNotes, p.ConditionNotes, p.IntakePhotoUrls, p.Stage.ToString(), p.Location, p.IsOnHold,
             p.HoldReason, p.ReworkCount, p.TagStatus.ToString(), p.PrintCount, p.TagVerifiedAt, p.ReleasedAt,
             p.Stage == PieceStage.Voided, p.VoidReason, p.CreatedAt, p.LastEventAt,
-            p.LastActorId is Guid a ? names.GetValueOrDefault(a) : null, next, p.CareLevelCode);
+            p.LastActorId is Guid a ? names.GetValueOrDefault(a) : null, next, p.CareLevelCode,
+            p.PackedAt, p.PackedBy is Guid pb ? names.GetValueOrDefault(pb) : null,
+            p.HandedOverAt, p.HandedOverBy is Guid hb ? names.GetValueOrDefault(hb) : null);
     }
 
     private static DiscrepancyDto ToDto(IntakeDiscrepancy d) => new(d.Id, d.OrderItemId, d.ItemLabel, d.Booked,

@@ -48,6 +48,16 @@ public sealed class PostgresFixture : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
+    public async Task SetConfigAsync(string key, string value)
+    {
+        await using var db = NewContext();
+        var row = await db.AppConfigs.FirstOrDefaultAsync(c => c.Key == key);
+        if (row == null)
+            db.AppConfigs.Add(new AppConfig { Id = Guid.NewGuid(), Key = key, Value = value, IsActive = true });
+        else row.Value = value;
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>
     /// One customer order with the given lines, e.g. ("Wash + Iron", "clothes", "Shirt", 3).
     /// Status PickedUp with the rider drop already verified (ready for intake).

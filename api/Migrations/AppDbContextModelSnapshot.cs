@@ -1486,6 +1486,12 @@ namespace Pezvo.API.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateTime?>("HandedOverAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("HandedOverBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("HoldReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -1511,6 +1517,12 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("OrderItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PackedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PackedBy")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("ParentPieceId")

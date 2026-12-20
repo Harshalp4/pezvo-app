@@ -11,6 +11,8 @@ import 'package:pezvo_operations/core/widgets/pezvo_ui.dart';
 import 'package:pezvo_operations/features/facility/data/facility_repository.dart';
 import 'package:pezvo_operations/features/facility/domain/shop_flow.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
+import 'package:pezvo_operations/features/facility/presentation/screens/pack_check_screen.dart';
+import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 
 class ShopSheetOrder {
   final String id;
@@ -87,6 +89,17 @@ class _ShopActionSheetState extends ConsumerState<_ShopActionSheet> {
       _error = null;
     });
     final messenger = ScaffoldMessenger.of(context);
+    final toReady = action.targetStatus == 'Ready';
+    if (toReady) {
+      // Tagged order: scan every tag into the bag first (Pack check), which
+      // then marks it Ready itself.
+      final pack = await packCheckNeeded(ref, o.id);
+      if (!mounted) return;
+      if (pack != null) {
+        _go('/facility/order/${o.id}/pack', extra: pack);
+        return;
+      }
+    }
     try {
       await ref
           .read(facilityRepositoryProvider)
@@ -105,6 +118,11 @@ class _ShopActionSheetState extends ConsumerState<_ShopActionSheet> {
       );
     } catch (e) {
       if (!mounted) return;
+      final message = apiErrorMessage(e, fallback: '');
+      if (toReady && isPackCheckRefusal(message)) {
+        _go('/facility/order/${o.id}/pack');
+        return;
+      }
       setState(() {
         _busy = false;
         _error = apiErrorMessage(e,
