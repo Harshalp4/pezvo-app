@@ -90,7 +90,7 @@ public class AzureBlobService : IAzureBlobService
         try
         {
             var uri = new Uri(blobUrl);
-            var blobName = string.Join("/", uri.Segments.Skip(2)).TrimStart('/');
+            var blobName = BlobNameFromUrl(uri);
             var blobClient = _containerClient.GetBlobClient(blobName);
             await blobClient.DeleteIfExistsAsync();
             _logger.LogInformation("Deleted blob: {BlobName}", blobName);
@@ -109,7 +109,7 @@ public class AzureBlobService : IAzureBlobService
         try
         {
             var uri = new Uri(blobUrl);
-            var blobName = string.Join("/", uri.Segments.Skip(2)).TrimStart('/');
+            var blobName = BlobNameFromUrl(uri);
             var blobClient = _containerClient.GetBlobClient(blobName);
 
             if (!blobClient.CanGenerateSasUri)
@@ -132,4 +132,14 @@ public class AzureBlobService : IAzureBlobService
             return blobUrl;
         }
     }
+
+    /// <summary>
+    /// Blob name inside the container from a blob URL
+    /// (https://acct.blob.core.windows.net/container/folder/sub/file.png ->
+    /// folder/sub/file.png). Uri.Segments keep their trailing "/", so they are
+    /// concatenated, not joined with another "/" (that made "folder//file",
+    /// which storage answers with 404).
+    /// </summary>
+    public static string BlobNameFromUrl(Uri uri) =>
+        Uri.UnescapeDataString(string.Concat(uri.Segments.Skip(2))).TrimStart('/');
 }
