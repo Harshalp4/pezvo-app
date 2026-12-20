@@ -31,6 +31,8 @@ public static class EndpointExtensions
         app.MapBrandEndpoints();
         app.MapAdminGarmentEndpoints();
         app.MapLookupEndpoints();
+        app.MapDeliverySlotEndpoints();
+        app.MapAttentionEndpoints();
         app.MapWelcomePopupEndpoints();
         app.MapAdminWelcomePopupEndpoints();
         app.MapServiceZoneEndpoints();

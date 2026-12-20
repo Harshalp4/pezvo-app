@@ -575,8 +575,14 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   /// "13 Aug, 14:00–16:00"), or an ASAP badge for urgent orders that have no
   /// slot. Shown up top so the rider knows exactly when to collect.
   Widget _buildScheduleCard(AssignmentModel job) {
-    final slot = job.order?.pickupSlotDisplay ?? '';
-    final isUrgent = job.order?.isUrgent ?? false;
+    // Delivery jobs show the delivery time the customer agreed to.
+    final deliverySlot = job.type.toLowerCase() == 'delivery'
+        ? job.order?.deliverySlot
+        : null;
+    final slot = deliverySlot != null
+        ? deliverySlot.fullLabel(DateTime.now())
+        : (job.order?.pickupSlotDisplay ?? '');
+    final isUrgent = deliverySlot == null && (job.order?.isUrgent ?? false);
     final hasSlot = slot.isNotEmpty;
     final value = hasSlot
         ? slot
@@ -599,7 +605,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Scheduled pickup',
+                  deliverySlot != null ? 'Delivery time' : 'Scheduled pickup',
                   style: TextStyle(
                     color: accent,
                     fontSize: 13,

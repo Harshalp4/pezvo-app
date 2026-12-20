@@ -30,6 +30,7 @@ public class OrderRepository : Repository<Order>, IOrderRepository
             .Include(o => o.Items).ThenInclude(i => i.ServiceTreatment)
             .Include(o => o.Address)
             .Include(o => o.PickupSlot)
+            .Include(o => o.DeliverySlot)
             .Include(o => o.Assignments)
                 .ThenInclude(a => a.Rider)
                     .ThenInclude(r => r.User)
@@ -43,6 +44,7 @@ public class OrderRepository : Repository<Order>, IOrderRepository
         return await _dbSet
             .Where(o => o.UserId == userId)
             .Include(o => o.PickupSlot)
+            .Include(o => o.DeliverySlot)
             .OrderByDescending(o => o.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)

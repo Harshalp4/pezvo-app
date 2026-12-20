@@ -46,7 +46,10 @@ public class ResendEmailSender : IEmailSender
         return _config[configKey];
     }
 
-    public async Task<bool> SendAsync(IEnumerable<string> to, string subject, string html, CancellationToken ct = default)
+    public Task<bool> SendAsync(IEnumerable<string> to, string subject, string html, CancellationToken ct = default)
+        => SendAsync(to, subject, html, null, ct);
+
+    public async Task<bool> SendAsync(IEnumerable<string> to, string subject, string html, string? text, CancellationToken ct = default)
     {
         var recipients = to
             .Where(e => !string.IsNullOrWhiteSpace(e))
@@ -63,13 +66,9 @@ public class ResendEmailSender : IEmailSender
             return false;
         }
 
-        var payload = JsonSerializer.Serialize(new
-        {
-            from = fromAddress,
-            to = recipients,
-            subject,
-            html,
-        });
+        var payload = string.IsNullOrEmpty(text)
+            ? JsonSerializer.Serialize(new { from = fromAddress, to = recipients, subject, html })
+            : JsonSerializer.Serialize(new { from = fromAddress, to = recipients, subject, html, text });
 
         using var req = new HttpRequestMessage(HttpMethod.Post, ResendUrl);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);

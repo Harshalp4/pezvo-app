@@ -35,6 +35,9 @@ try
     // an admin turns it on. Quiet-hours + cooldown + per-tick cap bound every send.
     builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.CustomerNudgeWorker>();
 
+    // Owner's morning summary email (08:00 IST, once per day; daily_summary_email).
+    builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.DailySummaryWorker>();
+
     // FluentValidation
     builder.Services.AddValidatorsFromAssemblyContaining(typeof(Program));
 

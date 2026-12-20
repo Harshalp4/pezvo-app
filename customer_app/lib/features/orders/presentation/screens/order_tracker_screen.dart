@@ -886,7 +886,10 @@ class _Timeline extends StatelessWidget {
         label: 'At facility',
         subtitle:
             currentStep >= 3
-                ? (order.facilityReceivedAt != null
+                // The shop finished intake: "We received your 7 garments".
+                ? (order.garmentsReceivedAt != null
+                    ? '${(order.garmentsReceivedCount ?? 0) > 0 ? 'We received your ${order.garmentsReceivedCount} garment${order.garmentsReceivedCount == 1 ? '' : 's'}' : 'We received your garments'} · ${_formatTime(order.garmentsReceivedAt!)}'
+                    : order.facilityReceivedAt != null
                     ? 'Received · ${_formatTime(order.facilityReceivedAt!)}'
                     : 'Received at facility')
                 : 'Pending',
@@ -907,6 +910,8 @@ class _Timeline extends StatelessWidget {
                 ? (order.outForDeliveryAt != null
                     ? 'On the way · ${_formatTime(order.outForDeliveryAt!)}'
                     : 'On the way')
+                : order.deliveryDisplay != null
+                ? 'Delivery ${order.deliveryDisplay}'
                 : 'Pending',
         isCompleted: currentStep >= 5,
         isActive: currentStep == 5,

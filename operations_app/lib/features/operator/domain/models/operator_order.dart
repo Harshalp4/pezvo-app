@@ -86,6 +86,7 @@ class OperatorOrder {
   // Operational details surfaced on the dashboard card (available for pickup-
   // stage orders; null once on the facility floor).
   final String? pickupSlot; // e.g. "Today · 2–4 PM"
+  final OpsSlot? deliverySlot; // agreed delivery time (null = not set)
   final String? area; // locality / city
   final String? addressLine; // full pickup address
   final String? phone; // customer phone (tap to call)
@@ -117,6 +118,7 @@ class OperatorOrder {
     this.premiumItemCount = 0,
     this.totalItemCount = 0,
     this.pickupSlot,
+    this.deliverySlot,
     this.area,
     this.addressLine,
     this.phone,
@@ -236,6 +238,7 @@ class OperatorOrder {
       longitude: a.address?.hasValidCoordinates == true
           ? a.address!.longitude
           : null,
+      deliverySlot: a.order?.deliverySlot,
       step: OperatorStep.deliver,
     );
   }
@@ -284,6 +287,7 @@ class OperatorOrder {
       updatedAt: o.statusUpdatedAt?.toLocal(),
       services: o.serviceNames.isEmpty ? null : o.serviceNames.join(', '),
       instructions: o.specialInstructions,
+      deliverySlot: o.deliveryOpsSlot,
       step: step,
     );
   }

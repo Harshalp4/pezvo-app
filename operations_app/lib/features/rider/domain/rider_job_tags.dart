@@ -6,17 +6,21 @@ import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/features/rider/domain/models/job_model.dart';
 
 /// Which list a job card came from: 'pickup' | 'delivery' | 'atFacility'.
-/// Only pickups still to be collected carry a slot; deliveries (no delivery
-/// slot in the data), bags being carried to the shop and bags at the shop
-/// sit under "No slot".
+/// Pickups still to be collected use the pickup slot; deliveries use the
+/// delivery slot (when set). Bags being carried to the shop, bags at the
+/// shop and deliveries without a delivery time sit under "No slot".
 OpsTags riderJobTags(AssignmentModel job, String listType) {
   final o = job.order;
   final waitingPickup = listType == 'pickup' &&
       job.type.toLowerCase() != 'delivery' &&
       job.status != 'InTransitToFacility';
+  final isDelivery =
+      listType == 'delivery' || job.type.toLowerCase() == 'delivery';
   return OpsTags(
     care: o?.careKind ?? CareKind.regular,
-    slot: waitingPickup ? o?.pickupSlot : null,
+    slot: isDelivery
+        ? o?.deliverySlot
+        : (waitingPickup ? o?.pickupSlot : null),
     area: deriveArea(
       apiArea: o?.area,
       city: job.address?.city,
@@ -30,3 +34,7 @@ OpsTags riderJobTags(AssignmentModel job, String listType) {
 /// Handling cue context for a rider job card.
 CareCueFor riderCueFor(String listType) =>
     listType == 'delivery' ? CareCueFor.riderDelivery : CareCueFor.riderPickup;
+
+/// "Deliver: Mon 22 Dec · 10 AM–12 PM" — delivery card / detail line.
+String deliverSlotLine(OpsSlot slot, DateTime now) =>
+    'Deliver: ${slot.fullLabel(now)}';

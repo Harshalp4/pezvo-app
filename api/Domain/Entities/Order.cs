@@ -16,6 +16,12 @@ public class Order
     // The actual day the customer booked the pickup template for. Slots
     // are date-less templates, so this column carries the date.
     public DateOnly? PickupDate { get; set; }
+    // When the customer wants the clean clothes back. Same date-less slot
+    // templates as pickup; the date lives here. Null = not chosen yet.
+    public DateOnly? DeliveryDate { get; set; }
+    public Guid? DeliverySlotId { get; set; }
+    // Set once the "we received your garments" push went out (once per order).
+    public DateTime? GarmentsReceivedNotifiedAt { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public decimal SubTotal { get; set; }
     public decimal CoinDiscount { get; set; }
@@ -169,6 +175,7 @@ public class Order
     public User User { get; set; } = null!;
     public Address Address { get; set; } = null!;
     public PickupSlot? PickupSlot { get; set; }
+    public PickupSlot? DeliverySlot { get; set; }
     public Coupon? Coupon { get; set; }
     public UserDiscount? UserDiscount { get; set; }
     public StoreLocation? AssignedStore { get; set; }

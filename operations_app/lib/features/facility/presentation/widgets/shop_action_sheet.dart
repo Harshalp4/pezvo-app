@@ -12,6 +12,7 @@ import 'package:pezvo_operations/features/facility/data/facility_repository.dart
 import 'package:pezvo_operations/features/facility/domain/shop_flow.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
 import 'package:pezvo_operations/features/facility/presentation/screens/pack_check_screen.dart';
+import 'package:pezvo_operations/features/facility/presentation/widgets/delivery_time_sheet.dart';
 import 'package:pezvo_operations/features/garments/domain/garment_check.dart';
 
 class ShopSheetOrder {
@@ -280,6 +281,36 @@ class _ShopActionSheetState extends ConsumerState<_ShopActionSheet> {
                   onPressed: () => _go('/facility/order/${o.id}/garments'),
                   icon: const Icon(Icons.qr_code_2, size: 20),
                   label: const Text('Garment tags'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: PezvoTokens.primary,
+                    side: const BorderSide(color: PezvoTokens.primary),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (const {'Ready', 'ReadyForDelivery', 'OutForDelivery'}
+                .contains(o.wireStatus)) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('shop-sheet-delivery-time'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final nav = Navigator.of(context);
+                          final saved = await showDeliveryTimeSheet(
+                            context,
+                            orderId: o.id,
+                            orderNumber: o.orderNumber,
+                          );
+                          if (saved && mounted) nav.pop();
+                        },
+                  icon: const Icon(Icons.local_shipping_outlined, size: 20),
+                  label: const Text('Delivery time'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: PezvoTokens.primary,
                     side: const BorderSide(color: PezvoTokens.primary),

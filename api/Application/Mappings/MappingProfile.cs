@@ -33,7 +33,11 @@ public class MappingProfile : Profile
                     ? $"{src.PickupDate.Value:yyyy-MM-dd} {src.PickupSlot.StartTime:HH:mm}-{src.PickupSlot.EndTime:HH:mm}"
                     : null))
             .ForCtorParam("AppliedCouponCode", opt => opt.MapFrom(src =>
-                src.Coupon != null ? src.Coupon.Code : src.AppliedPromoCode));
+                src.Coupon != null ? src.Coupon.Code : src.AppliedPromoCode))
+            .ForCtorParam("DeliverySlotDisplay", opt => opt.MapFrom(src =>
+                src.DeliverySlot != null && src.DeliveryDate.HasValue
+                    ? Pezvo.API.Application.Services.DeliverySlots.DeliverySlotService.SlotTimes(src.DeliverySlot)
+                    : null));
 
         CreateMap<Order, OrderDetailDto>()
             .ForCtorParam("Status", opt => opt.MapFrom(src => src.Status.ToString()))
@@ -67,9 +71,25 @@ public class MappingProfile : Profile
                     ? null
                     : new SlotDto(src.PickupSlot.Id, src.PickupDate, src.PickupSlot.StartTime,
                         src.PickupSlot.EndTime, src.PickupSlot.MaxOrders,
-                        src.IsGoldenHour, src.GoldenHourCoins)));
+                        src.IsGoldenHour, src.GoldenHourCoins)))
+            .ForCtorParam("DeliverySlot", opt => opt.MapFrom(src =>
+                src.DeliverySlot == null || !src.DeliveryDate.HasValue
+                    ? null
+                    : new SlotDto(src.DeliverySlot.Id, src.DeliveryDate, src.DeliverySlot.StartTime,
+                        src.DeliverySlot.EndTime, src.DeliverySlot.MaxOrders, false, 0)))
+            .ForCtorParam("CanChangeDeliverySlot", opt => opt.MapFrom(src =>
+                Pezvo.API.Application.Services.DeliverySlots.DeliverySlotService.CustomerCanChange(src.Status)))
+            .ForCtorParam("GarmentsReceivedAt", opt => opt.MapFrom(src => src.GarmentsReceivedNotifiedAt))
+            // Filled by CustomerOrderExtras where the customer needs them.
+            .ForCtorParam("EarliestDeliveryDate", opt => opt.MapFrom(_ => (DateOnly?)null))
+            .ForCtorParam("PromisedBy", opt => opt.MapFrom(_ => (DateTime?)null))
+            .ForCtorParam("GarmentsReceivedCount", opt => opt.MapFrom(_ => (int?)null))
+            .ForCtorParam("Garments", opt => opt.MapFrom(_ => (List<CustomerGarmentDto>?)null));
 
-        CreateMap<OrderItem, OrderItemDto>();
+        CreateMap<OrderItem, OrderItemDto>()
+            .ForCtorParam("CareLevelName", opt => opt.MapFrom(src =>
+                Pezvo.API.Application.Services.DeliverySlots.CustomerOrderExtras.LevelName(src.CareLevelCode)))
+            .ForCtorParam("CarePromise", opt => opt.MapFrom(_ => (string?)null));
 
         // Slots are date-less templates so neither Date nor Available can be
         // computed from the entity alone — callers (OrderService /

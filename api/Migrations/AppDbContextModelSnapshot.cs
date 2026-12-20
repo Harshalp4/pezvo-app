@@ -2567,6 +2567,9 @@ namespace Pezvo.API.Migrations
                     b.Property<DateTime?>("DeliveredAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly?>("DeliveryDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("DeliveryOtp")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
@@ -2578,6 +2581,9 @@ namespace Pezvo.API.Migrations
                     b.PrimitiveCollection<string>("DeliveryPhotoUrls")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("DeliverySlotId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal>("ExpressCharge")
                         .HasPrecision(10, 2)
@@ -2601,6 +2607,9 @@ namespace Pezvo.API.Migrations
 
                     b.Property<bool>("GarmentTrackingEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("GarmentsReceivedNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("GoldenHourAwarded")
                         .HasColumnType("boolean");
@@ -2789,6 +2798,8 @@ namespace Pezvo.API.Migrations
 
                     b.HasIndex("CouponId");
 
+                    b.HasIndex("DeliverySlotId");
+
                     b.HasIndex("ImportRef")
                         .IsUnique()
                         .HasFilter("\"ImportRef\" IS NOT NULL");
@@ -2805,6 +2816,8 @@ namespace Pezvo.API.Migrations
                     b.HasIndex("UserDiscountId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("DeliveryDate", "DeliverySlotId");
 
                     b.ToTable("Orders");
                 });
@@ -4582,6 +4595,11 @@ namespace Pezvo.API.Migrations
                         .WithMany()
                         .HasForeignKey("CouponId");
 
+                    b.HasOne("Pezvo.API.Domain.Entities.PickupSlot", "DeliverySlot")
+                        .WithMany()
+                        .HasForeignKey("DeliverySlotId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Pezvo.API.Domain.Entities.Lead", null)
                         .WithMany()
                         .HasForeignKey("LeadId")
@@ -4608,6 +4626,8 @@ namespace Pezvo.API.Migrations
                     b.Navigation("AssignedStore");
 
                     b.Navigation("Coupon");
+
+                    b.Navigation("DeliverySlot");
 
                     b.Navigation("PickupSlot");
 

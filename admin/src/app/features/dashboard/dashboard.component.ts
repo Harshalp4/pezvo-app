@@ -1,9 +1,33 @@
 import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
 import { MissingItem, OrdersService } from '../orders/orders.service';
 import { environment } from '../../../environments/environment';
+
+interface AttentionItem {
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  status: string;
+  detail: string;
+  at: string | null;
+}
+
+interface AttentionSection {
+  key: string;
+  title: string;
+  hint: string;
+  count: number;
+  items: AttentionItem[];
+}
+
+interface Attention {
+  generatedAt: string;
+  date: string;
+  total: number;
+  sections: AttentionSection[];
+}
 
 interface DashboardStats {
   totalOrders?: number;
@@ -26,6 +50,11 @@ export class DashboardComponent {
   error = signal<string | null>(null);
   /** Open missing pieces + found-after-delivery pieces. Empty or failed → card hidden. */
   missing = signal<MissingItem[]>([]);
+  attention = signal<Attention | null>(null);
+  attentionError = signal<string | null>(null);
+  /** Sections showing every row instead of the first few. */
+  expanded = signal<Set<string>>(new Set());
+  readonly preview = 5;
 
   constructor(private http: HttpClient, private orders: OrdersService) {
     this.load();
@@ -53,6 +82,7 @@ export class DashboardComponent {
     this.loadMissing();
     this.loading.set(true);
     this.error.set(null);
+    this.loadAttention();
     this.http
       .get<{ data: DashboardStats } | DashboardStats>(`${environment.apiBaseUrl}/api/admin/dashboard`)
       .subscribe({
@@ -66,5 +96,23 @@ export class DashboardComponent {
           this.loading.set(false);
         },
       });
+  }
+
+  loadAttention() {
+    this.attentionError.set(null);
+    this.http.get<any>(`${environment.apiBaseUrl}/api/admin/attention`).subscribe({
+      next: (res) => this.attention.set(res?.data ?? res ?? null),
+      error: (err) => this.attentionError.set(err?.error?.message || 'Could not load what needs attention'),
+    });
+  }
+
+  toggle(key: string) {
+    const next = new Set(this.expanded());
+    next.has(key) ? next.delete(key) : next.add(key);
+    this.expanded.set(next);
+  }
+
+  shown(s: AttentionSection): AttentionItem[] {
+    return this.expanded().has(s.key) ? s.items : s.items.slice(0, this.preview);
   }
 }

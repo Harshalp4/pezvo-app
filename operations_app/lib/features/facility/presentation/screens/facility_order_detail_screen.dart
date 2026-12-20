@@ -11,6 +11,7 @@ import 'package:pezvo_operations/core/widgets/order_extras.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/facility/presentation/providers/facility_provider.dart';
+import 'package:pezvo_operations/features/facility/presentation/widgets/delivery_time_sheet.dart';
 
 class FacilityOrderDetailScreen extends ConsumerWidget {
   final String orderId;
@@ -255,6 +256,7 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
                     _infoRow('Order Date', _formatDate(detail.createdAt)),
                     if (detail.pickupSlotDisplay != null)
                       _infoRow('Pickup Time', detail.pickupSlotDisplay!),
+                    _deliveryTimeRow(context, detail),
                     if (detail.careLevelCode != null)
                       _careRow(detail),
                     // An EXPRESS care level already says so in its own row.
@@ -796,6 +798,60 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           child,
+        ],
+      ),
+    );
+  }
+
+  /// "Delivery time" with a Set / Change button (opens the slot sheet).
+  Widget _deliveryTimeRow(
+    BuildContext context,
+    FacilityOrderDetailModel detail,
+  ) {
+    final slot = detail.deliveryOpsSlot;
+    final canEdit = detail.canSetDeliveryTime;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              'Delivery Time',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              slot?.fullLabel(DateTime.now()) ?? 'Not set',
+              key: const ValueKey('delivery-time-value'),
+              style: TextStyle(
+                color: slot == null
+                    ? AppColors.textSecondary
+                    : AppColors.textPrimary,
+                fontSize: 13,
+                fontWeight: slot == null ? FontWeight.w400 : FontWeight.w600,
+              ),
+            ),
+          ),
+          if (canEdit)
+            SizedBox(
+              height: 36,
+              child: OutlinedButton(
+                key: const ValueKey('delivery-time-edit'),
+                onPressed: () => showDeliveryTimeSheet(
+                  context,
+                  orderId: detail.id,
+                  orderNumber: detail.orderNumber,
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                child: Text(slot == null ? 'Set' : 'Change'),
+              ),
+            ),
         ],
       ),
     );

@@ -424,6 +424,19 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: 'daily-summary', area: 'Website',
+    title: 'Morning summary email',
+    blurb: 'Every day at 8:00 AM: late orders, pickups with no rider, Ready orders with no delivery time and more. Same list as “Needs attention today” on the dashboard.',
+    shows: ['Admin'],
+    groups: [
+      {
+        fields: [
+          { key: 'daily_summary_email', label: 'Send the morning summary to', type: 'text', wide: true, hint: 'One or more emails, separated by commas. Blank = off. Never saved = goes to the business inbox.', def: '' },
+        ],
+      },
+    ],
+  },
 
   // ── Connections ──────────────────────────────────────────────────────────
   {

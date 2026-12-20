@@ -476,7 +476,20 @@ class _OrderCard extends StatelessWidget {
               meta,
               style: const TextStyle(fontSize: 12, color: premiumSoft),
             ),
-            if (slot != null && !isDelivered && !isCancelled)
+            if (step < 0 && slot != null && !isDelivered && !isCancelled)
+              Text(
+                'Pickup $slot',
+                style: const TextStyle(fontSize: 12, color: premiumSoft),
+              )
+            else if (step >= 0 &&
+                order.deliveryLabel != null &&
+                !isDelivered &&
+                !isCancelled)
+              Text(
+                'Delivery ${order.deliveryLabel}',
+                style: const TextStyle(fontSize: 12, color: premiumSoft),
+              )
+            else if (slot != null && !isDelivered && !isCancelled)
               Text(
                 'Pickup $slot',
                 style: const TextStyle(fontSize: 12, color: premiumSoft),

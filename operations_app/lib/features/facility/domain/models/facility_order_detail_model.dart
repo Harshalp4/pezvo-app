@@ -1,4 +1,5 @@
 import 'package:pezvo_operations/core/care/care_levels.dart';
+import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 
 class FacilityOrderDetailModel {
   final String id;
@@ -21,6 +22,12 @@ class FacilityOrderDetailModel {
   final List<String> pickupPhotoUrls;
   final List<TimelineEntry> timeline;
   final String? pickupSlotDisplay;
+  // Delivery time: date "yyyy-MM-dd", "HH:mm" start/end, "10:00-12:00" range.
+  // Null when not set (or on an older API).
+  final String? deliveryDate;
+  final String? deliveryStart;
+  final String? deliveryEnd;
+  final String? deliverySlot;
   // Bill: totalAmount already excludes walletDiscount (paid from the wallet).
   final double totalAmount;
   final double walletDiscount;
@@ -51,6 +58,10 @@ class FacilityOrderDetailModel {
     required this.pickupPhotoUrls,
     required this.timeline,
     this.pickupSlotDisplay,
+    this.deliveryDate,
+    this.deliveryStart,
+    this.deliveryEnd,
+    this.deliverySlot,
     this.totalAmount = 0,
     this.walletDiscount = 0,
     this.paymentStatus = 'Pending',
@@ -60,6 +71,18 @@ class FacilityOrderDetailModel {
     this.careLevelName,
     this.careTurnaroundHours,
   });
+
+  /// Delivery slot (null = no delivery time set).
+  OpsSlot? get deliveryOpsSlot => OpsSlot.parse(
+        date: deliveryDate,
+        start: deliveryStart,
+        end: deliveryEnd,
+        range: deliverySlot,
+      );
+
+  /// Staff can set / change the delivery time until the order is closed.
+  bool get canSetDeliveryTime =>
+      status != 'Delivered' && status != 'Cancelled';
 
   /// Whole-order care look (same rule as the board list / API careKind).
   CareKind get careKind => computeCareKind(
@@ -115,6 +138,10 @@ class FacilityOrderDetailModel {
               .toList() ??
           [],
       pickupSlotDisplay: json['pickupSlotDisplay'] as String?,
+      deliveryDate: _optStr(json['deliveryDate']),
+      deliveryStart: _optStr(json['deliveryStart']),
+      deliveryEnd: _optStr(json['deliveryEnd']),
+      deliverySlot: _optStr(json['deliverySlot']),
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0,
       walletDiscount: (json['walletDiscount'] as num?)?.toDouble() ?? 0,
       paymentStatus: json['paymentStatus'] as String? ?? 'Pending',
@@ -125,6 +152,12 @@ class FacilityOrderDetailModel {
       careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),
     );
   }
+}
+
+String? _optStr(dynamic v) {
+  if (v is! String) return null;
+  final s = v.trim();
+  return s.isEmpty ? null : s;
 }
 
 class OrderItemModel {

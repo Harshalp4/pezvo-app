@@ -4,6 +4,7 @@ import 'package:pezvo_operations/core/network/dio_client.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_detail_model.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_stats_model.dart';
+import 'package:pezvo_operations/features/facility/domain/models/delivery_slot_options.dart';
 
 class FacilityRepository {
   final Dio _dio;
@@ -35,6 +36,37 @@ class FacilityRepository {
     return FacilityOrderDetailModel.fromJson(
       response.data['data'] as Map<String, dynamic>,
     );
+  }
+
+  /// GET /api/facility/orders/{id}/delivery-slots — days + slots staff can
+  /// pick (full / before-ready slots included, flagged).
+  Future<DeliverySlotOptions> getDeliverySlots(String orderId) async {
+    final response =
+        await _dio.get('/api/facility/orders/$orderId/delivery-slots');
+    final data = response.data['data'];
+    return DeliverySlotOptions.fromJson(
+      data is Map<String, dynamic> ? data : const {},
+    );
+  }
+
+  /// PUT /api/facility/orders/{id}/delivery-slot. Both null clears it.
+  /// Returns the updated order detail when the server sends it.
+  Future<FacilityOrderDetailModel?> setDeliverySlot(
+    String orderId, {
+    required String? date,
+    required String? slotId,
+  }) async {
+    final response = await _dio.put(
+      '/api/facility/orders/$orderId/delivery-slot',
+      data: {'deliveryDate': date, 'deliverySlotId': slotId},
+    );
+    final data = response.data is Map ? response.data['data'] : null;
+    if (data is! Map<String, dynamic>) return null;
+    try {
+      return FacilityOrderDetailModel.fromJson(data);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> updateStatus(
