@@ -495,6 +495,16 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
                         inactiveTrackColor: const Color(0xFFC3D2D0),
                       ),
                     ),
+                    IconButton(
+                      key: const ValueKey('open-lookup'),
+                      icon: const Icon(
+                        Icons.manage_search,
+                        color: PezvoTokens.primary,
+                        size: 26,
+                      ),
+                      tooltip: 'Scan lookup',
+                      onPressed: () => context.push('/lookup'),
+                    ),
                     // Bell (notifications placeholder — long press to logout)
                     IconButton(
                       icon: const Icon(

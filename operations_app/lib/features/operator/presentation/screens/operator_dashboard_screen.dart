@@ -460,6 +460,16 @@ class _OperatorDashboardScreenState
                         ],
                       ),
                     ),
+                    IconButton(
+                      key: const ValueKey('open-lookup'),
+                      icon: const Icon(
+                        Icons.manage_search,
+                        color: PezvoTokens.primary,
+                        size: 26,
+                      ),
+                      tooltip: 'Scan lookup',
+                      onPressed: () => context.push('/lookup'),
+                    ),
                     // Bell: what needs action now + recent pushes.
                     _bell(),
                     IconButton(

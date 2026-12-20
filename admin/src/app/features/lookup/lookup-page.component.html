@@ -1,0 +1,70 @@
+<header class="page-head">
+  <div>
+    <h1>Scan lookup</h1>
+    <p class="subtitle">Scan any garment tag or order number to see the order and everything linked to it.</p>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="col-main">
+    <section class="card scan">
+      <div class="scan-row">
+        <input #box class="code-input" type="text" placeholder="Scan or type a code"
+               autocomplete="off" autocapitalize="characters" spellcheck="false"
+               (keydown.enter)="submit()" aria-label="Scan or type a code" />
+        <button class="btn primary big" type="button" (click)="submit()" [disabled]="busy()">
+          {{ busy() ? 'Looking up…' : 'Find' }}
+        </button>
+        <button class="btn big" type="button" (click)="toggleCamera()">
+          {{ cameraOn() ? 'Stop camera' : 'Use camera' }}
+        </button>
+      </div>
+      <p class="hint">Garment tag (QR or G-code like G-7KQ2MX), or order number like PZV-20261220-0010.</p>
+      @if (cameraOn()) {
+        <div class="cam"><video #video muted playsinline></video><div class="frame"></div></div>
+      }
+      @if (cameraError()) {
+        <div class="msg warn">Camera not available. Allow camera access in the browser, or use a scanner / type the code.</div>
+      }
+    </section>
+
+    @if (error()) {
+      <div class="msg bad">{{ error() }}</div>
+    }
+
+    @if (result(); as r) {
+      @if (!r.found) {
+        <div class="msg bad big-msg">{{ r.message }}</div>
+      } @else {
+        <app-lookup-result [result]="r" (photo)="open($event)" />
+      }
+    }
+  </div>
+
+  <aside class="col-side">
+    <section class="card">
+      <h2>Recent scans</h2>
+      @if (recent().length) {
+        <ul class="recent">
+          @for (s of recent(); track s.code) {
+            <li>
+              <button type="button" (click)="reopen(s)" [class.bad]="!s.ok">
+                <span class="r-label">{{ s.label }}</span>
+                <span class="r-sub">{{ s.code }} · {{ s.at | date:'HH:mm' }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Scans you make here show up in this list.</p>
+      }
+    </section>
+  </aside>
+</div>
+
+@if (viewer(); as url) {
+  <div class="viewer" (click)="viewer.set(null)">
+    <img [src]="url" alt="Photo" />
+    <button class="btn close" type="button" (click)="viewer.set(null)">Close</button>
+  </div>
+}

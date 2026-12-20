@@ -31,6 +31,7 @@ export class ShellComponent implements OnInit {
   readonly nav: NavItem[] = [
     { section: 'Daily work', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today’s numbers at a glance' },
     { section: 'Daily work', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Find an order, change its status' },
+    { section: 'Daily work', label: 'Scan lookup', icon: 'scan', route: '/lookup', perm: 'orders.view', hint: 'Scan any tag or order number' },
     { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book for a phone or walk-in' },
     { section: 'Daily work', label: 'Shop work', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Receive, clean, pack and send out' },
     { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
@@ -88,6 +89,7 @@ export class ShellComponent implements OnInit {
     dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
     orders: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
     plus: 'M12 5v14 M5 12h14',
+    scan: 'M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 8v8 M11 8v8 M14 8v8 M17 8v8',
     store: 'M3 9l1.5-5h15L21 9 M3 9h18v11H3z M9 20v-6h6v6',
     phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
     archive: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',

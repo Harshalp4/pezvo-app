@@ -54,6 +54,7 @@ import '../../features/garments/presentation/screens/piece_detail_screen.dart';
 import '../../features/garments/presentation/screens/printer_settings_screen.dart';
 import '../../features/garments/presentation/screens/tag_print_screen.dart';
 import '../../features/garments/presentation/screens/verify_tags_screen.dart';
+import '../../features/lookup/presentation/lookup_screen.dart';
 
 final _riderShellNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'riderShell',
@@ -426,6 +427,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           orderId: state.pathParameters['orderId']!,
           orderNumber: state.extra is String ? state.extra as String : '',
         ),
+      ),
+
+      // Scan lookup: any tag / order number → the whole order. Shared by shop
+      // staff, operators and riders (riders get only their own jobs; the
+      // screen picks the API route by role).
+      GoRoute(
+        path: '/lookup',
+        builder: (context, state) => const LookupScreen(),
       ),
 
       // === Operator (solo staff) — single dashboard that drives an order

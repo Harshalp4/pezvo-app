@@ -1,0 +1,192 @@
+@if (order(); as o) {
+  <!-- Header -->
+  <section class="card head-card">
+    <div class="head-top">
+      <div class="num">
+        <span class="order-no">{{ o.orderNumber }}</span>
+        <button class="btn small" type="button" (click)="copyNumber()" title="Copy order number">
+          {{ copied() ? 'Copied ✓' : 'Copy' }}
+        </button>
+      </div>
+      <div class="chips">
+        <span class="chip" [style.background]="statusColor(o.status) + '22'" [style.color]="statusColor(o.status)">{{ o.statusLabel }}</span>
+        @if (careLabel(o.careKind); as care) {
+          <span class="chip care" [class.express]="o.careKind === 'express'" [class.premium]="o.careKind === 'premium'">{{ care }}</span>
+        }
+        @if (o.isUrgent) { <span class="chip urgent">Urgent</span> }
+      </div>
+      <a class="btn primary" [routerLink]="['/orders', o.id]">Open full order →</a>
+    </div>
+    <div class="facts">
+      <div><span class="k">Customer</span><span class="v">{{ o.customerName }}</span></div>
+      <div><span class="k">Phone</span><span class="v">@if (o.customerPhone) { <a [href]="'tel:' + o.customerPhone">{{ o.customerPhone }}</a> } @else { — }</span></div>
+      <div class="wide"><span class="k">Address</span><span class="v">{{ o.address || '—' }}@if (o.area) { <span class="dim"> · {{ o.area }}</span> }</span></div>
+      <div><span class="k">Pickup slot</span><span class="v">{{ slot() || '—' }}</span></div>
+      <div><span class="k">Items</span><span class="v">{{ o.itemCount }}</span></div>
+      <div><span class="k">Total</span><span class="v">₹{{ o.totalAmount | number:'1.0-0' }} <span class="dim">· {{ paymentLabel() }}</span></span></div>
+      <div><span class="k">Placed</span><span class="v">{{ o.createdAt | date:'d MMM yyyy, HH:mm' }}</span></div>
+      @if (o.pickupRiderName) { <div><span class="k">Pickup rider</span><span class="v">{{ o.pickupRiderName }}</span></div> }
+      @if (o.deliveryRiderName) { <div><span class="k">Delivery rider</span><span class="v">{{ o.deliveryRiderName }}</span></div> }
+      @if (o.storeName) { <div><span class="k">Store</span><span class="v">{{ o.storeName }}</span></div> }
+      @if (o.deliveredAt) { <div><span class="k">Delivered</span><span class="v">{{ o.deliveredAt | date:'d MMM, HH:mm' }}</span></div> }
+      @else if (o.readyAt) { <div><span class="k">Ready</span><span class="v">{{ o.readyAt | date:'d MMM, HH:mm' }}</span></div> }
+    </div>
+    @if (o.specialInstructions) {
+      <div class="instructions"><strong>Instructions:</strong> {{ o.specialInstructions }}</div>
+    }
+    @if (o.facilityNotes) {
+      <div class="instructions"><strong>Shop notes:</strong> {{ o.facilityNotes }}</div>
+    }
+  </section>
+
+  <!-- You scanned -->
+  @if (match(); as m) {
+    <section class="card you-scanned" [class.voided]="m.isVoided">
+      <div class="ys-label">You scanned</div>
+      <div class="ys-body">
+        @if (m.photoUrls.length) {
+          <button class="ys-photo" type="button" (click)="photo.emit(m.photoUrls[0])" title="Open photo">
+            <img [src]="m.photoUrls[0]" alt="Garment photo" />
+          </button>
+        }
+        <div>
+          <div class="ys-code">{{ m.pieceCode }} @if (m.isVoided) { <span class="void-badge">VOIDED</span> }</div>
+          <div class="ys-name">{{ m.label }}@if (m.colour) { <span class="dim"> · {{ m.colour }}</span> }</div>
+          @if (m.parentPieceCode) { <div class="dim">Part of {{ m.parentPieceCode }}</div> }
+          @if (m.isVoided && m.voidReason) { <div class="void-note">Voided: {{ m.voidReason }}</div> }
+          @if (m.isOnHold) { <div class="hold">On hold{{ m.holdReason ? ': ' + m.holdReason : '' }}</div> }
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- Garments -->
+  @if (result().pieces.length) {
+    <section class="card garments">
+      <h2>Garments ({{ activeCount() }})</h2>
+      <p class="g-summary">{{ summary() }}</p>
+      <ul class="pieces">
+        @for (p of pieces(); track p.id) {
+          <li class="piece" [class.voided]="p.isVoided" [class.match]="p.isMatch">
+            <div class="p-main">
+              <div class="p-top">
+                <span class="code">{{ p.pieceCode }}</span>
+                <span class="p-name">{{ p.garmentTypeName || 'Garment' }}@if (p.componentLabel) { ({{ p.componentLabel }})} <span class="p-service">· {{ p.serviceName }}</span></span>
+                @if (p.colour) { <span class="p-colour">{{ p.colour }}</span> }
+                @if (careLabel(p.careLevel); as c) { <span class="chip care" [class.express]="p.careLevel === 'express'" [class.premium]="p.careLevel === 'premium'">{{ c }}</span> }
+                @if (p.isVoided) { <span class="void-badge">VOIDED</span> }
+                @if (p.isMatch) { <span class="match-badge">Scanned</span> }
+                @if (p.isOnHold && !p.isVoided) { <span class="hold">On hold{{ p.holdReason ? ': ' + p.holdReason : '' }}</span> }
+              </div>
+              <div class="p-note dim">
+                {{ p.lineLabel || 'No bill line' }}@if (p.parentPieceCode) { · part of {{ p.parentPieceCode }} } · {{ p.stage }}
+              </div>
+              @if (p.isVoided && p.voidReason) { <div class="p-note void">Voided: {{ p.voidReason }}</div> }
+              @if (p.careNotes) { <div class="p-note"><strong>Care:</strong> {{ p.careNotes }}</div> }
+              @if (p.conditionNotes) { <div class="p-note"><strong>Condition:</strong> {{ p.conditionNotes }}</div> }
+              @if (p.photoUrls.length) {
+                <div class="thumbs">
+                  @for (url of p.photoUrls; track url) {
+                    <button type="button" (click)="photo.emit(url)" title="Open photo"><img [src]="url" alt="Garment photo" loading="lazy" /></button>
+                  }
+                </div>
+              }
+            </div>
+            @if (!p.isVoided) {
+              <div class="ticks">
+                <div class="tick" [class.on]="!!p.scannedInAt">
+                  <span class="mark">{{ p.scannedInAt ? '✓' : '○' }}</span>
+                  <span class="t-label">Scanned in</span>
+                  @if (p.scannedInAt) { <span class="t-sub">{{ p.scannedInByName ? p.scannedInByName + ' · ' : '' }}{{ p.scannedInAt | date:'d MMM, HH:mm' }}</span> }
+                </div>
+                <div class="tick" [class.on]="!!p.packedAt">
+                  <span class="mark">{{ p.packedAt ? '✓' : '○' }}</span>
+                  <span class="t-label">Packed</span>
+                  @if (p.packedAt) { <span class="t-sub">{{ p.packedByName ? p.packedByName + ' · ' : '' }}{{ p.packedAt | date:'d MMM, HH:mm' }}</span> }
+                </div>
+                <div class="tick" [class.on]="!!p.handedOverAt">
+                  <span class="mark">{{ p.handedOverAt ? '✓' : '○' }}</span>
+                  <span class="t-label">Handed over</span>
+                  @if (p.handedOverAt) { <span class="t-sub">{{ p.handedOverByName ? p.handedOverByName + ' · ' : '' }}{{ p.handedOverAt | date:'d MMM, HH:mm' }}</span> }
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  } @else if (!o.garmentTrackingEnabled) {
+    <section class="card"><h2>Garments</h2><p class="muted">This order has no garment tags.</p></section>
+  }
+
+  <!-- Lines -->
+  <section class="card">
+    <h2>Bill lines ({{ result().lines.length }})</h2>
+    @if (result().lines.length) {
+      <table class="items">
+        <thead>
+          <tr><th>Item</th><th>Care</th><th class="r">Qty</th><th class="r">Tagged</th><th class="r">Price</th><th class="r">Subtotal</th></tr>
+        </thead>
+        <tbody>
+          @for (l of result().lines; track l.id) {
+            <tr>
+              <td>{{ l.label }}</td>
+              <td>{{ l.treatmentName || careLabel(l.careLevel) || '—' }}</td>
+              <td class="r">{{ l.quantity }}</td>
+              <td class="r" [class.warn]="o.garmentTrackingEnabled && l.taggedCount !== l.quantity">{{ o.garmentTrackingEnabled ? l.taggedCount : '—' }}</td>
+              <td class="r">₹{{ l.pricePerPiece | number:'1.0-2' }}</td>
+              <td class="r">₹{{ l.subtotal | number:'1.0-0' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="muted">No items counted yet.</p>
+    }
+  </section>
+
+  <!-- Shoes -->
+  @if (result().shoeItems.length) {
+    <section class="card">
+      <h2>Shoes ({{ result().shoeItems.length }})</h2>
+      @for (s of result().shoeItems; track s.key) {
+        <div class="shoe">
+          <div class="shoe-name">{{ s.label }}</div>
+          <div class="thumbs big">
+            @for (url of s.photoUrls; track url) {
+              <button type="button" (click)="photo.emit(url)"><img [src]="url" alt="Shoe photo" loading="lazy" /></button>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- Pickup photos -->
+  @if (result().pickupPhotoUrls.length) {
+    <section class="card">
+      <h2>Pickup photos ({{ result().pickupPhotoUrls.length }})</h2>
+      <div class="thumbs big">
+        @for (url of result().pickupPhotoUrls; track url) {
+          <button type="button" (click)="photo.emit(url)"><img [src]="url" alt="Pickup photo" loading="lazy" /></button>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Timeline -->
+  @if (result().timeline.length) {
+    <section class="card">
+      <h2>Timeline</h2>
+      <ul class="events">
+        @for (e of result().timeline; track $index) {
+          <li>
+            <span class="e-time">{{ e.at | date:'d MMM, HH:mm' }}</span>
+            <span class="e-title">{{ e.title }}@if (e.pieceCode) { <span class="code sm">{{ e.pieceCode }}</span> }</span>
+            <span class="e-detail">{{ e.detail }}@if (e.actorName) { <span class="dim"> · {{ e.actorName }}</span> }</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}

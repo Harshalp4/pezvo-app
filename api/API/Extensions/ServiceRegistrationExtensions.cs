@@ -27,6 +27,7 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<Application.Services.Garments.IGarmentService, Application.Services.Garments.GarmentService>();
+        services.AddScoped<ILookupService, LookupService>();
         services.AddScoped<OrderImportService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IRiderService, RiderService>();

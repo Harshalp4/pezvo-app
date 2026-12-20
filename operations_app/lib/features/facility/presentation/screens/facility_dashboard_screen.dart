@@ -445,6 +445,25 @@ class _FacilityDashboardScreenState
             ),
           ],
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton.icon(
+              key: const ValueKey('open-lookup'),
+              onPressed: () => context.push('/lookup'),
+              style: TextButton.styleFrom(
+                foregroundColor: PezvoTokens.primary,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              icon: const Icon(Icons.manage_search, size: 26),
+              label: const Text(
+                'Lookup',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+            ),
+          ),
+        ],
         shape: const Border(
           bottom: BorderSide(color: PezvoTokens.border, width: 1),
         ),

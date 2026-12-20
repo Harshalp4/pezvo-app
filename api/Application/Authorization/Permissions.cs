@@ -111,6 +111,8 @@ public static class Permissions
                 return "orders.create";
             return "orders.edit"; // POST/PUT status changes etc.
         }
+        // Scan lookup is read-only order data.
+        if (path.Contains("/admin/lookup")) return "orders.view";
         if (path.Contains("/admin/dashboard")) return "dashboard.view";
         if (path.Contains("/admin/customers") || path.Contains("/admin/student-verifications")
             || path.Contains("/admin/referrals"))

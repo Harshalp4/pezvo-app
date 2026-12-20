@@ -52,6 +52,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'lookup',
+        canActivate: [permissionGuard],
+        data: { perm: 'orders.view' },
+        loadComponent: () =>
+          import('./features/lookup/lookup-page.component').then((m) => m.LookupPageComponent),
+      },
+      {
         path: 'facility',
         canActivate: [permissionGuard],
         data: { perm: 'facility.desk' },
