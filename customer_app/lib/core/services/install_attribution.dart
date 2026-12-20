@@ -64,6 +64,50 @@ String? referralCodeFromCampaign(String campaign) {
   }
 }
 
+/// utm_* labels inside a Play install referrer, e.g. from a Pezvo tracked
+/// link: `utm_source=pezvo_go&utm_campaign=meta-diwali&utm_medium=meta`.
+class InstallReferrerFields {
+  const InstallReferrerFields({this.source, this.campaign, this.medium});
+  final String? source, campaign, medium;
+
+  bool get isEmpty => source == null && campaign == null && medium == null;
+
+  /// Came through a pezvo.in/go/… link or QR code.
+  bool get isTrackedLink => source == 'pezvo_go' && campaign != null;
+}
+
+InstallReferrerFields parseInstallReferrer(String? raw) {
+  final q = Uri.splitQueryString(sanitizeCampaign(raw));
+  return InstallReferrerFields(
+    source: q['utm_source'],
+    campaign: q['utm_campaign'],
+    medium: q['utm_medium'],
+  );
+}
+
+/// Body for POST /api/users/me/attribution. Null when there is nothing to
+/// report (web / desktop). iOS has no install referrer: the server tries a
+/// "likely" match against recent tracked-link clicks instead.
+Map<String, dynamic>? installAttributionBody({
+  required String platform,
+  String? rawReferrer,
+}) {
+  if (platform == 'ios') return {'platform': 'ios'};
+  if (platform != 'android') return null;
+  final raw =
+      rawReferrer == null || rawReferrer.length <= 500
+          ? rawReferrer
+          : rawReferrer.substring(0, 500);
+  final f = parseInstallReferrer(raw);
+  return {
+    'platform': 'android',
+    'installReferrer': raw,
+    'utmSource': f.source,
+    'utmCampaign': f.campaign,
+    'utmMedium': f.medium,
+  };
+}
+
 class InstallAttribution {
   static const _channel = MethodChannel('pezvo/install_referrer');
   static Future<void>? _pending;
@@ -97,6 +141,40 @@ class InstallAttribution {
   static Future<String?> referralCode() async =>
       referralCodeFromCampaign(await campaign());
 
+  static Future<void>? _reporting;
+
+  /// Sends the install signals to the signed-in account once (any later call
+  /// is a no-op). Never throws; retried on the next launch if it fails.
+  static Future<void> reportToAccountOnce(Dio dio) =>
+      _reporting ??= _report(dio).whenComplete(() => _reporting = null);
+
+  static Future<void> _report(Dio dio) async {
+    if (kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('install_attr_sent_v1') == true) return;
+      final platform = switch (defaultTargetPlatform) {
+        TargetPlatform.android => 'android',
+        TargetPlatform.iOS => 'ios',
+        _ => '',
+      };
+      if (platform == 'android') await initialize();
+      final body = installAttributionBody(
+        platform: platform,
+        rawReferrer:
+            prefs.getString('install_referrer_raw_v1') ??
+            prefs.getString('install_campaign_v1'),
+      );
+      if (body == null) return;
+      await dio
+          .post('/api/users/me/attribution', data: body)
+          .timeout(const Duration(seconds: 10));
+      await prefs.setBool('install_attr_sent_v1', true);
+    } catch (_) {
+      /* Attribution must never get in the customer's way. */
+    }
+  }
+
   static Future<void> _capture() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
@@ -108,6 +186,11 @@ class InstallAttribution {
             .timeout(const Duration(seconds: 5));
         if (raw == null) return;
         await prefs.setString('install_campaign_v1', sanitizeCampaign(raw));
+        // Kept (truncated) for the account-level attribution report.
+        await prefs.setString(
+          'install_referrer_raw_v1',
+          raw.length > 500 ? raw.substring(0, 500) : raw,
+        );
       }
       if (prefs.getBool('install_reported_v1') == true) return;
       var id = prefs.getString('install_id_v1');

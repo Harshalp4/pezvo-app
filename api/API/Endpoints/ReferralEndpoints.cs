@@ -18,9 +18,12 @@ public static class ReferralEndpoints
             return result.ToResult();
         });
 
-        group.MapPost("/apply", async (ClaimsPrincipal user, ApplyReferralRequest request, IReferralService referralService) =>
+        group.MapPost("/apply", async (ClaimsPrincipal user, ApplyReferralRequest request, IReferralService referralService,
+            Application.Services.Marketing.MarketingService marketing) =>
         {
             var result = await referralService.ApplyReferralCodeAsync(user.GetUserId(), request.ReferralCode);
+            // Refer & Earn now outranks install / self-reported signals.
+            if (result.IsSuccess) await marketing.RecomputeAsync(user.GetUserId());
             return result.ToResult();
         }).WithValidation<ApplyReferralRequest>();
 

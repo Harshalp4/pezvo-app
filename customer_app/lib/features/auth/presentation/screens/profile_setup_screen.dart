@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,10 @@ import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dar
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/services/install_attribution.dart';
 import 'package:pezvo_app/features/referral/data/referral_repository.dart';
+import 'package:pezvo_app/core/network/dio_client.dart';
+import 'package:pezvo_app/features/auth/data/marketing_repository.dart';
+import 'package:pezvo_app/features/auth/domain/models/heard_from.dart';
+import 'package:pezvo_app/features/auth/presentation/widgets/heard_from_picker.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -39,6 +44,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   bool _appleSignIn = false;
   bool _nameFromAccount = false;
 
+  // Optional "How did you hear about Pezvo?" (hidden if it can't load or
+  // was answered before).
+  HeardFromOptions? _heardOptions;
+  HeardFromSelection _heard = const HeardFromSelection();
+
   bool get _canContinue =>
       (_appleSignIn || _nameController.text.trim().isNotEmpty) &&
       _phoneController.text.trim().length == 10;
@@ -50,7 +60,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     // and email OTP users may have a name too) so they only fill what's missing.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final user = ProviderScope.containerOf(context).read(currentUserProvider);
+      final scope = ProviderScope.containerOf(context);
+      scope.read(marketingRepositoryProvider).loadIfNeeded().then((o) {
+        if (mounted && o != null) setState(() => _heardOptions = o);
+      });
+      final user = scope.read(currentUserProvider);
       if (user == null) return;
       final name = user.name ?? '';
       if (name.isNotEmpty && _nameController.text.trim().isEmpty) {
@@ -126,6 +140,18 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           });
           return;
         }
+      }
+      // Marketing attribution: install link signals + the optional answer
+      // (a skip is recorded so the question is never asked again).
+      unawaited(
+        InstallAttribution.reportToAccountOnce(container.read(dioProvider)),
+      );
+      if (_heardOptions != null) {
+        unawaited(
+          container
+              .read(marketingRepositoryProvider)
+              .save(_heard.hasAnswer ? _heard : null),
+        );
       }
       // Release the Name/Phone field focus so iOS dismisses the keyboard before
       // navigating (it otherwise stays up on the home screen after first login).
@@ -366,6 +392,28 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 ),
                           ),
                         ),
+
+                        // ── How did you hear about Pezvo? (optional) ──
+                        if (_heardOptions != null) ...[
+                          const SizedBox(height: 20),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'How did you hear about Pezvo? (optional)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: context.colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          HeardFromPicker(
+                            options: _heardOptions!,
+                            selection: _heard,
+                            onChanged: (v) => setState(() => _heard = v),
+                          ),
+                        ],
 
                         const SizedBox(height: 20),
 

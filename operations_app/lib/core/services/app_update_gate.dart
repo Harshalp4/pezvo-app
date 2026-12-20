@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/network/dio_client.dart';
+import 'package:pezvo_operations/core/services/alarm_quiet_hours.dart';
 
 /// Remote app config (public /api/config). Ops-specific update keys:
 ///   ops_min_supported_build   — hard-block below this build (0 = off)
@@ -27,7 +28,10 @@ final opsConfigProvider = FutureProvider<Map<String, String>>((ref) async {
     final res = await dio.get('/api/config');
     final body = res.data;
     if (body is Map && body['data'] is Map) {
-      return (body['data'] as Map).map((k, v) => MapEntry('$k', v?.toString() ?? ''));
+      final cfg = (body['data'] as Map).map((k, v) => MapEntry('$k', v?.toString() ?? ''));
+      // Keep the shop's alarm quiet hours on the phone for the closed-app alarm.
+      await AlarmQuietStore.cacheShopConfig(cfg);
+      return cfg;
     }
   } catch (_) {}
   return {};

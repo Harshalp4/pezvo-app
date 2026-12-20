@@ -16,7 +16,8 @@ public record CreatePromoCodeRequest(
     bool NewCustomersOnly = false,   // valid only on the user's first order
     string? SourceType = null,       // Influencer / Poster / WhatsApp / Ad / Other
     string? SourceName = null,
-    bool IsActive = true);          // false saves an inactive draft; legacy callers retain existing behavior
+    bool IsActive = true,           // false saves an inactive draft; legacy callers retain existing behavior
+    Guid? MarketingChannelId = null); // Marketing → Channels: credit customers to this channel
 
 /// <summary>Admin request to update an existing campaign promo code.</summary>
 public record UpdatePromoCodeRequest(
@@ -32,7 +33,8 @@ public record UpdatePromoCodeRequest(
     bool IsHidden,
     bool NewCustomersOnly,
     string? SourceType,
-    string? SourceName);
+    string? SourceName,
+    Guid? MarketingChannelId = null);
 
 /// <summary>
 /// Admin request to issue a PERSONAL coupon to one or more specific users. Each
@@ -66,7 +68,8 @@ public record PromoCodeDto(
     string? SourceName,
     DateTime? StartsAt,
     DateTime ExpiresAt,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    Guid? MarketingChannelId = null);
 
 /// <summary>Per-code acquisition/attribution metrics for the campaigns report.</summary>
 public record PromoCodeReportDto(

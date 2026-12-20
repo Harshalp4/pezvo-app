@@ -54,7 +54,8 @@ public static class Permissions
             new("zones.manage", "Manage"),
         }),
         new("Marketing", "📣", new List<Capability> {
-            new("marketing.manage", "Manage (welcome popup, care terms, notifications)"),
+            new("marketing.view", "View marketing sources & channels"),
+            new("marketing.manage", "Manage (channels & spend, welcome popup, care terms, notifications)"),
         }),
         new("Banners", "🖼️", new List<Capability> {
             new("banners.view", "View"),
@@ -131,6 +132,9 @@ public static class Permissions
             return isGet ? "zones.view" : "zones.manage";
         if (path.Contains("/admin/banner"))
             return isGet ? "banners.view" : "banners.manage";
+        // Marketing → Channels / Sources (tracked links, spend, attribution report).
+        if (path.Contains("/admin/marketing"))
+            return isGet ? "marketing.view" : "marketing.manage";
         if (path.Contains("/admin/welcome-popup")
             || path.Contains("/admin/care-terms")
             || path.Contains("/admin/notification")

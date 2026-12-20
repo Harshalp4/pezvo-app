@@ -46,6 +46,8 @@ export class ShellComponent implements OnInit {
     { section: 'Services & prices', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times customers pick' },
     { section: 'Services & prices', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes and areas we serve' },
     { section: 'Services & prices', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage', hint: 'Care terms customers accept' },
+    { section: 'Marketing & offers', label: 'Marketing sources', icon: 'pie', route: '/marketing/sources', perm: 'marketing.view', hint: 'Which ads, salespeople and posters bring customers' },
+    { section: 'Marketing & offers', label: 'Marketing channels', icon: 'link', route: '/marketing/channels', perm: 'marketing.view', hint: 'Tracked links, QR codes and spend per channel' },
     { section: 'Marketing & offers', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
     { section: 'Marketing & offers', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add money to a wallet' },
     { section: 'Marketing & offers', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'Big images in app and website' },
@@ -67,7 +69,7 @@ export class ShellComponent implements OnInit {
     { name: 'Customers', about: 'People who order and enquire' },
     { name: 'Team', about: 'Riders and shop staff' },
     { name: 'Services & prices', about: 'What we clean, prices, when and where' },
-    { name: 'Marketing & offers', about: 'Discounts, banners and messages' },
+    { name: 'Marketing & offers', about: 'Where customers come from, discounts, banners and messages' },
     { name: 'Money', about: 'Profit, expenses and payments' },
     { name: 'Settings & access', about: 'App options and who can sign in' },
   ];
@@ -85,6 +87,8 @@ export class ShellComponent implements OnInit {
   /** 24×24 stroke icons (Lucide-style outlines), one path each. */
   readonly icons: Record<string, string> = {
     insights: 'M3 3v18h18 M7 15l4-4 3 3 5-6',
+    pie: 'M21.2 15.9A10 10 0 1 1 8 2.8 M22 12A10 10 0 0 0 12 2v10z',
+    link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
     eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
     dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
     orders: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',

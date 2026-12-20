@@ -332,7 +332,8 @@ public class PickupNoAcceptTests
         Assert.DoesNotContain(accepted.OrderNumber, first);
         var alert = Assert.Single(alerts.Alerts, a => a.OrderId == late.OrderId);
         Assert.Equal("pickup_no_accept", alert.Type);
-        Assert.Contains("No rider accepted " + late.OrderNumber, alert.Title);
+        Assert.Contains("No rider accepted · " + late.OrderNumber, alert.Title);
+        Assert.Contains("Waiting", alert.Body);
 
         // Once per order.
         var second = await RunAsync(alerts, now.AddMinutes(1));

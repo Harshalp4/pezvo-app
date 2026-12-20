@@ -3,7 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { CustomersService, CustomerDetail, CustomerAccountStatus } from './customers.service';
+import { CustomersService, CustomerDetail, CustomerAccountStatus, CustomerAttribution } from './customers.service';
 import { statusLabel, statusColor } from '../../shared/order-status';
 import { CustomerActivityComponent } from './customer-activity.component';
 
@@ -20,6 +20,8 @@ export class CustomerDetailComponent implements OnInit {
   loading = signal(false);
   error = signal<string | null>(null);
   actionMsg = signal<string | null>(null);
+  /** "Came from" card; stays hidden if the call fails (e.g. no permission). */
+  attribution = signal<CustomerAttribution | null>(null);
   acting = signal(false);
 
   // Wallet adjustment form
@@ -41,6 +43,11 @@ export class CustomerDetailComponent implements OnInit {
   ngOnInit(): void {
     this.customerId = this.route.snapshot.paramMap.get('id') ?? '';
     this.load();
+    if (this.customerId)
+      this.customersService.attribution(this.customerId).subscribe({
+        next: (a) => this.attribution.set(a),
+        error: () => this.attribution.set(null),
+      });
   }
 
   load(): void {

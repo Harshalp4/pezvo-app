@@ -26,6 +26,14 @@ export interface PromoCode {
   startsAt: string | null;
   expiresAt: string;
   createdAt: string;
+  marketingChannelId?: string | null;
+}
+
+export interface MarketingChannelLite {
+  id: string;
+  name: string;
+  type: string;
+  isActive: boolean;
 }
 
 export interface CreatePromoCodeRequest {
@@ -44,6 +52,7 @@ export interface CreatePromoCodeRequest {
   newCustomersOnly: boolean;
   sourceType: string | null;
   sourceName: string | null;
+  marketingChannelId: string | null;
 }
 
 export type UpdatePromoCodeRequest = Omit<CreatePromoCodeRequest, 'code' | 'isActive'>;
@@ -130,6 +139,12 @@ export class CouponsService {
   ): Observable<IssuePersonalCouponResult> {
     return this.http
       .post<ApiEnvelope<IssuePersonalCouponResult>>(`${this.base}/personal`, body)
+      .pipe(map((r) => r.data));
+  }
+
+  channels(): Observable<MarketingChannelLite[]> {
+    return this.http
+      .get<ApiEnvelope<MarketingChannelLite[]>>(`${environment.apiBaseUrl}/api/admin/marketing/channels`)
       .pipe(map((r) => r.data));
   }
 

@@ -25,6 +25,13 @@ class IncomingAlertArgs {
   final String? careKind;
   // Alarm self-test (fake order): buttons just go home.
   final bool isTest;
+  // Who / when / what (newer pushes; null on older ones).
+  final String? customerFirstName;
+  final String? slotLabel; // "Today 2–4 PM" / "As soon as possible"
+  final String? serviceSummary; // "Dry clean, Ironing"
+  final String? amount; // "₹1,250"
+  // Opened from a quiet-hours alert: show it, but don't start the siren.
+  final bool quiet;
   const IncomingAlertArgs({
     this.orderId,
     this.orderNumber,
@@ -34,7 +41,37 @@ class IncomingAlertArgs {
     this.urgent = true,
     this.careKind,
     this.isTest = false,
+    this.customerFirstName,
+    this.slotLabel,
+    this.serviceSummary,
+    this.amount,
+    this.quiet = false,
   });
+
+  /// From a push / SignalR / notification-payload map (string or typed values).
+  factory IncomingAlertArgs.fromData(Map<dynamic, dynamic> d, {bool? urgent, bool isTest = false}) {
+    String? str(String k) {
+      final v = d[k]?.toString().trim();
+      return v == null || v.isEmpty ? null : v;
+    }
+
+    final u = d['urgent'];
+    return IncomingAlertArgs(
+      orderId: str('orderId'),
+      orderNumber: str('orderNumber'),
+      area: str('area'),
+      address: str('address'),
+      itemCount: int.tryParse(d['itemCount']?.toString() ?? ''),
+      urgent: urgent ?? (u == true || u == 'true'),
+      careKind: str('careKind'),
+      isTest: isTest,
+      customerFirstName: str('customerFirstName'),
+      slotLabel: str('slotLabel'),
+      serviceSummary: str('serviceSummary'),
+      amount: str('amount'),
+      quiet: d['quiet'] == true || d['quiet'] == 'true',
+    );
+  }
 }
 
 class IncomingAlertScreen extends ConsumerStatefulWidget {
@@ -54,7 +91,8 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
     super.initState();
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
     // Ring until the rider acts (siren + vibration loop, with a safety cap).
-    UrgentAlarmService.instance.start();
+    // Not when opened from a quiet-hours alert (they tapped it; no noise).
+    if (!widget.args.quiet) UrgentAlarmService.instance.start();
   }
 
   @override
@@ -123,17 +161,20 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
     }
   }
 
-  Widget _alertInfoRow(IconData icon, String text, Color accent) {
+  Widget _alertInfoRow(IconData icon, String text, Color accent, {bool big = false}) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: accent),
+        Icon(icon, size: big ? 22 : 18, color: accent),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600, height: 1.35),
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: big ? 19 : 16,
+                fontWeight: big ? FontWeight.w800 : FontWeight.w600,
+                height: 1.35),
           ),
         ),
       ],
@@ -163,13 +204,41 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
         ? widget.args.address!
         : (area ?? '');
     final items = widget.args.itemCount ?? 0;
+    final name = widget.args.customerFirstName;
+    final who = [
+      if (name != null && name.isNotEmpty) name,
+      if (area != null && area.isNotEmpty && area != where) area,
+    ].join(', ');
+    final slot = widget.args.slotLabel ?? (urgent ? 'As soon as possible' : null);
+    final what = [
+      if (items > 0) '$items ${items == 1 ? 'item' : 'items'}',
+      if ((widget.args.serviceSummary ?? '').isNotEmpty) widget.args.serviceSummary!,
+      if ((widget.args.amount ?? '').isNotEmpty) widget.args.amount!,
+    ].join(' · ');
+    // Biggest first: when, then who, where, what.
+    final rows = <Widget>[
+      if (slot != null && slot.isNotEmpty)
+        _alertInfoRow(Icons.schedule_rounded, 'Pickup: $slot', accent, big: true),
+      if (who.isNotEmpty) _alertInfoRow(Icons.person_rounded, who, accent),
+      if (where.isNotEmpty) _alertInfoRow(Icons.location_on_rounded, where, accent),
+      if (what.isNotEmpty) _alertInfoRow(Icons.checkroom_rounded, what, accent),
+      if (care != CareKind.regular)
+        _alertInfoRow(Icons.info_outline_rounded, careHandlingCue(care, CareCueFor.riderPickup)!, accent),
+      if (orderNo != null && orderNo.isNotEmpty)
+        _alertInfoRow(Icons.receipt_long_rounded, 'Order #$orderNo', accent),
+    ];
 
     return PopScope(
       canPop: false, // can't back out — must choose a button
       child: Scaffold(
         backgroundColor: const Color(0xFF01161B),
         body: SafeArea(
-          child: Padding(
+          // Scrolls on small phones / landscape tablets so the buttons stay
+          // reachable when the alert has many lines.
+          child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: IntrinsicHeight(child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(
               children: [
@@ -220,21 +289,9 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (where.isNotEmpty)
-                        _alertInfoRow(Icons.location_on_rounded, where, accent),
-                      if (items > 0) ...[
-                        if (where.isNotEmpty) const SizedBox(height: 12),
-                        _alertInfoRow(Icons.checkroom_rounded,
-                            '$items ${items == 1 ? 'item' : 'items'} to collect', accent),
-                      ],
-                      if (care != CareKind.regular) ...[
-                        if (where.isNotEmpty || items > 0) const SizedBox(height: 12),
-                        _alertInfoRow(Icons.checkroom_rounded,
-                            careHandlingCue(care, CareCueFor.riderPickup)!, accent),
-                      ],
-                      if (orderNo != null && orderNo.isNotEmpty) ...[
-                        if (where.isNotEmpty || items > 0) const SizedBox(height: 12),
-                        _alertInfoRow(Icons.receipt_long_rounded, 'Order #$orderNo', accent),
+                      for (var i = 0; i < rows.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        rows[i],
                       ],
                     ],
                   ),
@@ -264,7 +321,9 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                 const SizedBox(height: 8),
               ],
             ),
-          ),
+          )),
+            ),
+          )),
         ),
       ),
     );

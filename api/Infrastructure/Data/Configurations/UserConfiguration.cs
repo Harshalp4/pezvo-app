@@ -25,5 +25,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.ProfilePhotoUrl).HasMaxLength(512);
         builder.Property(u => u.Gender).HasMaxLength(20);
         builder.Property(u => u.WalletBalance).HasPrecision(10, 2);
+
+        builder.Property(u => u.InstallUtmSource).HasMaxLength(120);
+        builder.Property(u => u.InstallUtmCampaign).HasMaxLength(120);
+        builder.Property(u => u.InstallUtmMedium).HasMaxLength(120);
+        builder.Property(u => u.InstallReferrerRaw).HasMaxLength(500);
+        builder.Property(u => u.InstallMatch).HasMaxLength(20);
+        builder.Property(u => u.HeardFrom).HasMaxLength(60);
+        builder.Property(u => u.HeardFromDetail).HasMaxLength(100);
+        builder.Property(u => u.AttributionMethod).HasMaxLength(20);
+        builder.HasIndex(u => u.AttributedChannelId);
     }
 }

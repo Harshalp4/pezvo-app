@@ -344,14 +344,16 @@ void main() {
 
   group('alerts', () {
     test('titles match the server wording', () {
-      expect(LocalNotificationsService.jobAlertTitle(urgent: false, careKind: 'premium'),
-          '★ PREMIUM pickup available');
+      expect(LocalNotificationsService.jobAlertTitle(urgent: false, careKind: 'premium', orderNumber: 'PZV-1'),
+          '★ PREMIUM pickup · PZV-1');
       expect(LocalNotificationsService.jobAlertTitle(urgent: false, careKind: 'express'),
-          '⚡ EXPRESS pickup available');
-      expect(LocalNotificationsService.jobAlertTitle(urgent: true),
-          '⚡ URGENT pickup available');
-      expect(LocalNotificationsService.jobAlertTitle(urgent: false),
-          'New pickup available');
+          '⚡ EXPRESS pickup');
+      expect(LocalNotificationsService.jobAlertTitle(urgent: true, careKind: 'express', orderNumber: 'PZV-1'),
+          '⚡ EXPRESS pickup · URGENT · PZV-1');
+      expect(LocalNotificationsService.jobAlertTitle(urgent: true, orderNumber: 'PZV-1'),
+          '⚡ URGENT pickup · PZV-1');
+      expect(LocalNotificationsService.jobAlertTitle(urgent: false, orderNumber: 'PZV-1'),
+          'New pickup · PZV-1');
     });
 
     test('test alerts are recognised (fake order id)', () {

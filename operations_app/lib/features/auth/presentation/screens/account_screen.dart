@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_version.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/alarm_sound_card.dart';
 import '../widgets/test_alarm_card.dart';
 
 class AccountScreen extends ConsumerWidget {
@@ -176,6 +177,11 @@ class AccountScreen extends ConsumerWidget {
 
           // Check that new job alerts really ring on this device.
           _ScrollIntoView(enabled: focusAlarm, child: const TestAlarmCard()),
+
+          const SizedBox(height: 16),
+
+          // Quiet hours + "Silence for 1 hour" for this phone.
+          const AlarmSoundCard(),
 
           const SizedBox(height: 24),
 

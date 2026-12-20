@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/constants/app_colors.dart';
 import 'package:pezvo_operations/core/services/alarm_check_reminder.dart';
+import 'package:pezvo_operations/features/auth/presentation/widgets/alarm_sound_card.dart';
 
 /// Small card at the top of the rider / shop / operator home: once a day,
 /// "Check today's alarm — takes 10 seconds". Test now opens the Test alarm
@@ -47,7 +48,13 @@ class _DailyAlarmCheckCardState extends ConsumerState<DailyAlarmCheckCard>
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(alarmCheckReminderProvider)) return const SizedBox.shrink();
+    // "Alarm silenced until 7:00 AM · Turn on" sits on the same home spot.
+    final banner = AlarmSilencedBanner(margin: widget.margin);
+    if (!ref.watch(alarmCheckReminderProvider)) return banner;
+    return Column(mainAxisSize: MainAxisSize.min, children: [banner, _checkCard()]);
+  }
+
+  Widget _checkCard() {
     return Container(
       key: const ValueKey('daily-alarm-check'),
       margin: widget.margin,

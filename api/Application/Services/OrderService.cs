@@ -515,6 +515,18 @@ public class OrderService : IOrderService
                     acqUser.AcquisitionSourceCode = promoAcqCode;
                     acqUser.AcquisitionSourceName = promoAcqSourceName;
                     acqUser.AcquisitionAt = DateTime.UtcNow;
+
+                    // Code linked to a marketing channel → that channel gets the
+                    // customer (highest priority, never overwritten afterwards).
+                    var promoChannelId = await _context.PromoCodes
+                        .Where(p => p.Id == promoCodeId.Value)
+                        .Select(p => p.MarketingChannelId)
+                        .FirstOrDefaultAsync();
+                    if (promoChannelId != null)
+                    {
+                        acqUser.AttributedChannelId = promoChannelId;
+                        acqUser.AttributionMethod = Marketing.AcquisitionAttributionPolicy.PromoCode;
+                    }
                 }
             }
 
@@ -574,8 +586,10 @@ public class OrderService : IOrderService
             var itemCount = items?.Sum(i => i.Quantity) ?? 0;
             var careKind = OrderCareKind.Compute(order.IsExpressDelivery, order.CareLevelCode,
                 (items ?? new List<OrderItem>()).Select(i => i.CareLevelCode));
+            var alertDetails = await JobAlertDetailsAsync(order, isUrgent,
+                (items ?? new List<OrderItem>()).Select(i => ((string?)i.ServiceName, i.Quantity)));
             await NotifyNewJobAvailableAsync(
-                order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount, careKind);
+                order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount, careKind, alertDetails);
 
             // Referral rewards are paid on the first DELIVERED order
             // (RewardsService.OnOrderDeliveredAsync), so placing and cancelling
@@ -1020,11 +1034,18 @@ public class OrderService : IOrderService
         if (newStatus == OrderStatus.Confirmed)
         {
             var confirmedAddr = await _context.Set<Address>().FindAsync(order.AddressId);
-            var lineLevels = await _context.Set<OrderItem>()
-                .Where(i => i.OrderId == order.Id).Select(i => i.CareLevelCode).ToListAsync();
+            var lines = await _context.Set<OrderItem>()
+                .Where(i => i.OrderId == order.Id)
+                .Select(i => new { i.CareLevelCode, i.ServiceName, i.Quantity }).ToListAsync();
+            var confirmedAddress = confirmedAddr == null
+                ? null
+                : string.Join(", ", new[] { confirmedAddr.FullLine1, confirmedAddr.City }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
             await NotifyNewJobAvailableAsync(order.Id, order.OrderNumber, false,
-                await JobAreaAsync(confirmedAddr), null, 0,
-                OrderCareKind.Compute(order.IsExpressDelivery, order.CareLevelCode, lineLevels));
+                await JobAreaAsync(confirmedAddr), confirmedAddress, lines.Sum(l => l.Quantity),
+                OrderCareKind.Compute(order.IsExpressDelivery, order.CareLevelCode, lines.Select(l => l.CareLevelCode)),
+                await JobAlertDetailsAsync(order, order.IsUrgent,
+                    lines.Select(l => ((string?)l.ServiceName, l.Quantity))));
         }
 
         return Result<OrderDetailDto>.Success(_mapper.Map<OrderDetailDto>(order));
@@ -1834,7 +1855,8 @@ public class OrderService : IOrderService
     // never fail the order write that triggered it.
     private async Task NotifyNewJobAvailableAsync(
         Guid orderId, string orderNumber, bool isUrgent = false, string? area = null,
-        string? address = null, int itemCount = 0, string careKind = OrderCareKind.Regular)
+        string? address = null, int itemCount = 0, string careKind = OrderCareKind.Regular,
+        JobAlertDetails? details = null)
     {
         // 1. SignalR — instant in-app refresh/alert for riders with the app open.
         try
@@ -1848,6 +1870,10 @@ public class OrderService : IOrderService
                 address,
                 itemCount,
                 careKind,
+                customerFirstName = JobAlertText.FirstName(details?.CustomerFirstName),
+                slotLabel = details?.SlotLabel ?? (isUrgent ? "As soon as possible" : null),
+                serviceSummary = details?.ServiceSummary,
+                amount = details?.Amount is > 0 ? JobAlertText.Rupees(details.Amount.Value) : null,
             });
         }
         catch (Exception ex)
@@ -1858,7 +1884,34 @@ public class OrderService : IOrderService
         // 2. FCM — high-priority push so a CLOSED/backgrounded ops app still
         //    lights up (SignalR alone only reaches open apps). Best-effort.
         await _notificationService.NotifyRidersOfNewJobAsync(
-            orderId, orderNumber, isUrgent, area, address, itemCount, careKind);
+            orderId, orderNumber, isUrgent, area, address, itemCount, careKind, details);
+    }
+
+    /// Who / when / what for the ops alarm: customer first name, pickup slot
+    /// ("Today 2–4 PM"), services and amount. Best-effort: null on any error.
+    private async Task<JobAlertDetails?> JobAlertDetailsAsync(
+        Order order, bool isUrgent, IEnumerable<(string? Name, int Qty)> lines)
+    {
+        try
+        {
+            var name = await _context.Set<User>().AsNoTracking()
+                .Where(u => u.Id == order.UserId).Select(u => u.Name).FirstOrDefaultAsync();
+            var slot = order.PickupSlotId == null
+                ? null
+                : await _context.Set<PickupSlot>().AsNoTracking()
+                    .FirstOrDefaultAsync(sl => sl.Id == order.PickupSlotId);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, IstZone));
+            return new JobAlertDetails(
+                CustomerFirstName: JobAlertText.FirstName(name),
+                SlotLabel: JobAlertText.SlotLabel(order.PickupDate, slot?.StartTime, slot?.EndTime, today, isUrgent),
+                ServiceSummary: JobAlertText.ServiceSummary(lines),
+                Amount: order.TotalAmount > 0 ? order.TotalAmount : null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Job alert details failed for order {OrderId}", order.Id);
+            return null;
+        }
     }
 
     /// Locality for a new-job alert (OrderArea rules, zone matched by pincode).

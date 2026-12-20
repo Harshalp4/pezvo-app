@@ -15,7 +15,7 @@ import '../../data/referral_repository.dart';
 import '../../domain/models/referral_model.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
-const _appStoreUrl = 'https://apps.apple.com/app/id6780192938';
+const _appStoreUrl = 'https://apps.apple.com/app/id6845356802';
 
 /// What "Share Code" sends: the code, the real reward from admin settings
 /// (referral_bonus_coins), and store links. The Android link carries the code

@@ -123,6 +123,24 @@ interface ApiEnvelope<T> {
   data: T;
 }
 
+export interface CustomerAttribution {
+  channelId: string | null;
+  channelName: string | null;
+  channelType: string | null;
+  method: string;
+  methodLabel: string;
+  heardFrom: string | null;
+  heardFromDetail: string | null;
+  heardFromChannelName: string | null;
+  installSource: string | null;
+  installCampaign: string | null;
+  installMedium: string | null;
+  installMatch: string | null;
+  installAt: string | null;
+  firstPromoCode: string | null;
+  firstPromoSource: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CustomersService {
   private readonly base = `${environment.apiBaseUrl}/api/admin/customers`;
@@ -136,6 +154,13 @@ export class CustomersService {
     if (query.search) params = params.set('search', query.search);
     return this.http
       .get<ApiEnvelope<PagedCustomers>>(this.base, { params })
+      .pipe(map((r) => r.data));
+  }
+
+  /** Marketing attribution ("Came from"). */
+  attribution(id: string): Observable<CustomerAttribution> {
+    return this.http
+      .get<ApiEnvelope<CustomerAttribution>>(`${this.base}/${id}/attribution`)
       .pipe(map((r) => r.data));
   }
 

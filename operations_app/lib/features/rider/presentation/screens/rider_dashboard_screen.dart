@@ -102,39 +102,20 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
     if (notification['_event'] == 'NewJobAvailable') {
       final urgent = notification['urgent'] == true ||
           notification['urgent'] == 'true';
-      final area = notification['area'] as String?;
-      final orderNumber = notification['orderNumber'] as String?;
-      final orderId = notification['orderId'] as String?;
       // Always post the OS notification — covers a backgrounded app + leaves a
-      // trace in the notification shade.
-      LocalNotificationsService.instance.showJobAlert(
-        isUrgent: urgent,
-        title: LocalNotificationsService.jobAlertTitle(
-          urgent: urgent,
-          careKind: notification['careKind']?.toString(),
-        ),
-        body: urgent
-            ? '${area ?? 'A customer'} needs a pickup now — accept before someone else does.'
-            : 'Order ${orderNumber ?? ''} is ready to pick up.',
-        orderId: orderId,
-        orderNumber: orderNumber,
-        area: area,
-        careKind: notification['careKind']?.toString(),
-      );
-      // Urgent: take over the screen with the incoming-call alert (it owns the
-      // looping siren + can only be cleared by a button). For a normal pickup
-      // the heads-up notification above is enough — no full-screen takeover.
-      if (urgent && mounted) {
-        context.push('/alert',
-            extra: IncomingAlertArgs(
-                orderId: orderId,
-                orderNumber: orderNumber,
-                area: area,
-                address: notification['address'] as String?,
-                itemCount: (notification['itemCount'] as num?)?.toInt(),
-                careKind: notification['careKind']?.toString(),
-                urgent: true));
-      }
+      // trace in the notification shade. Full lines (who / when / what).
+      // During quiet hours it is posted silently and nothing takes over.
+      LocalNotificationsService.instance
+          .showJobAlertFromData({...notification, 'type': 'NewJob'})
+          .then((rang) {
+        // Urgent: take over the screen with the incoming-call alert (it owns
+        // the looping siren + can only be cleared by a button). For a normal
+        // pickup the heads-up notification above is enough.
+        if (urgent && rang && mounted) {
+          context.push('/alert',
+              extra: IncomingAlertArgs.fromData(notification, urgent: true));
+        }
+      });
       return;
     }
 

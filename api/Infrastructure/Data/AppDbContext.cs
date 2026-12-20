@@ -51,6 +51,9 @@ public class AppDbContext : DbContext
     public DbSet<GarmentPiece> GarmentPieces => Set<GarmentPiece>();
     public DbSet<PieceEvent> PieceEvents => Set<PieceEvent>();
     public DbSet<IntakeDiscrepancy> IntakeDiscrepancies => Set<IntakeDiscrepancy>();
+    public DbSet<MarketingChannel> MarketingChannels => Set<MarketingChannel>();
+    public DbSet<MarketingSpend> MarketingSpends => Set<MarketingSpend>();
+    public DbSet<MarketingClick> MarketingClicks => Set<MarketingClick>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

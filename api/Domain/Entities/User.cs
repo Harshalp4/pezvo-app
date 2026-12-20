@@ -60,6 +60,32 @@ public class User
     /// <summary>When the acquisition code was first redeemed.</summary>
     public DateTime? AcquisitionAt { get; set; }
 
+    // ── Install attribution (tracked links / QR codes) ───────────────────────
+    /// <summary>Channel the app install came from (Play referrer or likely iOS click match).</summary>
+    public Guid? InstallChannelId { get; set; }
+    public string? InstallUtmSource { get; set; }
+    public string? InstallUtmCampaign { get; set; }
+    public string? InstallUtmMedium { get; set; }
+    /// <summary>Android Play install referrer as received (max 500 chars).</summary>
+    public string? InstallReferrerRaw { get; set; }
+    /// <summary>"referrer" (exact, Android) | "likely" (iOS click within 48h, same network) | null.</summary>
+    public string? InstallMatch { get; set; }
+    /// <summary>When the app reported the install signals (set once).</summary>
+    public DateTime? InstallAt { get; set; }
+
+    // ── "How did you hear about Pezvo?" (self-reported, optional) ────────────
+    public string? HeardFrom { get; set; }
+    public string? HeardFromDetail { get; set; }
+    /// <summary>Salesperson channel the customer picked, if any.</summary>
+    public Guid? HeardFromChannelId { get; set; }
+    /// <summary>Answered or skipped — the question is only asked once.</summary>
+    public DateTime? HeardFromAskedAt { get; set; }
+
+    // ── Final marketing attribution (AcquisitionAttributionPolicy) ───────────
+    public Guid? AttributedChannelId { get; set; }
+    /// <summary>"promo_code" | "referral" | "install_link" | "likely_click" | "self_reported" | "unknown".</summary>
+    public string? AttributionMethod { get; set; }
+
     /// <summary>
     /// Last time the welcome/celebration popup was shown to this user. Drives the
     /// "once ever / once a day" frequency so it isn't shown more than configured.

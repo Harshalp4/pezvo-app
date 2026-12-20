@@ -5,6 +5,9 @@ import 'dart:developer' as dev;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:pezvo_operations/core/services/alarm_quiet_hours.dart';
+import 'package:pezvo_operations/core/services/job_alert_text.dart';
+
 /// Displays heads-up / full-screen notifications for new & urgent jobs.
 ///
 /// Why this exists: Android does NOT show FCM messages while the app is in the
@@ -14,6 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///   • `new_jobs`    — high importance, default sound (a normal pickup)
 ///   • `urgent_jobs` — MAX importance + full-screen intent + custom loud sound
 ///                     (lights up the screen like an incoming call)
+///   • `quiet_jobs`  — LOW importance, no sound / vibration / full screen;
+///                     used during quiet hours (see alarm_quiet_hours.dart)
 ///
 /// Everything is guarded so a platform quirk never crashes the app.
 class LocalNotificationsService {
@@ -26,6 +31,8 @@ class LocalNotificationsService {
 
   static const newJobsChannelId = 'new_jobs';
   static const urgentJobsChannelId = 'urgent_jobs';
+  // New id on purpose: Android channel settings can't change once created.
+  static const quietJobsChannelId = 'quiet_jobs';
 
   /// Called when a rider taps an alert (or one is auto-launched via full-screen
   /// intent) — wired to the router in main so it can deep-link to the alert /
@@ -107,6 +114,11 @@ class LocalNotificationsService {
     String? careKind,
     bool isTest = false,
     String? kind,
+    String? customerFirstName,
+    String? slotLabel,
+    String? serviceSummary,
+    String? amount,
+    bool quiet = false,
   }) =>
       jsonEncode({
         'urgent': urgent,
@@ -118,6 +130,12 @@ class LocalNotificationsService {
         if (careKind != null && careKind.isNotEmpty) 'careKind': careKind,
         if (isTest) 'test': true,
         if (kind != null && kind.isNotEmpty) 'kind': kind,
+        if (customerFirstName != null && customerFirstName.isNotEmpty) 'customerFirstName': customerFirstName,
+        if (slotLabel != null && slotLabel.isNotEmpty) 'slotLabel': slotLabel,
+        if (serviceSummary != null && serviceSummary.isNotEmpty) 'serviceSummary': serviceSummary,
+        if (amount != null && amount.isNotEmpty) 'amount': amount,
+        // Shown during quiet hours: opening it must not start the siren.
+        if (quiet) 'quiet': true,
       });
 
   /// The push type stored in a payload (e.g. garment_missing), or null.
@@ -131,18 +149,9 @@ class LocalNotificationsService {
   }
 
   /// Alert title, same wording as the server's new-job push:
-  /// "★ PREMIUM pickup available" / "⚡ EXPRESS pickup available", else the
-  /// usual urgent / normal wording.
-  static String jobAlertTitle({required bool urgent, String? careKind}) {
-    switch (careKind?.trim().toLowerCase()) {
-      case 'express':
-        return urgent ? '⚡ EXPRESS pickup · URGENT' : '⚡ EXPRESS pickup available';
-      case 'premium':
-        return urgent ? '★ PREMIUM pickup · URGENT' : '★ PREMIUM pickup available';
-      default:
-        return urgent ? '⚡ URGENT pickup available' : 'New pickup available';
-    }
-  }
+  /// "★ PREMIUM pickup · PZV-…", "⚡ EXPRESS pickup · …", "New pickup · …".
+  static String jobAlertTitle({required bool urgent, String? careKind, String? orderNumber}) =>
+      JobAlertText.title(urgent: urgent, careKind: careKind, orderNumber: orderNumber);
 
   /// True for the alarm self-test (fake order): taps go home, not to a job.
   static bool isTestAlert({String? orderId, Object? test}) =>
@@ -179,6 +188,18 @@ class LocalNotificationsService {
       enableVibration: true,
       enableLights: true,
     ));
+
+    // Quiet hours — still listed in the shade with full details, but silent:
+    // no sound, no vibration, no heads-up, no full-screen takeover.
+    await android.createNotificationChannel(const AndroidNotificationChannel(
+      quietJobsChannelId,
+      'Quiet hours alerts',
+      description: 'New jobs and alerts during quiet hours. No sound.',
+      importance: Importance.low,
+      playSound: false,
+      enableVibration: false,
+      enableLights: false,
+    ));
   }
 
   Future<void> _requestAndroidPermissions() async {
@@ -189,9 +210,13 @@ class LocalNotificationsService {
     await android.requestNotificationsPermission();
   }
 
-  /// Show a job alert. `isUrgent` upgrades it to the loud, full-screen
-  /// incoming-call channel that lights up the screen over the lock screen.
-  Future<void> showJobAlert({
+  /// Show a job alert. Rings like an incoming call (loud channel + full
+  /// screen), unless it is quiet hours on this device (see
+  /// [AlarmQuietStore.decideNow]): then it is posted silently on the quiet
+  /// channel with the same text. [urgentForQuiet] = counts as urgent for
+  /// quiet hours (defaults to urgent or Express). Test alarms always ring.
+  /// Returns true when it rang.
+  Future<bool> showJobAlert({
     required bool isUrgent,
     required String title,
     required String body,
@@ -203,15 +228,40 @@ class LocalNotificationsService {
     String? careKind,
     bool isTest = false,
     String? kind,
+    String? customerFirstName,
+    String? slotLabel,
+    String? serviceSummary,
+    String? amount,
+    bool? urgentForQuiet,
   }) async {
     if (!_ready) await init();
+    final decision = await AlarmQuietStore.decideNow(
+      urgent: urgentForQuiet ?? (isUrgent || careKind?.toLowerCase() == 'express'),
+      isTest: isTest,
+    );
+    final ring = decision.ring;
     try {
+      // All lines visible when expanded; the first one shows when collapsed.
+      final bigText = BigTextStyleInformation(body, contentTitle: title);
       // Every job alert rings like an incoming call, not only urgent ones:
       // riders don't watch the app, so a single "ding" is easy to miss. The
       // loud channel + full-screen intent light up the lock screen, and
       // FLAG_INSISTENT (4) repeats the sound until someone taps or clears it.
       // timeoutAfter stops it after 2 minutes in case nobody does.
-      final androidDetails = AndroidNotificationDetails(
+      final androidDetails = !ring
+          ? AndroidNotificationDetails(
+              quietJobsChannelId,
+              'Quiet hours alerts',
+              channelDescription: 'New jobs and alerts during quiet hours. No sound.',
+              importance: Importance.low,
+              priority: Priority.low,
+              playSound: false,
+              enableVibration: false,
+              styleInformation: bigText,
+              autoCancel: true,
+              visibility: NotificationVisibility.public,
+            )
+          : AndroidNotificationDetails(
         urgentJobsChannelId,
         'Urgent pickups',
         channelDescription: 'Loud, full-screen alerts for new pickups.',
@@ -226,17 +276,20 @@ class LocalNotificationsService {
         ongoing: isUrgent,
         autoCancel: true,
         visibility: NotificationVisibility.public,
+        styleInformation: bigText,
       );
       final iosDetails = DarwinNotificationDetails(
         presentAlert: true,
         presentBadge: true,
-        presentSound: true,
-        sound: isUrgent ? 'urgent_alert.caf' : null,
+        presentSound: ring,
+        sound: ring && isUrgent ? 'urgent_alert.caf' : null,
         // timeSensitive breaks through Focus/DND without needing Apple's
         // special critical-alert entitlement.
-        interruptionLevel: isUrgent
-            ? InterruptionLevel.timeSensitive
-            : InterruptionLevel.active,
+        interruptionLevel: !ring
+            ? InterruptionLevel.passive
+            : isUrgent
+                ? InterruptionLevel.timeSensitive
+                : InterruptionLevel.active,
       );
       await _plugin.show(
         // Stable-ish id per order so the same job doesn't stack; hashCode of
@@ -255,11 +308,55 @@ class LocalNotificationsService {
           careKind: careKind,
           isTest: isTest,
           kind: kind,
+          customerFirstName: customerFirstName,
+          slotLabel: slotLabel,
+          serviceSummary: serviceSummary,
+          amount: amount,
+          quiet: !ring,
         ),
       );
     } catch (e) {
       dev.log('[LocalNotif] show failed: $e', name: 'LocalNotif');
     }
+    if (!ring) dev.log('[LocalNotif] quiet hours: ${decision.reason}', name: 'LocalNotif');
+    return ring;
+  }
+
+  /// Show an alert straight from a push / SignalR data map. Uses the
+  /// server's title + body when present (new servers send the full lines),
+  /// else builds them here. Returns true when it rang.
+  Future<bool> showJobAlertFromData(
+    Map<String, dynamic> data, {
+    String? fallbackTitle,
+    String? fallbackBody,
+  }) {
+    String? str(String k) {
+      final v = data[k]?.toString().trim();
+      return v == null || v.isEmpty ? null : v;
+    }
+
+    final urgent = data['urgent'] == true || data['urgent'] == 'true';
+    final kind = str('type') ?? str('kind');
+    return showJobAlert(
+      isUrgent: urgent,
+      title: str('title') ??
+          fallbackTitle ??
+          jobAlertTitle(urgent: urgent, careKind: str('careKind'), orderNumber: str('orderNumber')),
+      body: str('body') ?? fallbackBody ?? JobAlertText.bodyFromData(data),
+      orderId: str('orderId'),
+      orderNumber: str('orderNumber'),
+      area: str('area'),
+      address: str('address'),
+      itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
+      careKind: str('careKind'),
+      isTest: data['test'] == true || data['test'] == 'true',
+      kind: kind,
+      customerFirstName: str('customerFirstName'),
+      slotLabel: str('slotLabel'),
+      serviceSummary: str('serviceSummary'),
+      amount: str('amount'),
+      urgentForQuiet: JobAlertText.urgentForQuietHours({...data, 'type': kind ?? ''}),
+    );
   }
 
   /// Are notifications allowed for this app? Null when unknown (platform

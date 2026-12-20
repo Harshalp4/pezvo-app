@@ -2341,6 +2341,111 @@ namespace Pezvo.API.Migrations
                     b.ToTable("Leads");
                 });
 
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.MarketingChannel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SalespersonName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("MarketingChannels");
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.MarketingClick", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IpHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId", "At");
+
+                    b.HasIndex("Platform", "At");
+
+                    b.ToTable("MarketingClicks");
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.MarketingSpend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId", "Month")
+                        .IsUnique();
+
+                    b.ToTable("MarketingSpends");
+                });
+
             modelBuilder.Entity("Pezvo.API.Domain.Entities.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3145,6 +3250,9 @@ namespace Pezvo.API.Migrations
 
                     b.Property<bool>("IsHidden")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("MarketingChannelId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal?>("MaxDiscountAmount")
                         .HasColumnType("numeric");
@@ -4163,6 +4271,13 @@ namespace Pezvo.API.Migrations
                     b.Property<string>("AcquisitionSourceName")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("AttributedChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AttributionMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<int>("CoinBalance")
                         .HasColumnType("integer");
 
@@ -4200,6 +4315,46 @@ namespace Pezvo.API.Migrations
                     b.Property<string>("Gender")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("HeardFrom")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("HeardFromAskedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("HeardFromChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("HeardFromDetail")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("InstallAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("InstallChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InstallMatch")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("InstallReferrerRaw")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("InstallUtmCampaign")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("InstallUtmMedium")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("InstallUtmSource")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -4257,6 +4412,8 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AttributedChannelId");
 
                     b.HasIndex("Email")
                         .IsUnique()
@@ -4557,6 +4714,24 @@ namespace Pezvo.API.Migrations
                         .WithMany()
                         .HasForeignKey("OrderItemId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.MarketingClick", b =>
+                {
+                    b.HasOne("Pezvo.API.Domain.Entities.MarketingChannel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pezvo.API.Domain.Entities.MarketingSpend", b =>
+                {
+                    b.HasOne("Pezvo.API.Domain.Entities.MarketingChannel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Pezvo.API.Domain.Entities.Notification", b =>

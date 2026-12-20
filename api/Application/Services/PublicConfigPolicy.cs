@@ -9,6 +9,11 @@ public static class PublicConfigPolicy
         "ai_tip_evening",
         "ai_tip_morning",
         "ai_tip_night",
+        // Ops app alarm quiet hours (admin Settings → Rider pickup reminders)
+        "alarm_quiet_allow_urgent",
+        "alarm_quiet_enabled",
+        "alarm_quiet_end",
+        "alarm_quiet_start",
         "android_package_name",
         "announcement_text",
         "announcement_type",

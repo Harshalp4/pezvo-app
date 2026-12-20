@@ -138,11 +138,11 @@ public class NewJobPushTests
     [Fact]
     public void Regular_keeps_existing_wording()
     {
-        Assert.Equal("⚡ URGENT pickup available",
+        Assert.Equal("⚡ URGENT pickup · PZV-1",
             NotificationService.BuildNewJobPush(Guid.NewGuid(), "PZV-1", true, "A", null, 0, "regular").Title);
         var n = NotificationService.BuildNewJobPush(Guid.NewGuid(), "PZV-1", false, "A", null, 0, "regular");
-        Assert.Equal("New pickup available", n.Title);
-        Assert.Equal("Order PZV-1 · A is ready to pick up.", n.Body);
+        Assert.Equal("New pickup · PZV-1", n.Title);
+        Assert.Equal("A", n.Body);
         Assert.Equal("regular", n.Data["careKind"]);
         Assert.False(n.Data.ContainsKey("test"));
     }

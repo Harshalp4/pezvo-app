@@ -1,4 +1,5 @@
 import 'dart:developer' as dev;
+import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -24,6 +25,8 @@ import 'package:pezvo_operations/core/services/staff_alert_routing.dart';
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
+    // Plugins (shared_preferences for quiet hours) in this background isolate.
+    DartPluginRegistrant.ensureInitialized();
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
     }
@@ -34,33 +37,17 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     // `notification` block) so the OS doesn't also draw a plain one.
     final data = message.data;
     if (data.isEmpty) return;
-    final isUrgent = data['urgent'] == 'true' || data['urgent'] == true;
     // Render for job pushes ("NewJob") + pickup reminders / escalations. Anything
     // clearly unrelated (e.g. a future "chat") is left to the OS.
     // Also staff alerts: garment_missing, pickup_no_accept.
     final type = (data['type'] ?? '').toString().toLowerCase();
     if (!StaffAlertRouting.isOurPushType(type)) return;
-    await LocalNotificationsService.instance.showJobAlert(
-      isUrgent: isUrgent,
-      title: (data['title'] as String?)?.isNotEmpty == true
-          ? data['title'] as String
-          : (message.notification?.title ??
-              LocalNotificationsService.jobAlertTitle(
-                  urgent: isUrgent, careKind: data['careKind'] as String?)),
-      body: (data['body'] as String?)?.isNotEmpty == true
-          ? data['body'] as String
-          : (message.notification?.body ??
-              (data['area'] != null
-                  ? '${data['area']} needs a pickup now — accept before someone else does.'
-                  : 'A new pickup is ready.')),
-      orderId: data['orderId'] as String?,
-      orderNumber: data['orderNumber'] as String?,
-      area: data['area'] as String?,
-      address: data['address'] as String?,
-      itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
-      careKind: data['careKind'] as String?,
-      isTest: data['test'] == 'true',
-      kind: type,
+    // Full text (title + 2–4 lines). During quiet hours it is posted silently
+    // (quiet channel, no full screen); shop hours are cached in prefs.
+    await LocalNotificationsService.instance.showJobAlertFromData(
+      {...data, 'type': type},
+      fallbackTitle: message.notification?.title,
+      fallbackBody: message.notification?.body,
     );
   } catch (e) {
     dev.log('[FCM] background handler skipped: $e', name: 'FCM');
@@ -145,26 +132,10 @@ class FcmService {
         // Android does NOT display FCM messages while the app is foregrounded,
         // so we render our own heads-up / full-screen alert. Urgent jobs use
         // the loud channel.
-        final data = message.data;
-        final isUrgent = data['urgent'] == 'true';
-        LocalNotificationsService.instance.showJobAlert(
-          isUrgent: isUrgent,
-          title: (data['title'] as String?)?.isNotEmpty == true
-              ? data['title'] as String
-              : (message.notification?.title ??
-                  LocalNotificationsService.jobAlertTitle(
-                      urgent: isUrgent, careKind: data['careKind'])),
-          body: (data['body'] as String?)?.isNotEmpty == true
-              ? data['body'] as String
-              : (message.notification?.body ?? 'Tap to view the job.'),
-          orderId: data['orderId'],
-          orderNumber: data['orderNumber'],
-          area: data['area'],
-          address: data['address'],
-          itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
-          careKind: data['careKind'],
-          isTest: data['test'] == 'true',
-          kind: data['type']?.toString(),
+        LocalNotificationsService.instance.showJobAlertFromData(
+          message.data,
+          fallbackTitle: message.notification?.title,
+          fallbackBody: message.notification?.body,
         );
       });
 

@@ -141,12 +141,15 @@ public class DeliverySlotDbTests
     private static readonly DateTime Now = Ist.ToUtc(new DateOnly(2026, 12, 20), new TimeOnly(9, 0));
     private static readonly DateOnly Today = new(2026, 12, 20);
 
+    private static int _slotSeq = Random.Shared.Next(0, 3000);
+
     private async Task<PickupSlot> NewSlotAsync(int max = 5, int startHour = 10)
     {
         await using var db = _pg.NewContext();
         var s = new PickupSlot
         {
-            Id = Guid.NewGuid(), StartTime = new(startHour, Random.Shared.Next(0, 59)),
+            // Slot times are unique in the database; a random minute alone clashed now and then.
+            Id = Guid.NewGuid(), StartTime = new(startHour, (_slotSeq / 60) % 59, _slotSeq++ % 60),
             EndTime = new(startHour + 2, 0), MaxOrders = max, IsActive = true,
         };
         db.PickupSlots.Add(s);

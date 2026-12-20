@@ -97,6 +97,45 @@
     </div>
   </section>
 
+  @if (attribution(); as a) {
+    <section class="card came-from">
+      <h2>Came from</h2>
+      <dl>
+        <dt>Channel</dt>
+        <dd>
+          @if (a.channelName) {
+            <b>{{ a.channelName }}</b> <span class="muted">({{ a.channelType }})</span>
+          } @else if (a.method === 'referral') {
+            <b>Refer &amp; Earn</b>
+          } @else if (a.method === 'self_reported') {
+            <b>Customer's answer only</b>
+          } @else {
+            Unknown
+          }
+          @if (a.method !== 'unknown') { <span class="muted"> · via {{ a.methodLabel }}</span> }
+        </dd>
+        <dt>How they heard</dt>
+        <dd>
+          {{ a.heardFrom || 'Not answered' }}
+          @if (a.heardFromChannelName) { <span class="muted"> · {{ a.heardFromChannelName }}</span> }
+          @if (a.heardFromDetail) { <span class="muted"> · “{{ a.heardFromDetail }}”</span> }
+        </dd>
+        @if (a.installCampaign || a.installSource || a.installMatch) {
+          <dt>Install</dt>
+          <dd>
+            {{ a.installSource || '—' }} / {{ a.installCampaign || '—' }} / {{ a.installMedium || '—' }}
+            @if (a.installMatch) { <span class="muted"> · {{ a.installMatch === 'likely' ? 'likely match (iPhone)' : 'exact (Play referrer)' }}</span> }
+          </dd>
+        }
+        @if (a.firstPromoCode) {
+          <dt>First promo code</dt>
+          <dd><span class="mono">{{ a.firstPromoCode }}</span>
+            @if (a.firstPromoSource) { <span class="muted"> · {{ a.firstPromoSource }}</span> }</dd>
+        }
+      </dl>
+    </section>
+  }
+
   @if (!c.isDeleted) {
     <section class="card wallet-card">
       <h2>Wallet adjustment</h2>

@@ -8,6 +8,7 @@ import {
   UpdatePromoCodeRequest,
   PromoCodeReport,
   UserSearchResult,
+  MarketingChannelLite,
 } from './coupons.service';
 
 @Component({
@@ -89,6 +90,13 @@ import {
           <label>
             Source name
             <input [(ngModel)]="form.sourceName" placeholder="Influencer – Riya" />
+          </label>
+          <label>
+            Marketing channel
+            <select [(ngModel)]="form.marketingChannelId">
+              <option [ngValue]="null">— none —</option>
+              <option *ngFor="let ch of channelOptions(null)" [ngValue]="ch.id">{{ ch.name }} ({{ ch.type }})</option>
+            </select>
           </label>
         </div>
         <p class="hint">
@@ -215,6 +223,7 @@ import {
                   <span *ngIf="c.isHidden" class="tag hid">Hidden</span>
                   <span *ngIf="c.newCustomersOnly" class="tag new">New only</span>
                   <span *ngIf="c.sourceName" class="tag src">{{ c.sourceName }}</span>
+                  <span *ngIf="channelName(c.marketingChannelId) as ch" class="tag src">📣 {{ ch }}</span>
                 </div>
               </td>
               <td>{{ c.title }}</td>
@@ -371,6 +380,13 @@ import {
               Source name
               <input [(ngModel)]="editForm.sourceName" />
             </label>
+            <label>
+              Marketing channel
+              <select [(ngModel)]="editForm.marketingChannelId">
+                <option [ngValue]="null">— none —</option>
+                <option *ngFor="let ch of channelOptions(editing.marketingChannelId)" [ngValue]="ch.id">{{ ch.name }} ({{ ch.type }}){{ ch.isActive ? '' : ' – inactive' }}</option>
+              </select>
+            </label>
           </div>
           <div class="actions">
             <button class="primary" (click)="saveEdit()" [disabled]="editSaving">
@@ -477,7 +493,16 @@ export class CouponsPageComponent implements OnInit {
   successMsg = '';
   errorMsg = '';
 
-  readonly sourceTypes = ['Influencer', 'Poster', 'WhatsApp', 'Ad', 'Other'];
+  readonly sourceTypes = ['Influencer', 'Salesperson', 'Poster', 'WhatsApp', 'Ad', 'Other'];
+
+  /** Marketing → Channels, so a code's customers roll up to its channel. */
+  channels: MarketingChannelLite[] = [];
+  channelOptions(currentId: string | null | undefined): MarketingChannelLite[] {
+    return this.channels.filter((c) => c.isActive || c.id === currentId);
+  }
+  channelName(id: string | null | undefined): string | null {
+    return (id && this.channels.find((c) => c.id === id)?.name) || null;
+  }
 
   form: CreatePromoCodeRequest = this.blankForm();
 
@@ -510,6 +535,8 @@ export class CouponsPageComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     this.loadReport();
+    // Fails soft (no marketing permission → no channel picker options).
+    this.svc.channels().subscribe({ next: (rows) => (this.channels = rows), error: () => {} });
   }
 
   private blankForm(): CreatePromoCodeRequest {
@@ -529,6 +556,7 @@ export class CouponsPageComponent implements OnInit {
       newCustomersOnly: false,
       sourceType: null,
       sourceName: null,
+      marketingChannelId: null,
     };
   }
 
@@ -614,6 +642,7 @@ export class CouponsPageComponent implements OnInit {
       newCustomersOnly: c.newCustomersOnly,
       sourceType: c.sourceType,
       sourceName: c.sourceName,
+      marketingChannelId: c.marketingChannelId ?? null,
     };
     // Pre-fill the date input from the stored ISO expiry (YYYY-MM-DD).
     this.editExpiresDate = c.expiresAt ? c.expiresAt.substring(0, 10) : '';

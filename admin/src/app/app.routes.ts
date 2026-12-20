@@ -189,6 +189,25 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'marketing/sources',
+        canActivate: [permissionGuard],
+        data: { perm: 'marketing.view' },
+        loadComponent: () =>
+          import('./features/marketing/marketing-sources-page.component').then(
+            (m) => m.MarketingSourcesPageComponent
+          ),
+      },
+      {
+        path: 'marketing/channels',
+        canActivate: [permissionGuard],
+        data: { perm: 'marketing.view' },
+        loadComponent: () =>
+          import('./features/marketing/marketing-channels-page.component').then(
+            (m) => m.MarketingChannelsPageComponent
+          ),
+      },
+      { path: 'marketing', pathMatch: 'full', redirectTo: 'marketing/sources' },
+      {
         path: 'coupons',
         canActivate: [permissionGuard],
         data: { perm: 'coupons.view' },

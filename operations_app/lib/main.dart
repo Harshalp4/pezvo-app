@@ -54,15 +54,8 @@ IncomingAlertArgs? _parseAlertPayload(String? payload) {
   try {
     final decoded = jsonDecode(payload);
     if (decoded is Map) {
-      final u = decoded['urgent'];
-      return IncomingAlertArgs(
-        orderId: decoded['orderId']?.toString(),
-        orderNumber: decoded['orderNumber']?.toString(),
-        area: decoded['area']?.toString(),
-        address: decoded['address']?.toString(),
-        itemCount: (decoded['itemCount'] as num?)?.toInt(),
-        urgent: u == true || u == 'true',
-        careKind: decoded['careKind']?.toString(),
+      return IncomingAlertArgs.fromData(
+        decoded,
         isTest: LocalNotificationsService.isTestAlert(
           orderId: decoded['orderId']?.toString(),
           test: decoded['test'],
@@ -143,15 +136,7 @@ class PezvoOperationsApp extends ConsumerWidget {
       if (isUrgent && (auth.isRider || auth.isOperator)) {
         router.push(
           '/alert',
-          extra: IncomingAlertArgs(
-            orderId: orderId,
-            orderNumber: data['orderNumber'] as String?,
-            area: data['area'] as String?,
-            address: data['address'] as String?,
-            itemCount: int.tryParse(data['itemCount']?.toString() ?? ''),
-            careKind: data['careKind']?.toString(),
-            urgent: true,
-          ),
+          extra: IncomingAlertArgs.fromData(data, urgent: true),
         );
         return;
       }

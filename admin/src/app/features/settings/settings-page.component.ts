@@ -26,6 +26,8 @@ interface Field {
   /** Wide input for longer text. */
   wide?: boolean;
   maxlength?: number;
+  /** Textarea height in lines (default 3). */
+  rows?: number;
   /** Where this one setting shows, when it differs from its tab. */
   shows?: Where[];
 }
@@ -98,6 +100,16 @@ const SECTIONS: Section[] = [
         fields: [
           { key: 'pickup_escalation_minutes', label: 'Alert after', unit: 'min', hint: 'Alert operators and admins when nobody accepts a new pickup for this many minutes. 0 = off.', def: '5', shows: ['Ops app', 'Admin'] },
           { key: 'ops_alert_emails', label: 'Also email', type: 'text', wide: true, hint: 'Also email these when nobody accepts a pickup. Blank = use the new-enquiry emails.', def: '', shows: ['Admin'] },
+        ],
+      },
+      {
+        title: 'Quiet hours (alarm off at night)',
+        note: 'During quiet hours the ops app still shows every alert with full details, but it does not ring, vibrate or take over the screen. Staff can also set their own quiet hours on their phone (Account → Alarm sound). The Test alarm button always rings.',
+        fields: [
+          { key: 'alarm_quiet_enabled', label: 'Quiet hours', type: ON_OFF, hint: 'Turn off the alarm sound between the times below, for every ops phone.', def: 'false' },
+          { key: 'alarm_quiet_start', label: 'Quiet from', type: 'text', maxlength: 5, hint: '24-hour time, e.g. 22:00.', def: '22:00', dependsOn: 'alarm_quiet_enabled' },
+          { key: 'alarm_quiet_end', label: 'Quiet until', type: 'text', maxlength: 5, hint: '24-hour time, e.g. 07:00. Can be the next morning.', def: '07:00', dependsOn: 'alarm_quiet_enabled' },
+          { key: 'alarm_quiet_allow_urgent', label: 'Urgent and Express still ring', type: ON_OFF, hint: 'Urgent / Express pickups (and urgent pickups nobody accepted) ring even in quiet hours.', def: 'true', dependsOn: 'alarm_quiet_enabled' },
         ],
       },
     ],
@@ -360,6 +372,22 @@ const SECTIONS: Section[] = [
     ],
   },
 
+  // ── Marketing attribution ────────────────────────────────────────────────
+  {
+    id: 'attribution', area: 'Customer app',
+    title: 'Where customers came from',
+    blurb: 'The one-tap “How did you hear about Pezvo?” question and App Store campaign tracking. Results: Marketing → Sources.',
+    shows: ['Customer app'],
+    groups: [
+      {
+        fields: [
+          { key: 'heard_from_options', label: '“How did you hear” answers', type: 'textarea', maxlength: 900, rows: 9, hint: 'One answer per line (up to 15). “Pezvo salesperson” then shows the list of active salespeople from Marketing → Channels; “Other” asks for a short text.', def: 'Instagram / Facebook\nYouTube\nGoogle search\nFriend or family\nPezvo salesperson\nPoster or leaflet\nIn my society / building\nWhatsApp\nOther' },
+          { key: 'apple_provider_token', label: 'Apple provider token', type: 'text', hint: 'App Store Connect → Analytics campaign provider token (pt). Leave blank if unknown.', def: '' },
+        ],
+      },
+    ],
+  },
+
   // ── Website ──────────────────────────────────────────────────────────────
   {
     id: 'festival', area: 'Website',
@@ -566,7 +594,7 @@ const WHERE_CLASS: Record<Where, string> = {
                         <select *ngIf="f.type === 'select'" [id]="f.key" [(ngModel)]="model[f.key]" [disabled]="isOff(f)">
                           <option *ngFor="let o of f.options" [value]="o[0]">{{ o[1] }}</option>
                         </select>
-                        <textarea *ngIf="f.type === 'textarea'" [id]="f.key" rows="3" [attr.maxlength]="f.maxlength || null"
+                        <textarea *ngIf="f.type === 'textarea'" [id]="f.key" [rows]="f.rows || 3" [attr.maxlength]="f.maxlength || null"
                           [(ngModel)]="model[f.key]" [disabled]="isOff(f)"></textarea>
                         <input *ngIf="f.type !== 'select' && f.type !== 'textarea'" [id]="f.key"
                           [type]="f.type === 'date' ? 'date' : (f.type === 'text' ? 'text' : 'number')"

@@ -266,9 +266,14 @@ public class NotificationService : INotificationService
     // full-screen intent); normal jobs use "new_jobs". SignalR (app-open) is
     // handled separately by the caller. Best-effort: a Firebase/token failure
     // must never fail the order write.
-    public async Task NotifyRidersOfNewJobAsync(
+    public Task NotifyRidersOfNewJobAsync(
         Guid orderId, string orderNumber, bool isUrgent, string? area,
         string? address = null, int itemCount = 0, string careKind = OrderCareKind.Regular)
+        => NotifyRidersOfNewJobAsync(orderId, orderNumber, isUrgent, area, address, itemCount, careKind, null);
+
+    public async Task NotifyRidersOfNewJobAsync(
+        Guid orderId, string orderNumber, bool isUrgent, string? area, string? address,
+        int itemCount, string careKind, JobAlertDetails? details)
     {
         try
         {
@@ -277,7 +282,8 @@ public class NotificationService : INotificationService
                     && (u.Role == UserRole.Rider || u.Role == UserRole.Operator)));
             if (tokens.Count == 0) return;
 
-            var push = BuildNewJobPush(orderId, orderNumber, isUrgent, area, address, itemCount, careKind);
+            var push = BuildNewJobPush(orderId, orderNumber, isUrgent, area, address, itemCount, careKind,
+                details: details);
 
             for (var i = 0; i < tokens.Count; i += 500)
             {
@@ -355,30 +361,29 @@ public class NotificationService : INotificationService
         Dictionary<string, string> Data);
 
     /// <summary>
-    /// Builds the new-job push. Premium/Express jobs lead with "★ PREMIUM
-    /// pickup" / "⚡ EXPRESS pickup"; otherwise the existing urgent/normal
-    /// wording. Urgent and Express jobs ride the loud "urgent_jobs" channel.
+    /// Builds the new-job push. Title = kind + order ("★ PREMIUM pickup ·
+    /// PZV-…", "⚡ EXPRESS pickup · …", "New pickup · …"); body = 1–3 short
+    /// lines (who/where + slot, what + amount, address), see
+    /// <see cref="JobAlertText.NewJobBody"/>. Urgent and Express jobs ride the
+    /// loud "urgent_jobs" channel. Every data key is always present (empty
+    /// when unknown) so older apps and the self-test see the same shape.
     /// </summary>
     public static JobPush BuildNewJobPush(
         Guid orderId, string orderNumber, bool isUrgent, string? area, string? address,
-        int itemCount, string careKind, string? titleOverride = null, bool isTest = false)
+        int itemCount, string careKind, string? titleOverride = null, bool isTest = false,
+        JobAlertDetails? details = null)
     {
         var care = careKind is OrderCareKind.Express or OrderCareKind.Premium ? careKind : OrderCareKind.Regular;
-        var title = titleOverride ?? care switch
-        {
-            OrderCareKind.Express => isUrgent ? "⚡ EXPRESS pickup · URGENT" : "⚡ EXPRESS pickup available",
-            OrderCareKind.Premium => isUrgent ? "★ PREMIUM pickup · URGENT" : "★ PREMIUM pickup available",
-            _ => isUrgent ? "⚡ URGENT pickup available" : "New pickup available",
-        };
-        var body = isUrgent
-            ? $"{area ?? "A customer"} needs a pickup now — accept before someone else does."
-            : $"Order {orderNumber}{(area != null ? $" · {area}" : "")} is ready to pick up.";
-        if (isTest) body = "Test alarm. If you hear this, new job alerts will ring on this phone.";
+        var title = titleOverride ?? JobAlertText.NewJobTitle(orderNumber, isUrgent, care);
+        var body = isTest
+            ? "Test alarm. If you hear this, new job alerts will ring on this phone."
+            : JobAlertText.NewJobBody(isUrgent, area, address, itemCount, details);
         var loud = isUrgent || care == OrderCareKind.Express;
         var channel = loud ? "urgent_jobs" : "new_jobs";
+        var slot = details?.SlotLabel ?? (isUrgent ? "As soon as possible" : null);
 
         // Data payload — carries everything the ops app needs to rebuild the
-        // incoming-call alert and deep-link to the job.
+        // incoming-call alert and deep-link to the job. No phone numbers.
         var data = new Dictionary<string, string>
         {
             ["type"] = "NewJob",
@@ -390,6 +395,10 @@ public class NotificationService : INotificationService
             ["address"] = address ?? "",
             ["itemCount"] = itemCount > 0 ? itemCount.ToString() : "",
             ["careKind"] = care,
+            ["customerFirstName"] = JobAlertText.FirstName(details?.CustomerFirstName) ?? "",
+            ["slotLabel"] = slot ?? "",
+            ["serviceSummary"] = details?.ServiceSummary ?? "",
+            ["amount"] = details?.Amount is > 0 ? JobAlertText.Rupees(details.Amount.Value) : "",
             ["title"] = title,
             ["body"] = body,
         };
@@ -482,14 +491,19 @@ public class NotificationService : INotificationService
     /// garment, pickup nobody accepted). Same data-only urgent message as the
     /// pickup escalation, so the ops app rings it even when closed.
     /// </summary>
-    public async Task NotifyStaffAlertAsync(Guid orderId, string orderNumber, string type, string title, string body)
+    public Task NotifyStaffAlertAsync(Guid orderId, string orderNumber, string type, string title, string body)
+        => NotifyStaffAlertAsync(orderId, orderNumber, type, title, body, null);
+
+    public async Task NotifyStaffAlertAsync(Guid orderId, string orderNumber, string type, string title, string body,
+        IReadOnlyDictionary<string, string>? extra)
     {
         try
         {
             var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
                     && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)));
-            await SendPickupPushAsync(tokens, type, orderId, orderNumber, null, title, body, siren: true);
+            await SendPickupPushAsync(tokens, type, orderId, orderNumber,
+                extra != null && extra.TryGetValue("area", out var a) ? a : null, title, body, siren: true, extra);
             try
             {
                 await _pusher.PushToRoleAsync("Admin", "StaffAlert", new { type, orderId, orderNumber, title, body });
@@ -516,7 +530,8 @@ public class NotificationService : INotificationService
 
     private async Task SendPickupPushAsync(
         List<string> tokens, string type, Guid orderId, string orderNumber,
-        string? area, string title, string body, bool siren)
+        string? area, string title, string body, bool siren,
+        IReadOnlyDictionary<string, string>? extra = null)
     {
         if (tokens.Count == 0) return;
         var channel = siren ? "urgent_jobs" : "new_jobs";
@@ -538,6 +553,11 @@ public class NotificationService : INotificationService
                     ["title"] = title,
                     ["body"] = body,
                 };
+                // Extra facts (slotLabel, customerFirstName, garment…) — never
+                // overwrite the routing keys above.
+                if (extra != null)
+                    foreach (var (k, v) in extra)
+                        if (!data.ContainsKey(k) && !string.IsNullOrEmpty(v)) data[k] = v;
                 var message = new MulticastMessage
                 {
                     Tokens = batch,

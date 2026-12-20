@@ -65,6 +65,12 @@ public class PromoCode
     /// <summary>Human label for the source, e.g. "Influencer – Riya".</summary>
     public string? SourceName { get; set; }
 
+    /// <summary>
+    /// Marketing channel this code belongs to (Marketing → Channels). Customers
+    /// first acquired through the code are credited to the channel.
+    /// </summary>
+    public Guid? MarketingChannelId { get; set; }
+
     public DateTime? StartsAt { get; set; }
     public DateTime ExpiresAt { get; set; }
 

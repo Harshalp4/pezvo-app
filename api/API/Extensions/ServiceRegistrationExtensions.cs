@@ -28,6 +28,10 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<Application.Services.Garments.IGarmentService, Application.Services.Garments.GarmentService>();
         services.AddScoped<ILookupService, LookupService>();
+        // Tracked links + attribution. Click IPs are hashed with this secret and the day.
+        services.AddScoped(sp => new Application.Services.Marketing.MarketingService(
+            sp.GetRequiredService<Infrastructure.Data.AppDbContext>(),
+            config["Marketing:IpHashSecret"] ?? config["JwtSettings:Secret"] ?? string.Empty));
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<Application.Services.DeliverySlots.DeliverySlotService>();
         services.AddScoped<Application.Services.DeliverySlots.CustomerOrderExtras>();

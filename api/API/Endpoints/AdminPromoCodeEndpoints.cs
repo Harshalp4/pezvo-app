@@ -22,7 +22,7 @@ public static class AdminPromoCodeEndpoints
         p.Id, p.Code, p.Title, p.Type.ToString(), p.Value, p.MinOrderAmount,
         p.MaxDiscountAmount, p.MaxTotalRedemptions, p.MaxPerUser, p.TimesRedeemed,
         p.IsActive, p.IsHidden, p.NewCustomersOnly, p.SourceType, p.SourceName,
-        p.StartsAt, p.ExpiresAt, p.CreatedAt);
+        p.StartsAt, p.ExpiresAt, p.CreatedAt, p.MarketingChannelId);
 
     public static RouteGroupBuilder MapAdminPromoCodeEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -59,6 +59,9 @@ public static class AdminPromoCodeEndpoints
 
             var code = request.Code.Trim().ToUpperInvariant();
 
+            if (request.MarketingChannelId is Guid chId && !await db.MarketingChannels.AnyAsync(c => c.Id == chId))
+                return Results.BadRequest(ApiResponse.Fail("Marketing channel not found"));
+
             var exists = await db.PromoCodes.AnyAsync(p => p.Code == code);
             if (exists)
                 return Results.BadRequest(ApiResponse.Fail($"A promo code '{code}' already exists"));
@@ -79,6 +82,7 @@ public static class AdminPromoCodeEndpoints
                 NewCustomersOnly = request.NewCustomersOnly,
                 SourceType = string.IsNullOrWhiteSpace(request.SourceType) ? null : request.SourceType.Trim(),
                 SourceName = string.IsNullOrWhiteSpace(request.SourceName) ? null : request.SourceName.Trim(),
+                MarketingChannelId = request.MarketingChannelId,
                 StartsAt = request.StartsAt,
                 ExpiresAt = request.ExpiresAt,
                 CreatedAt = DateTime.UtcNow,
@@ -195,6 +199,9 @@ public static class AdminPromoCodeEndpoints
             promo.NewCustomersOnly = request.NewCustomersOnly;
             promo.SourceType = string.IsNullOrWhiteSpace(request.SourceType) ? null : request.SourceType.Trim();
             promo.SourceName = string.IsNullOrWhiteSpace(request.SourceName) ? null : request.SourceName.Trim();
+            if (request.MarketingChannelId is Guid chId && !await db.MarketingChannels.AnyAsync(c => c.Id == chId))
+                return Results.BadRequest(ApiResponse.Fail("Marketing channel not found"));
+            promo.MarketingChannelId = request.MarketingChannelId;
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<PromoCodeDto>.Ok(ToDto(promo)));
         });

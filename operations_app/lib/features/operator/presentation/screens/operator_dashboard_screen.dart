@@ -160,20 +160,9 @@ class _OperatorDashboardScreenState
       final area = notification['area'] as String?;
       final orderNumber = notification['orderNumber'] as String?;
       final orderId = notification['orderId'] as String?;
-      LocalNotificationsService.instance.showJobAlert(
-        isUrgent: urgent,
-        title: LocalNotificationsService.jobAlertTitle(
-          urgent: urgent,
-          careKind: notification['careKind']?.toString(),
-        ),
-        body: urgent
-            ? '${area ?? 'A customer'} needs a pickup now — accept before someone else does.'
-            : 'Order ${orderNumber ?? ''} is ready to pick up.',
-        orderId: orderId,
-        orderNumber: orderNumber,
-        area: area,
-        careKind: notification['careKind']?.toString(),
-      );
+      // Full lines (who / when / what). Quiet hours: posted silently.
+      final rang = LocalNotificationsService.instance
+          .showJobAlertFromData({...notification, 'type': 'NewJob'});
       _unreadCount.value = _unreadCount.value + 1;
       AlertInbox.add(
         OpsAlert(
@@ -190,22 +179,13 @@ class _OperatorDashboardScreenState
         ),
       ).then((_) => _reloadInbox());
       // Urgent: take over with the incoming-call alert (it owns the looping
-      // siren + can only be cleared by a button). Normal pickups just get the
-      // heads-up notification above.
-      if (urgent && mounted) {
-        context.push(
-          '/alert',
-          extra: IncomingAlertArgs(
-            orderId: orderId,
-            orderNumber: orderNumber,
-            area: area,
-            address: notification['address'] as String?,
-            itemCount: (notification['itemCount'] as num?)?.toInt(),
-                careKind: notification['careKind']?.toString(),
-            urgent: true,
-          ),
-        );
-      }
+      // siren + can only be cleared by a button) — unless it's quiet hours.
+      rang.then((ok) {
+        if (urgent && ok && mounted) {
+          context.push('/alert',
+              extra: IncomingAlertArgs.fromData(notification, urgent: true));
+        }
+      });
     }
   }
 

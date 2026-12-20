@@ -922,10 +922,17 @@ public class GarmentService : IGarmentService
         if (_notify != null)
         {
             var orderNumber = await _db.Orders.AsNoTracking().Where(o => o.Id == p.OrderId).Select(o => o.OrderNumber).FirstAsync();
-            var what = string.IsNullOrWhiteSpace(p.Colour) ? CheckLabel(p) : $"{CheckLabel(p)}, {p.Colour}";
-            await _notify.NotifyStaffAlertAsync(p.OrderId, orderNumber, "garment_missing",
-                $"Item missing on {orderNumber}",
-                $"{what} · {MissingReasonLabel(code)}{(note != null ? $" · {note}" : "")}");
+            var reporter = await _db.Users.AsNoTracking().Where(u => u.Id == actor).Select(u => u.Name).FirstOrDefaultAsync();
+            var (title, body) = JobAlertText.GarmentMissing(orderNumber, CheckLabel(p), p.Colour,
+                MissingReasonLabel(code), note, reporter);
+            await _notify.NotifyStaffAlertAsync(p.OrderId, orderNumber, "garment_missing", title, body,
+                new Dictionary<string, string>
+                {
+                    ["garment"] = CheckLabel(p),
+                    ["colour"] = p.Colour ?? "",
+                    ["reason"] = MissingReasonLabel(code),
+                    ["reportedBy"] = JobAlertText.FirstName(reporter) ?? "",
+                });
         }
         return Result<PieceDto>.Success(await PieceDtoAsync(p.Id));
     }

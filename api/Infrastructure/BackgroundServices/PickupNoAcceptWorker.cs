@@ -3,6 +3,7 @@ namespace Pezvo.API.Infrastructure.BackgroundServices;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 using Pezvo.API.Infrastructure.Data;
@@ -101,16 +102,24 @@ public class PickupNoAcceptWorker : BackgroundService
             alerted.Add(o.OrderNumber);
 
             var waited = (int)Math.Round((nowUtc - o.CreatedAt).TotalMinutes);
-            var title = $"No rider accepted {o.OrderNumber} for {waited} min";
-            const string body = "Assign someone now — the customer is waiting for a pickup.";
-            await notify.NotifyStaffAlertAsync(o.Id, o.OrderNumber, "pickup_no_accept", title, body);
+            var (area, slotLabel, customer) = await AlertFactsAsync(db, o, todayLocal, ct);
+            var (title, body) = JobAlertText.NoRiderAccepted(o.OrderNumber, waited, slotLabel, area, customer);
+            await notify.NotifyStaffAlertAsync(o.Id, o.OrderNumber, "pickup_no_accept", title, body,
+                new Dictionary<string, string>
+                {
+                    ["area"] = area ?? "",
+                    ["slotLabel"] = slotLabel ?? "",
+                    ["customerFirstName"] = JobAlertText.FirstName(customer) ?? "",
+                    ["waitedMin"] = waited.ToString(),
+                    ["urgentJob"] = o.IsUrgent ? "true" : "false",
+                });
 
             if (email != null && recipients.Count > 0)
             {
                 try
                 {
                     var html = $"<p><b>{WebUtility.HtmlEncode(title)}</b></p>" +
-                               $"<p>{WebUtility.HtmlEncode(body)}</p>" +
+                               $"<p>{WebUtility.HtmlEncode(body).Replace("\n", "<br>")}</p>" +
                                $"<p>Booked {o.CreatedAt.AddMinutes(tz):dd MMM, h:mm tt}{(o.IsUrgent ? " · URGENT" : "")}." +
                                " Open the admin panel or the ops app to assign a rider.</p>";
                     await email.SendAsync(recipients, $"⚠️ {title}", html, ct);
@@ -122,6 +131,33 @@ public class PickupNoAcceptWorker : BackgroundService
             }
         }
         return alerted;
+    }
+
+    /// Area, pickup slot ("Today 2–4 PM") and customer name for the alarm text. Best-effort.
+    private static async Task<(string? Area, string? Slot, string? Customer)> AlertFactsAsync(
+        AppDbContext db, Order o, DateOnly todayLocal, CancellationToken ct)
+    {
+        try
+        {
+            var addr = await db.Addresses.AsNoTracking().FirstOrDefaultAsync(a => a.Id == o.AddressId, ct);
+            string? area = null;
+            if (addr != null)
+            {
+                var pin = addr.Pincode?.Trim() ?? "";
+                var zones = pin.Length == 0
+                    ? new List<ServiceZone>()
+                    : await db.ServiceZones.AsNoTracking().Where(z => z.Pincode == pin).ToListAsync(ct);
+                area = OrderArea.For(addr, OrderArea.ZoneFor(zones, pin));
+            }
+            var slot = o.PickupSlotId == null ? null
+                : await db.PickupSlots.AsNoTracking().FirstOrDefaultAsync(x => x.Id == o.PickupSlotId, ct);
+            var name = await db.Users.AsNoTracking().Where(u => u.Id == o.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct);
+            return (area, JobAlertText.SlotLabel(o.PickupDate, slot?.StartTime, slot?.EndTime, todayLocal, o.IsUrgent), name);
+        }
+        catch
+        {
+            return (null, null, null);
+        }
     }
 
     private static List<string> Emails(string? raw) =>

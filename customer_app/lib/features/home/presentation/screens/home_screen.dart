@@ -25,6 +25,7 @@ import '../../../offers/presentation/providers/offer_ribbons_provider.dart';
 import '../../../rewards/presentation/providers/rewards_provider.dart';
 import '../widgets/rewards_ribbon.dart';
 import '../widgets/welcome_popup_gate.dart';
+import '../../../auth/presentation/widgets/heard_from_picker.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -80,6 +81,10 @@ class HomeScreen extends ConsumerWidget {
             onAddress: () => context.push('/profile/addresses'),
             onSupport: () => context.push('/profile/support'),
           ),
+          // Once, for customers never asked "How did you hear about Pezvo?"
+          // (nothing shows otherwise). Also reports install-link signals.
+          if (user != null)
+            const HeardFromHomeCard(margin: EdgeInsets.only(top: 12)),
         ],
       ),
       // One booking card: for regulars it becomes the gold "Same as last
