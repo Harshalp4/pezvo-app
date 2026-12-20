@@ -329,7 +329,15 @@ public class NotificationService : INotificationService
                         },
                     };
 
-                    await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
+                    var result = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
+                    if (result.FailureCount > 0)
+                    {
+                        var reasons = result.Responses.Where(r => !r.IsSuccess)
+                            .Select(r => r.Exception?.MessagingErrorCode?.ToString() ?? r.Exception?.Message ?? "unknown");
+                        _logger.LogWarning(
+                            "New-job FCM for order {OrderNumber}: {Ok} delivered to Google, {Failed} failed ({Reasons})",
+                            orderNumber, result.SuccessCount, result.FailureCount, string.Join(", ", reasons));
+                    }
                 }
                 catch (Exception ex)
                 {

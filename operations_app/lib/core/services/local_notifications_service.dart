@@ -66,8 +66,18 @@ class LocalNotificationsService {
         },
       );
 
-      await _createChannels();
-      await _requestAndroidPermissions();
+      // Ask for notification permission FIRST and on its own: a channel
+      // problem must never stop riders from being asked to allow alerts.
+      try {
+        await _requestAndroidPermissions();
+      } catch (e) {
+        dev.log('[LocalNotif] permission request failed: $e', name: 'LocalNotif');
+      }
+      try {
+        await _createChannels();
+      } catch (e) {
+        dev.log('[LocalNotif] channel setup failed: $e', name: 'LocalNotif');
+      }
 
       // Cold-start: if the app was launched by tapping / full-screen-launching a
       // job alert, stash its payload so the router can jump straight to /alert.
@@ -119,9 +129,9 @@ class LocalNotificationsService {
     ));
 
     // Urgent channel — MAX importance so it heads-up over everything, its own
-    // (loud) sound, and full-screen-capable. The custom sound resource
-    // `urgent_alert` is optional; Android falls back to the default if the
-    // raw asset isn't bundled yet.
+    // (loud) sound, and full-screen-capable. `res/raw/urgent_alert.wav` is
+    // only referenced by name, so `res/raw/keep.xml` stops release builds
+    // from stripping it (without it the alarm silently never shows).
     await android.createNotificationChannel(const AndroidNotificationChannel(
       urgentJobsChannelId,
       'Urgent pickups',

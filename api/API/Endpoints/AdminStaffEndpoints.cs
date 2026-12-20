@@ -60,7 +60,13 @@ public static class AdminStaffEndpoints
             var phone = AuthService.NormalizeStaffPhone(request.Phone);
             if (phone == null)
                 return Results.BadRequest(ApiResponse.Fail("Phone must be a valid 10-digit Indian mobile number"));
-            var phoneOwner = await db.Users.Where(u => u.Phone == phone).Select(u => new { u.Role }).FirstOrDefaultAsync();
+            // A deleted customer's record is kept for history but must not
+            // block the number: release it from that record so staff can use it.
+            var releasedPhoneFrom = await db.Users
+                .Where(u => u.Phone == phone && u.IsDeleted && !StaffRoles.Contains(u.Role))
+                .ToListAsync();
+            foreach (var old in releasedPhoneFrom) { old.Phone = ""; old.UpdatedAt = DateTime.UtcNow; }
+            var phoneOwner = await db.Users.Where(u => u.Phone == phone && !u.IsDeleted).Select(u => new { u.Role }).FirstOrDefaultAsync();
             if (phoneOwner != null)
                 return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(phoneOwner.Role)
                     ? "This phone number is already a staff login. Edit that person instead."
@@ -72,7 +78,11 @@ public static class AdminStaffEndpoints
             {
                 if (!IsValidEmail(email))
                     return Results.BadRequest(ApiResponse.Fail("Enter a valid email, or leave it blank"));
-                var existing = await db.Users.Where(u => u.Email == email).Select(u => new { u.Role }).FirstOrDefaultAsync();
+                var releasedEmailFrom = await db.Users
+                    .Where(u => u.Email == email && u.IsDeleted && !StaffRoles.Contains(u.Role))
+                    .ToListAsync();
+                foreach (var old in releasedEmailFrom) { old.Email = null; old.UpdatedAt = DateTime.UtcNow; }
+                var existing = await db.Users.Where(u => u.Email == email && !u.IsDeleted).Select(u => new { u.Role }).FirstOrDefaultAsync();
                 if (existing != null)
                     return Results.Conflict(ApiResponse.Fail(StaffRoles.Contains(existing.Role)
                         ? "This email is already a staff login. Edit that person instead."
@@ -103,6 +113,7 @@ public static class AdminStaffEndpoints
                 MustChangePassword = passwordHash != null,
             };
 
+            await db.SaveChangesAsync(); // free any number/email released above first
             db.Users.Add(user);
             await db.SaveChangesAsync();
             logger.LogInformation("Admin created staff user {UserId} ({Role}), password set: {HasPassword}",
