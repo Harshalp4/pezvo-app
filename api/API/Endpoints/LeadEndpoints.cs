@@ -33,7 +33,7 @@ public static class LeadEndpoints
                 o.Status == Pezvo.API.Domain.Enums.OrderStatus.Delivered &&
                 o.PaymentStatus == Pezvo.API.Domain.Enums.PaymentStatus.Captured &&
                 o.DeliveredAt >= from && o.DeliveredAt < to &&
-                !testUsers.Contains(o.UserId) && !testOrders.Contains(o.Id) &&
+                !testUsers.Contains(o.UserId) && !testOrders.Contains(o.Id) && !o.IsTest &&
                 o.Source == "app" && o.LeadSource != "internal_setup_test" && o.LeadSource != "app-open")
                 .Select(o => new { o.CampaignUtm, o.LeadSource, o.TotalAmount }).ToListAsync();
             var clean = rows.Where(o => !MarketingRevenuePolicy.IsTestCampaign(o.CampaignUtm));

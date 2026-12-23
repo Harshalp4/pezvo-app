@@ -1,3 +1,4 @@
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 import 'package:pezvo_operations/features/facility/domain/models/facility_order_model.dart';
@@ -59,6 +60,8 @@ enum OperatorStep {
 /// drive it forward.
 class OperatorOrder {
   final String orderId;
+  // TEST chip + the order's own alarm (Normal / Silent / Off).
+  final OrderAlarmTags alarm;
   final String orderNumber;
   final String customerName;
   final int garmentCount;
@@ -105,6 +108,7 @@ class OperatorOrder {
 
   const OperatorOrder({
     required this.orderId,
+    this.alarm = OrderAlarmTags.none,
     required this.orderNumber,
     required this.customerName,
     required this.garmentCount,
@@ -179,6 +183,7 @@ class OperatorOrder {
       isUrgent: order?.isUrgent ?? false,
       careLevelCode: order?.careLevelCode,
       careKind: order?.careKind ?? CareKind.regular,
+      alarm: order?.alarm ?? OrderAlarmTags.none,
       premiumItemCount: order?.premiumCount ?? 0,
       totalItemCount: order?.totalCount ?? 0,
       pickupSlot: order?.pickupSlotDisplay,
@@ -217,6 +222,7 @@ class OperatorOrder {
       isUrgent: a.order?.isUrgent ?? false,
       careLevelCode: a.order?.careLevelCode,
       careKind: a.order?.careKind ?? CareKind.regular,
+      alarm: a.order?.alarm ?? OrderAlarmTags.none,
       premiumItemCount: a.order?.premiumCount ?? 0,
       totalItemCount: a.order?.totalCount ?? 0,
       pickupSlot: a.order?.pickupSlotDisplay,
@@ -281,6 +287,7 @@ class OperatorOrder {
       isUrgent: o.isUrgent,
       careLevelCode: o.careLevelCode,
       careKind: o.careKind,
+      alarm: o.alarm,
       premiumItemCount: o.premiumItemCount,
       totalItemCount: o.opsTags.totalCount,
       area: o.area,
@@ -304,6 +311,7 @@ class OperatorOrder {
       isUrgent: a.order?.isUrgent ?? false,
       careLevelCode: a.order?.careLevelCode,
       careKind: a.order?.careKind ?? CareKind.regular,
+      alarm: a.order?.alarm ?? OrderAlarmTags.none,
       premiumItemCount: a.order?.premiumCount ?? 0,
       totalItemCount: a.order?.totalCount ?? 0,
       pickupSlot: a.order?.pickupSlotDisplay,

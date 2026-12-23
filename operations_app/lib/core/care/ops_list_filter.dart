@@ -231,19 +231,24 @@ class OpsListFilter {
   final String? area;
   final CareFilter care;
 
-  const OpsListFilter({this.slot, this.area, this.care = CareFilter.all});
+  /// "Hide test" chip: leave test orders out of the list.
+  final bool hideTest;
 
-  bool get isActive => slot != null || area != null || care != CareFilter.all;
+  const OpsListFilter({this.slot, this.area, this.care = CareFilter.all, this.hideTest = false});
+
+  bool get isActive => slot != null || area != null || care != CareFilter.all || hideTest;
 
   OpsListFilter copyWith({
     String? Function()? slot,
     String? Function()? area,
     CareFilter? care,
+    bool? hideTest,
   }) =>
       OpsListFilter(
         slot: slot == null ? this.slot : slot(),
         area: area == null ? this.area : area(),
         care: care ?? this.care,
+        hideTest: hideTest ?? this.hideTest,
       );
 
   @override
@@ -251,10 +256,11 @@ class OpsListFilter {
       other is OpsListFilter &&
       other.slot == slot &&
       other.area == area &&
-      other.care == care;
+      other.care == care &&
+      other.hideTest == hideTest;
 
   @override
-  int get hashCode => Object.hash(slot, area, care);
+  int get hashCode => Object.hash(slot, area, care, hideTest);
 }
 
 bool careMatches(CareKind k, CareFilter f) => switch (f) {

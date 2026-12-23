@@ -46,7 +46,7 @@ public class AttentionService
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var orders = await _db.Orders.AsNoTracking()
-            .Where(o => o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled)
+            .Where(o => o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled && !o.IsTest)
             .Include(o => o.Items).Include(o => o.User).Include(o => o.PickupSlot).Include(o => o.DeliverySlot)
             .Include(o => o.Assignments)
             .AsSplitQuery()
@@ -97,6 +97,7 @@ public class AttentionService
         {
             var o = f.Order;
             if (o.Status is OrderStatus.Delivered or OrderStatus.Cancelled) continue;
+            if (o.IsTest) continue; // test orders never need attention
             AttentionItemDto Item(string detail, DateTime? at) =>
                 new(o.Id, o.OrderNumber, f.CustomerName, o.Status.ToString(), detail, at);
 

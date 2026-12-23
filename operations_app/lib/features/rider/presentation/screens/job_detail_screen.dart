@@ -1,3 +1,4 @@
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,6 +135,18 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // TEST chip, "Alarm off · by X · reason", and "Stop alarm for this
+          // order" (only with the alarms.stop_order permission).
+          if (job.order != null) ...[
+            OrderAlarmTagsRow(tags: job.order!.alarm),
+            StopOrderAlarmButton(
+              orderId: job.order!.id,
+              orderNumber: job.order!.orderNumber,
+              current: job.order!.alarm,
+              onChanged: (_) => ref.invalidate(jobDetailProvider(widget.assignmentId)),
+            ),
+            const SizedBox(height: 8),
+          ],
           // ★ PREMIUM / EXPRESS banner with the pickup handling cue.
           CareKindBanner(
             kind: job.order?.careKind ?? CareKind.regular,

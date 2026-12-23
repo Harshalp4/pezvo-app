@@ -206,6 +206,21 @@ class AuthRepository {
     }
   }
 
+  /// Permission keys of this login. Empty on any error (the server still
+  /// checks every action, so a miss only hides buttons).
+  Future<List<String>> getPermissions() async {
+    try {
+      final response = await _dioClient.get(ApiConstants.myPermissions);
+      final body = response.data;
+      final data = body is Map ? body['data'] : null;
+      final list = data is Map ? data['permissions'] : null;
+      if (list is List) return list.map((e) => e.toString()).toList();
+    } catch (e) {
+      dev.log('[Auth] permissions fetch failed: $e', name: 'Auth');
+    }
+    return const [];
+  }
+
   /// Server-side logout: revokes refresh tokens + nulls FCM token. Best-effort
   /// — a network failure here shouldn't block the local logout.
   ///

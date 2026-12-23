@@ -213,7 +213,12 @@ public static class RiderEndpoints
                 TotalItemCount: tags.TotalItemCount,
                 DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
                 DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
-                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm"),
+                IsTest: order.IsTest,
+                AlarmMode: order.AlarmMode.ToString(),
+                AlarmChangedBy: order.AlarmChangedBy,
+                AlarmChangedAt: order.AlarmChangedAt,
+                AlarmReason: order.AlarmReason),
                 new RiderAssignmentCustomerDto(
                     order.User?.Name ?? "",
                     MaskPhone(order.User?.Phone ?? ""),
@@ -474,7 +479,12 @@ public static class RiderEndpoints
                 TotalItemCount: tags.TotalItemCount,
                 DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
                 DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
-                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm"),
+                IsTest: order.IsTest,
+                AlarmMode: order.AlarmMode.ToString(),
+                AlarmChangedBy: order.AlarmChangedBy,
+                AlarmChangedAt: order.AlarmChangedAt,
+                AlarmReason: order.AlarmReason),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -772,7 +782,12 @@ public static class RiderEndpoints
                 TotalItemCount: tags.TotalItemCount,
                 DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
                 DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
-                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm"),
+                IsTest: order.IsTest,
+                AlarmMode: order.AlarmMode.ToString(),
+                AlarmChangedBy: order.AlarmChangedBy,
+                AlarmChangedAt: order.AlarmChangedAt,
+                AlarmReason: order.AlarmReason),
                     new RiderAssignmentCustomerDto(
                         order.User?.Name ?? "",
                         MaskPhone(order.User?.Phone ?? ""),
@@ -1429,7 +1444,8 @@ public static class RiderEndpoints
                 // straight through this endpoint and used to skip it, which
                 // is why customer coin balances stayed at 0 after real
                 // deliveries.
-                if (order.CoinsEarned == 0)
+                // Test orders earn no coins.
+                if (order.CoinsEarned == 0 && !order.IsTest)
                 {
                     // Same admin-editable rates as OrderService (AppConfig in
                     // the DB), so a change in the admin portal reaches rider

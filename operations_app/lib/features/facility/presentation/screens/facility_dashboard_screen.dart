@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 // Facility (shop) board.
 //
 // Light-only layout: four board tabs that follow the real order lifecycle
@@ -398,7 +400,8 @@ class _FacilityDashboardScreenState
     // open column, so they match what's on screen.
     final visible = {
       for (final e in quickPassed.entries)
-        e.key: applyOpsFilter(e.value, (i) => i.o.opsTags, opsFilter, now),
+        e.key: withoutTestOrders(applyOpsFilter(e.value, (i) => i.o.opsTags, opsFilter, now),
+            (i) => i.o.alarm, hide: opsFilter.hideTest),
     };
     final filterOptions = buildOpsFilterOptions(
       quickPassed[state.column]!,
@@ -1176,6 +1179,8 @@ class _FacilityDashboardScreenState
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                // TEST chip + "Alarm off · by X · reason".
+                OrderAlarmTagsRow(tags: o.alarm),
               ],
             ),
           ),

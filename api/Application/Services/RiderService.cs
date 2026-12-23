@@ -392,7 +392,12 @@ public class RiderService : IRiderService
                 TotalItemCount: tags.TotalItemCount,
                 DeliveryDate: order.DeliveryDate?.ToString("yyyy-MM-dd"),
                 DeliveryStart: order.DeliverySlot?.StartTime.ToString("HH:mm"),
-                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm")),
+                DeliveryEnd: order.DeliverySlot?.EndTime.ToString("HH:mm"),
+                IsTest: order.IsTest,
+                AlarmMode: order.AlarmMode.ToString(),
+                AlarmChangedBy: order.AlarmChangedBy,
+                AlarmChangedAt: order.AlarmChangedAt,
+                AlarmReason: order.AlarmReason),
             new RiderAssignmentCustomerDto(
                 order.User?.Name ?? "",
                 MaskPhone(order.User?.Phone ?? ""),
@@ -454,7 +459,9 @@ public class RiderService : IRiderService
             .Where(a => a.RiderId == riderId
                 && a.Status == AssignmentStatus.Completed
                 && a.CompletedAt != null
-                && a.CompletedAt >= windowStartUtc)
+                && a.CompletedAt >= windowStartUtc
+                // Test orders don't count towards rider earnings.
+                && !a.Order.IsTest)
             .Include(a => a.Order).ThenInclude(o => o.User)
             .OrderByDescending(a => a.CompletedAt)
             .ToListAsync();

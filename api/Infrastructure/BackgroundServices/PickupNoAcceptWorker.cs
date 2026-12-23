@@ -70,18 +70,25 @@ public class PickupNoAcceptWorker : BackgroundService
     {
         var cfg = await db.AppConfigs.AsNoTracking()
             .Where(c => c.IsActive && (c.Key == MinutesKey || c.Key == "ops_alert_emails"
-                || c.Key == "lead_alert_emails" || c.Key == "pickup_reminder_tz_offset_min"))
+                || c.Key == "lead_alert_emails" || c.Key == "pickup_reminder_tz_offset_min"
+                || c.Key == OrderAlarmPolicy.TestModeKey))
             .ToDictionaryAsync(c => c.Key, c => c.Value, ct);
         var minutes = cfg.TryGetValue(MinutesKey, out var m) && int.TryParse(m?.Trim(), out var n) ? n : DefaultMinutes;
         if (minutes <= 0) return new();
         var tz = cfg.TryGetValue("pickup_reminder_tz_offset_min", out var t) && int.TryParse(t, out var tzn) ? tzn : 330;
         var todayLocal = DateOnly.FromDateTime(nowUtc.AddMinutes(tz));
 
+        // Test orders only escalate when the shop wants them to ring; an order
+        // whose alarm was turned off never escalates.
+        var testRings = OrderAlarmPolicy.NormalizeTestMode(cfg.GetValueOrDefault(OrderAlarmPolicy.TestModeKey))
+            == OrderAlarmPolicy.Ring;
         var dueBefore = nowUtc.AddMinutes(-minutes);
         var notBefore = nowUtc - Lookback;
         var stuck = await db.Orders
             .Where(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed)
                 && o.PickupNoAcceptAlertedAt == null
+                && o.AlarmMode != OrderAlarmMode.Off
+                && (!o.IsTest || testRings)
                 && o.CreatedAt <= dueBefore && o.CreatedAt >= notBefore
                 && (o.IsUrgent || o.PickupDate == null || o.PickupDate <= todayLocal)
                 && !o.Assignments.Any(a => a.Type == AssignmentType.Pickup && Taken.Contains(a.Status)))

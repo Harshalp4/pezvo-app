@@ -29,6 +29,10 @@ export class OrdersListComponent implements OnInit {
   // filter: show only urgent (ASAP) orders. Applies to the loaded page and
   // always floats urgent orders to the top so the telecaller sees them first.
   urgentOnly = signal(false);
+  /** Test orders: '' = all, 'only' = only test orders, 'hide' = real orders only. */
+  testFilter = signal<'' | 'only' | 'hide'>('');
+  cancellingTests = signal(false);
+  testMsg = signal<{ ok: boolean; text: string } | null>(null);
 
   // data state
   items = signal<OrderListItem[]>([]);
@@ -78,6 +82,7 @@ export class OrdersListComponent implements OnInit {
         this.dateRange();
         this.customFrom();
         this.customTo();
+        this.testFilter();
         this.page();
         // For custom range, only fire when BOTH ends are set.
         if (this.dateRange() === 'custom' && (!this.customFrom() || !this.customTo())) {
@@ -87,6 +92,31 @@ export class OrdersListComponent implements OnInit {
       },
       { allowSignalWrites: true }
     );
+  }
+
+  setTestFilter(v: '' | 'only' | 'hide'): void {
+    this.testFilter.set(v);
+    this.page.set(1);
+  }
+
+  /** Cancel every open test order, through the normal cancel (gives back coins, wallet, codes). */
+  cancelAllTestOrders(): void {
+    if (this.cancellingTests()) return;
+    if (!confirm('Cancel every open test order? Delivered orders are left alone. Customers of these orders get the usual cancel message.')) return;
+    this.cancellingTests.set(true);
+    this.testMsg.set(null);
+    this.ordersService.cancelTestOrders().subscribe({
+      next: (r) => {
+        this.cancellingTests.set(false);
+        const skipped = r.skipped ? ` ${r.skipped} couldn't be cancelled (already picked up): ${r.skippedOrders.slice(0, 5).join('; ')}` : '';
+        this.testMsg.set({ ok: true, text: `Cancelled ${r.cancelled} test ${r.cancelled === 1 ? 'order' : 'orders'}.${skipped}` });
+        this.load();
+      },
+      error: (e) => {
+        this.cancellingTests.set(false);
+        this.testMsg.set({ ok: false, text: e?.error?.message || 'Could not cancel test orders.' });
+      },
+    });
   }
 
   ngOnInit(): void {
@@ -128,6 +158,8 @@ export class OrdersListComponent implements OnInit {
       status: this.tabToStatus(),
       range: this.dateRange(),
     };
+    if (this.testFilter() === 'only') query.test = true;
+    if (this.testFilter() === 'hide') query.test = false;
     if (this.dateRange() === 'custom') {
       // yyyy-MM-dd → ISO so .NET DateTime binds correctly.
       if (this.customFrom()) query.from = new Date(this.customFrom()).toISOString();

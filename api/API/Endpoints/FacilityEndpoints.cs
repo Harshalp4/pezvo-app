@@ -156,6 +156,11 @@ public static class FacilityEndpoints
             {
                 id = o.Id,
                 orderNumber = o.OrderNumber,
+                isTest = o.IsTest,
+                alarmMode = o.AlarmMode.ToString(),
+                alarmChangedBy = o.AlarmChangedBy,
+                alarmChangedAt = o.AlarmChangedAt,
+                alarmReason = o.AlarmReason,
                 customerName = o.User?.Name ?? "Customer",
                 garmentCount = o.Items?.Sum(i => i.Quantity) ?? 0,
                 isAwaitingCount = o.IsAwaitingCount,
@@ -1257,6 +1262,11 @@ public static class FacilityEndpoints
         {
             id = order.Id,
             orderNumber = order.OrderNumber,
+            isTest = order.IsTest,
+            alarmMode = order.AlarmMode.ToString(),
+            alarmChangedBy = order.AlarmChangedBy,
+            alarmChangedAt = order.AlarmChangedAt,
+            alarmReason = order.AlarmReason,
             customerName = order.User?.Name ?? "Customer",
             status = WireStatus(order),
             createdAt = order.CreatedAt,

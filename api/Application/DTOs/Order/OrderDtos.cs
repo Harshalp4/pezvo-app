@@ -167,7 +167,21 @@ public record OrderDetailDto(
     DateTime? GarmentsReceivedAt = null,
     int? GarmentsReceivedCount = null,
     // Tagged garments with signed photos (empty until the shop tags them).
-    List<CustomerGarmentDto>? Garments = null);
+    List<CustomerGarmentDto>? Garments = null,
+    // Admin only: per-order alarm + test flags. Null in the customer app.
+    OrderAlarmDto? Alarm = null);
+
+/// <summary>Per-order alarm and test flags (admin order page, ops job detail).</summary>
+public record OrderAlarmDto(
+    string AlarmMode,          // Normal | Silent | Off (set on the order)
+    bool IsTest,
+    string EffectiveAlarm,     // ring | silent | off (what the phones do)
+    string? ChangedBy,
+    DateTime? ChangedAt,
+    string? Reason,
+    bool CustomerIsTest,
+    bool PaidOnline,
+    Guid CustomerId);
 
 // One tagged garment as the customer sees it.
 public record CustomerGarmentDto(

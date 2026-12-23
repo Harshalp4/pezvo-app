@@ -21,6 +21,33 @@ export interface OrderListItem {
   isUrgent: boolean;
   source: string;
   createdAt: string;
+  /** Test order (left out of reports, rewards and rider pay). */
+  isTest?: boolean;
+  /** The order's own alarm: Normal | Silent | Off. */
+  alarmMode?: AlarmMode;
+  customerIsTest?: boolean;
+}
+
+export type AlarmMode = 'Normal' | 'Silent' | 'Off';
+
+/** Per-order alarm + test flags (admin order page). */
+export interface OrderAlarm {
+  alarmMode: AlarmMode;
+  isTest: boolean;
+  /** What the phones do: ring | silent | off. */
+  effectiveAlarm: 'ring' | 'silent' | 'off';
+  changedBy: string | null;
+  changedAt: string | null;
+  reason: string | null;
+  customerIsTest: boolean;
+  paidOnline: boolean;
+  customerId: string;
+}
+
+export interface CancelTestOrdersResult {
+  cancelled: number;
+  skipped: number;
+  skippedOrders: string[];
 }
 
 export interface OrderStats {
@@ -54,6 +81,8 @@ export interface OrderListQuery {
   range?: '7d' | '30d' | 'month' | 'all' | 'custom';
   from?: string; // ISO, only used when range === 'custom'
   to?: string;   // ISO, only used when range === 'custom'
+  /** true = only test orders, false = hide them, undefined = all. */
+  test?: boolean;
 }
 
 export interface OrderItem {
@@ -132,6 +161,8 @@ export interface OrderDetail {
   promisedBy?: string | null;
   earliestDeliveryDate?: string | null;
   garmentsReceivedAt?: string | null;
+  /** Admin only: alarm + test flags. */
+  alarm?: OrderAlarm | null;
 }
 
 export interface DeliverySlotOption {
@@ -309,6 +340,7 @@ export class OrdersService {
     if (query.range) params = params.set('range', query.range);
     if (query.from) params = params.set('from', query.from);
     if (query.to) params = params.set('to', query.to);
+    if (query.test !== undefined) params = params.set('test', query.test);
 
     return this.http
       .get<ApiEnvelope<OrderListResponse>>(this.base, { params })
@@ -377,6 +409,29 @@ export class OrdersService {
   setDeliverySlot(id: string, deliveryDate: string | null, deliverySlotId: string | null): Observable<OrderDetail> {
     return this.http
       .put<ApiEnvelope<OrderDetail>>(`${this.base}/${id}/delivery-slot`, { deliveryDate, deliverySlotId })
+      .pipe(map((r) => r.data));
+  }
+
+  private readonly controls = `${environment.apiBaseUrl}/api/order-controls`;
+
+  /** Alarm for this order: Normal | Silent | Off (needs alarms.stop_order). */
+  setAlarm(id: string, mode: AlarmMode, reason?: string | null): Observable<OrderAlarm> {
+    return this.http
+      .put<ApiEnvelope<OrderAlarm>>(`${this.controls}/orders/${id}/alarm`, { mode, reason: reason || null })
+      .pipe(map((r) => r.data));
+  }
+
+  /** Mark / unmark a test order (needs orders.mark_test). */
+  setTest(id: string, isTest: boolean): Observable<OrderAlarm> {
+    return this.http
+      .put<ApiEnvelope<OrderAlarm>>(`${this.controls}/orders/${id}/test`, { isTest })
+      .pipe(map((r) => r.data));
+  }
+
+  /** Cancel every open test order (needs orders.mark_test + orders.edit). */
+  cancelTestOrders(): Observable<CancelTestOrdersResult> {
+    return this.http
+      .post<ApiEnvelope<CancelTestOrdersResult>>(`${this.controls}/test-orders/cancel`, {})
       .pipe(map((r) => r.data));
   }
 

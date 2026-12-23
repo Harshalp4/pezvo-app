@@ -57,7 +57,7 @@ export class ShellComponent implements OnInit {
     { section: 'Money', label: 'Profit & earnings', icon: 'trend', route: '/finance/pnl', perm: 'finance.view', hint: 'Revenue, costs and profit' },
     { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view', hint: 'Record business expenses' },
     { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view', hint: 'Rider and staff payments' },
-    { section: 'Settings & access', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage', hint: 'Barcode tags, charges, app options' },
+    { section: 'Settings & access', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage|alarms.settings', hint: 'Barcode tags, charges, app options' },
     { section: 'Settings & access', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage', hint: 'Who can sign in to this admin' },
     { section: 'Settings & access', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage', hint: 'What each admin role can see' },
     { section: 'Settings & access', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'Crashes and errors from the apps' },

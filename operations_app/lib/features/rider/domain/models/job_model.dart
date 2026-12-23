@@ -1,3 +1,4 @@
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 
@@ -205,6 +206,8 @@ class AssignmentOrderModel {
   final CareKind careKind;
   final int premiumItemCount;
   final int totalItemCount;
+  // TEST chip + the order's own alarm (Normal / Silent / Off).
+  final OrderAlarmTags alarm;
 
   AssignmentOrderModel({
     required this.id,
@@ -247,6 +250,7 @@ class AssignmentOrderModel {
     this.careKind = CareKind.regular,
     this.premiumItemCount = 0,
     this.totalItemCount = 0,
+    this.alarm = OrderAlarmTags.none,
   });
 
   /// Pickup slot (null when unscheduled).
@@ -350,6 +354,7 @@ class AssignmentOrderModel {
       ),
       premiumItemCount: (json['premiumItemCount'] as num?)?.toInt() ?? 0,
       totalItemCount: (json['totalItemCount'] as num?)?.toInt() ?? 0,
+      alarm: OrderAlarmTags.fromJson(json),
     );
   }
 }

@@ -61,12 +61,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
         email: user?['email'] as String?,
         mustChangePassword: mustChange,
       );
+      unawaited(refreshPermissions());
     } else {
       state = state.copyWith(
         isLoading: false,
         error: response.message.isNotEmpty ? response.message : 'Login failed',
       );
     }
+  }
+
+  /// Reload this login's permission keys (shows / hides "Stop alarm").
+  Future<void> refreshPermissions() async {
+    final perms = await _repository.getPermissions();
+    if (state.isAuthenticated) state = state.copyWith(permissions: perms);
   }
 
   /// Returns null on success, otherwise a message to show.
@@ -115,6 +122,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         phone: phone,
         email: userEmail,
       );
+      unawaited(refreshPermissions());
     } else {
       state = state.copyWith(
         isLoading: false,
@@ -155,6 +163,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         phone: phone,
         email: email,
       );
+      unawaited(refreshPermissions());
     } else if (response.statusCode == 401 || response.statusCode == 403) {
       // Real auth failure (and the Dio interceptor already tried a refresh):
       // the session is genuinely invalid, so clear it and route to /login.

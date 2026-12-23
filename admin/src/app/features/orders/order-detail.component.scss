@@ -692,3 +692,27 @@ table.items {
   .d-flag.early { background: #fef3c7; color: #b45309; }
   .d-flag.best { background: #dcfce7; color: #15803d; }
 }
+
+/* ── Alarm for this order + test order ── */
+.tchip {
+  display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: .04em; vertical-align: middle;
+  background: #e5e7eb; color: #4b5563; border: 1px dashed #9ca3af;
+}
+.alarm-card {
+  .small { font-size: 12.5px; }
+  .muted { color: var(--muted, #6b7280); }
+  .seg { display: inline-flex; border: 1px solid var(--line, #d1d5db); border-radius: 10px; overflow: hidden; margin: 6px 0; }
+  .seg button { border: 0; background: transparent; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line, #d1d5db); }
+  .seg button.on { background: var(--primary, #0f766e); color: #fff; font-weight: 600; }
+  .seg button:disabled { cursor: not-allowed; opacity: .65; }
+  .reason { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 7px 10px; border: 1px solid var(--line, #d1d5db); border-radius: 8px; font: inherit; }
+  .row { display: flex; gap: 8px; }
+  .history { font-size: 12.5px; color: #4b5563; background: #f3f4f6; border-radius: 8px; padding: 6px 10px; margin: 8px 0 0; }
+  .test-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; cursor: pointer; }
+  .test-row span { display: flex; flex-direction: column; gap: 2px; }
+  .test-row.disabled { cursor: not-allowed; opacity: .7; }
+  .ok { color: #047857; }
+  .bad { color: #b91c1c; }
+}

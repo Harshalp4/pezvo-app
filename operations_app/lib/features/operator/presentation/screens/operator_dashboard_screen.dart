@@ -1,3 +1,6 @@
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
+import 'package:pezvo_operations/core/services/alarm_quiet_hours.dart';
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 // Operator dashboard — the entire UI for a solo staff member who runs the
 // whole order cycle (pickup → facility → delivery) from ONE screen.
 //
@@ -115,8 +118,14 @@ class _OperatorDashboardScreenState
   Future<void> _checkReminders() async {
     if (!mounted) return;
     setState(() {}); // refresh "in 12 min" / "overdue by" text
-    final live = liveAlerts(ref.read(operatorProvider).orders);
+    final orders = ref.read(operatorProvider).orders;
+    final live = liveAlerts(orders);
+    final testMode = await AlarmQuietStore.testOrderMode();
     for (final a in live) {
+      // The order's own alarm: Off = no reminder, Silent = shown quietly.
+      final order = orders.where((o) => o.orderId == a.orderId).firstOrNull;
+      final alarm = order?.alarm.effective(testMode) ?? OrderAlarm.ring;
+      if (alarm == OrderAlarm.off) continue;
       if (a.level == AlertLevel.info) continue;
       final soonButNotYet =
           a.id.startsWith('soon:') &&
@@ -128,6 +137,7 @@ class _OperatorDashboardScreenState
           title: a.title,
           body: a.body,
           orderId: a.orderId,
+          forceQuiet: alarm == OrderAlarm.silent,
         );
       }
     }
@@ -155,6 +165,9 @@ class _OperatorDashboardScreenState
     // the operator is actually notified (SignalR alone has no OS alert). Urgent
     // orders get the loud full-screen channel.
     if (notification['_event'] == 'NewJobAvailable') {
+      // Alarm off for this order (set by the shop / a test order): the list
+      // refresh above is all; no alert, no inbox entry.
+      if (orderAlarmFrom(notification['alarmMode']) == OrderAlarm.off) return;
       final urgent =
           notification['urgent'] == true || notification['urgent'] == 'true';
       final area = notification['area'] as String?;
@@ -937,6 +950,8 @@ class _OperatorDashboardScreenState
               totalCount: o.totalItemCount,
             ),
           ],
+          // TEST chip + "Alarm off · by X · reason".
+          OrderAlarmTagsRow(tags: o.alarm),
           const SizedBox(height: 10),
 
           // When — the line that decides the day's plan.

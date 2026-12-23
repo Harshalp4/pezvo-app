@@ -243,6 +243,7 @@ public static class AdminEndpoints
             string? range,
             DateTime? from,
             DateTime? to,
+            bool? test,
             IAdminService adminService) =>
         {
             var result = await adminService.GetOrdersAsync(
@@ -253,7 +254,8 @@ public static class AdminEndpoints
                 storeId,
                 range,
                 from,
-                to);
+                to,
+                test);
             return result.ToResult();
         });
 

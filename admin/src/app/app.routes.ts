@@ -273,7 +273,8 @@ export const routes: Routes = [
       {
         path: 'settings',
         canActivate: [permissionGuard],
-        data: { perm: 'settings.manage' },
+        // Alarm settings alone (quiet hours, test orders) open the page too.
+        data: { perm: 'settings.manage|alarms.settings' },
         loadComponent: () =>
           import('./features/settings/settings-page.component').then(
             (m) => m.SettingsPageComponent

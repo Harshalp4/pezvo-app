@@ -303,6 +303,13 @@ public class RewardsService : IRewardsService
         {
             order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
             if (order == null || order.Status != OrderStatus.Delivered) return;
+            // Test orders: no scratch card, golden-hour coins, loyalty stamp,
+            // referral reward or passport stamp.
+            if (order.IsTest)
+            {
+                _logger.LogInformation("Delivery rewards skipped for test order {OrderNumber}", order.OrderNumber);
+                return;
+            }
         }
         catch (Exception ex)
         {
@@ -429,7 +436,7 @@ public class RewardsService : IRewardsService
     private async Task<HashSet<Guid>> GetEarnedPassportServiceIdsAsync(Guid userId)
     {
         var ids = await _db.OrderItems
-            .Where(i => i.Order.UserId == userId && i.Order.Status == OrderStatus.Delivered)
+            .Where(i => i.Order.UserId == userId && i.Order.Status == OrderStatus.Delivered && !i.Order.IsTest)
             .Select(i => i.ServiceId)
             .Distinct()
             .Where(id => _db.Services.Any(s => s.Id == id && s.IsActive))
@@ -504,7 +511,7 @@ public class RewardsService : IRewardsService
         var loyaltyIds = loyaltyCoupons.Select(c => c.Id);
 
         var rows = await _db.Orders.AsNoTracking()
-            .Where(o => o.UserId == userId && o.Status == OrderStatus.Delivered
+            .Where(o => o.UserId == userId && o.Status == OrderStatus.Delivered && !o.IsTest
                 && o.DeliveredAt != null && o.DeliveredAt > since
                 && o.SubTotal >= r.MinOrder
                 && (o.CouponId == null || !loyaltyIds.Contains(o.CouponId.Value)))

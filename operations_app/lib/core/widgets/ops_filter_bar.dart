@@ -173,6 +173,15 @@ class ShopFilterPanel extends StatelessWidget {
                     onChanged(filter.copyWith(care: _careFromValue(o.value))),
               ),
           ]),
+          _row('TEST ORDERS', [
+            OpsFilterChip(
+              key: const ValueKey('shop-hide-test'),
+              label: 'Hide test',
+              icon: Icons.science_outlined,
+              selected: filter.hideTest,
+              onTap: () => onChanged(filter.copyWith(hideTest: !filter.hideTest)),
+            ),
+          ]),
         ],
       ),
     );
@@ -271,6 +280,14 @@ class RiderFilterBar extends StatelessWidget {
             onTap: () => onChanged(filter.copyWith(
               care: premiumOnly ? CareFilter.all : CareFilter.premiumOrExpress,
             )),
+          ),
+          const SizedBox(width: 8),
+          OpsFilterChip(
+            key: const ValueKey('rider-hide-test'),
+            label: 'Hide test',
+            icon: Icons.science_outlined,
+            selected: filter.hideTest,
+            onTap: () => onChanged(filter.copyWith(hideTest: !filter.hideTest)),
           ),
           const SizedBox(width: 8),
           for (final o in options.slots) ...[

@@ -56,16 +56,16 @@ public class AdminService : IAdminService
     public async Task<Result<DashboardDto>> GetDashboardAsync()
     {
         var today = DateTime.UtcNow.Date;
-        var totalOrders = await _orderRepo.CountAsync();
-        var pendingOrders = await _orderRepo.CountAsync(o => o.Status == OrderStatus.Pending);
-        var activeOrders = await _orderRepo.CountAsync(o =>
+        var totalOrders = await _orderRepo.CountAsync(o => !o.IsTest);
+        var pendingOrders = await _orderRepo.CountAsync(o => !o.IsTest && o.Status == OrderStatus.Pending);
+        var activeOrders = await _orderRepo.CountAsync(o => !o.IsTest &&
             o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Pending);
-        var completedOrders = await _orderRepo.CountAsync(o => o.Status == OrderStatus.Delivered);
+        var completedOrders = await _orderRepo.CountAsync(o => !o.IsTest && o.Status == OrderStatus.Delivered);
         var totalRevenue = await _orderRepo.Query()
-            .Where(o => o.PaymentStatus == PaymentStatus.Captured)
+            .Where(o => o.PaymentStatus == PaymentStatus.Captured && !o.IsTest)
             .SumAsync(o => o.TotalAmount);
         var todayRevenue = await _orderRepo.Query()
-            .Where(o => o.PaymentStatus == PaymentStatus.Captured && o.CreatedAt.Date == today)
+            .Where(o => o.PaymentStatus == PaymentStatus.Captured && !o.IsTest && o.CreatedAt.Date == today)
             .SumAsync(o => o.TotalAmount);
         var totalCustomers = await _userRepo.CountAsync(u => u.Role == UserRole.Customer);
         var activeRiders = await _riderRepo.CountAsync(r => r.IsAvailable && r.IsActive);
@@ -250,7 +250,8 @@ public class AdminService : IAdminService
             user.IsActive,
             user.IsDeleted,
             recent,
-            user.WalletBalance));
+            user.WalletBalance,
+            user.IsTestCustomer));
     }
 
     public async Task<Result<List<AdminStudentVerificationDto>>> GetStudentVerificationsAsync(string? status)
@@ -401,7 +402,7 @@ public class AdminService : IAdminService
         var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var windowStart = todayStart.AddDays(-days + 1);
 
-        var captured = _orderRepo.Query().Where(o => o.PaymentStatus == PaymentStatus.Captured);
+        var captured = _orderRepo.Query().Where(o => o.PaymentStatus == PaymentStatus.Captured && !o.IsTest);
 
         var totalRevenue = await captured.SumAsync(o => o.TotalAmount);
         var todayRevenue = await captured.Where(o => o.CreatedAt >= todayStart).SumAsync(o => o.TotalAmount);
@@ -410,9 +411,9 @@ public class AdminService : IAdminService
         var capturedCount = await captured.CountAsync();
         var avgOrderValue = capturedCount > 0 ? totalRevenue / capturedCount : 0;
 
-        var pendingCount = await _orderRepo.CountAsync(o => o.PaymentStatus == PaymentStatus.Pending);
-        var failedCount = await _orderRepo.CountAsync(o => o.PaymentStatus == PaymentStatus.Failed);
-        var refundedCount = await _orderRepo.CountAsync(o => o.PaymentStatus == PaymentStatus.Refunded);
+        var pendingCount = await _orderRepo.CountAsync(o => !o.IsTest && o.PaymentStatus == PaymentStatus.Pending);
+        var failedCount = await _orderRepo.CountAsync(o => !o.IsTest && o.PaymentStatus == PaymentStatus.Failed);
+        var refundedCount = await _orderRepo.CountAsync(o => !o.IsTest && o.PaymentStatus == PaymentStatus.Refunded);
 
         var totalCoinDiscount = await captured.SumAsync(o => o.CoinDiscount);
         var totalStudentDiscount = await captured.SumAsync(o => o.StudentDiscount);
@@ -453,7 +454,8 @@ public class AdminService : IAdminService
         Guid? storeId,
         string? range,
         DateTime? from,
-        DateTime? to)
+        DateTime? to,
+        bool? test = null)
     {
         // Parse the optional status string into the enum. An unknown value
         // is a caller error — fail fast rather than silently returning all.
@@ -504,7 +506,7 @@ public class AdminService : IAdminService
         }
 
         var (items, filteredTotal, active, delivered, cancelled) =
-            await _orderRepo.SearchOrdersForAdminAsync(search, parsedStatus, storeId, resolvedFrom, resolvedTo, page, pageSize);
+            await _orderRepo.SearchOrdersForAdminAsync(search, parsedStatus, storeId, resolvedFrom, resolvedTo, page, pageSize, test);
 
         var dtoItems = items.Select(o =>
         {
@@ -532,7 +534,10 @@ public class AdminService : IAdminService
                 o.IsExpressDelivery,
                 o.IsUrgent,
                 o.Source,
-                o.CreatedAt);
+                o.CreatedAt,
+                o.IsTest,
+                o.AlarmMode.ToString(),
+                o.User?.IsTestCustomer ?? false);
         }).ToList();
 
         return Result<AdminOrderListResponse>.Success(new AdminOrderListResponse(
@@ -558,7 +563,18 @@ public class AdminService : IAdminService
         // the AdminOnly policy at the route level.
         var order = await _orderRepo.GetOrderWithDetailsAsync(orderId);
         if (order == null) return Result<OrderDetailDto>.NotFound("Order not found");
-        return Result<OrderDetailDto>.Success(_mapper.Map<OrderDetailDto>(order));
+        var testMode = order.IsTest && order.AlarmMode == OrderAlarmMode.Normal
+            ? await new OrderAlarmResolver(_db).TestModeAsync() : null;
+        var dto = _mapper.Map<OrderDetailDto>(order) with
+        {
+            // Admin only: alarm + test flags (never in the customer app's copy).
+            Alarm = new OrderAlarmDto(
+                order.AlarmMode.ToString(), order.IsTest,
+                OrderAlarmPolicy.Effective(order.AlarmMode, order.IsTest, testMode),
+                order.AlarmChangedBy, order.AlarmChangedAt, order.AlarmReason,
+                order.User?.IsTestCustomer ?? false, OrderAlarmPolicy.IsPaidOnline(order), order.UserId),
+        };
+        return Result<OrderDetailDto>.Success(dto);
     }
 
     // ============================================================
@@ -625,7 +641,8 @@ public class AdminService : IAdminService
         var deliveryCounts = await _assignmentRepo.Query()
             .Where(a => riderIds.Contains(a.RiderId)
                 && a.Type == AssignmentType.Delivery
-                && a.Status == AssignmentStatus.Completed)
+                && a.Status == AssignmentStatus.Completed
+                && !a.Order.IsTest)
             .GroupBy(a => a.RiderId)
             .Select(g => new { RiderId = g.Key, Count = g.Count() })
             .ToListAsync();
@@ -854,7 +871,8 @@ public class AdminService : IAdminService
         var completedDeliveries = await _assignmentRepo.Query()
             .CountAsync(a => a.RiderId == rider.Id
                 && a.Type == AssignmentType.Delivery
-                && a.Status == AssignmentStatus.Completed);
+                && a.Status == AssignmentStatus.Completed
+                && !a.Order.IsTest);
 
         var inFlight = await _assignmentRepo.Query()
             .CountAsync(a => a.RiderId == rider.Id
@@ -1008,6 +1026,7 @@ public class AdminService : IAdminService
             .CountAsync(a => a.RiderId == request.RiderId
                 && a.Type == AssignmentType.Delivery
                 && a.Status == AssignmentStatus.Completed
+                && !a.Order.IsTest
                 && a.CompletedAt >= periodStartDt
                 && a.CompletedAt < periodEndDt);
 
@@ -1071,6 +1090,7 @@ public class AdminService : IAdminService
                 .CountAsync(a => a.RiderId == rider.Id
                     && a.Type == AssignmentType.Delivery
                     && a.Status == AssignmentStatus.Completed
+                    && !a.Order.IsTest
                     && a.CompletedAt >= fromDt
                     && a.CompletedAt < toDt);
 

@@ -23,5 +23,6 @@ public interface IOrderRepository : IRepository<Order>
         DateTime? from,
         DateTime? to,
         int page,
-        int pageSize);
+        int pageSize,
+        bool? test = null);
 }

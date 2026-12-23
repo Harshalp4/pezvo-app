@@ -52,10 +52,12 @@ export class PermissionsService {
     return this.load().pipe(map(() => true));
   }
 
+  /** True when the user holds [key]. "a|b" = any of them (routes / nav that two permissions open). */
   has(key: string | undefined | null): boolean {
     if (!key) return true; // no requirement
     const p = this._perms();
-    return p.includes('*') || p.includes(key);
+    if (p.includes('*')) return true;
+    return key.split('|').some((k) => p.includes(k.trim()));
   }
 
   hasAny(keys: string[]): boolean {

@@ -224,7 +224,7 @@ public static class AdminPromoCodeEndpoints
                     Redemptions = g.Count(),
                     Orders = g.Count(x => x.r.OrderId != null),
                     DiscountGiven = g.Sum(x => x.r.DiscountAmount),
-                    Revenue = g.Sum(x => x.o != null ? x.o.TotalAmount : 0m),
+                    Revenue = g.Sum(x => x.o != null && !x.o.IsTest ? x.o.TotalAmount : 0m), // test orders earn nothing
                 })
                 .ToListAsync();
 

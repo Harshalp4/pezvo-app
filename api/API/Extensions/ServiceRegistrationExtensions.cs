@@ -43,10 +43,13 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IRiderService, RiderService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IRbacService, RbacService>();
+        services.AddScoped<Pezvo.API.Application.Authorization.IPermissionResolver, Pezvo.API.Application.Authorization.PermissionResolver>();
         services.AddScoped<ICatalogAdminService, CatalogAdminService>();
         services.AddScoped<Application.Services.CareLevels.CareLevelAdminService>();
         services.AddScoped<ICoinsService, CoinsService>();
         services.AddScoped<IReferralService, ReferralService>();
+        services.AddScoped<IOrderAlarmResolver, OrderAlarmResolver>();
+        services.AddScoped<OrderControlService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IPaymentService, RazorpayService>();
         // Singleton: Firestore connection is stateless and expensive to build,

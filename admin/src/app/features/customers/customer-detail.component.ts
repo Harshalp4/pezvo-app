@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 import { CustomersService, CustomerDetail, CustomerAccountStatus, CustomerAttribution } from './customers.service';
 import { statusLabel, statusColor } from '../../shared/order-status';
 import { CustomerActivityComponent } from './customer-activity.component';
+import { PermissionsService } from '../../core/permissions.service';
 
 @Component({
   selector: 'app-customer-detail',
@@ -37,8 +38,32 @@ export class CustomerDetailComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private customersService: CustomersService
+    private customersService: CustomersService,
+    public perms: PermissionsService
   ) {}
+
+  testSaving = signal(false);
+
+  /** Test customer switch: their orders become test orders (left out of reports, rewards, rider pay). */
+  setTestCustomer(on: boolean): void {
+    const c = this.customer();
+    if (!c || this.testSaving()) return;
+    this.testSaving.set(true);
+    this.customersService.setTestCustomer(c.id, on).subscribe({
+      next: (r) => {
+        this.testSaving.set(false);
+        this.customer.set({ ...c, isTestCustomer: r.isTestCustomer });
+        this.actionMsg.set(on
+          ? `Marked as a test customer.${r.openOrdersMarked ? ` ${r.openOrdersMarked} open ${r.openOrdersMarked === 1 ? 'order' : 'orders'} marked as test.` : ''}`
+          : 'No longer a test customer. Their next orders count as real.');
+      },
+      error: (e) => {
+        this.testSaving.set(false);
+        this.customer.set({ ...c });
+        this.actionMsg.set(e?.error?.message || 'Could not save.');
+      },
+    });
+  }
 
   ngOnInit(): void {
     this.customerId = this.route.snapshot.paramMap.get('id') ?? '';

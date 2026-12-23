@@ -83,6 +83,8 @@ public static class PublicConfigPolicy
         "student_discount_percent",
         "tax_enabled",
         "tax_percent",
+        // Ops app: how test orders ring (silent | off | ring) — per-order alarm.
+        "test_order_alarm_mode",
         "testimonials",
         "trust_strip",
         "upi_payee_name",

@@ -24,6 +24,9 @@ public class User
     public bool IsDeleted { get; set; } = false;
     public DateTime? DeletedAt { get; set; }
 
+    /// <summary>Staff test account used as a customer: every order it places is a test order.</summary>
+    public bool IsTestCustomer { get; set; }
+
     public bool IsStudentVerified { get; set; }
     public string ReferralCode { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.Customer;

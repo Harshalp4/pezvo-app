@@ -73,6 +73,8 @@ public class PickupReminderWorker : BackgroundService
                 && o.PickupDate != null
                 && o.PickupDate <= todayLocal
                 && !o.IsUrgent
+                // Alarm off for this order: no reminder rings at all.
+                && o.AlarmMode != OrderAlarmMode.Off
             select new { Order = o, SlotStart = s.StartTime }
         ).ToListAsync(ct);
 

@@ -19,7 +19,11 @@ public record AdminOrderListItemDto(
     bool IsExpressDelivery,
     bool IsUrgent,
     string Source,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    bool IsTest = false,
+    // "Normal" | "Silent" | "Off"
+    string AlarmMode = "Normal",
+    bool CustomerIsTest = false);
 
 public record AdminOrderStatsDto(
     int All,

@@ -2619,6 +2619,20 @@ namespace Pezvo.API.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<DateTime?>("AlarmChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AlarmChangedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("AlarmMode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AlarmReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("AppliedPromoCode")
                         .HasColumnType("text");
 
@@ -2736,6 +2750,9 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsGoldenHour")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTest")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsUrgent")
@@ -2908,6 +2925,9 @@ namespace Pezvo.API.Migrations
                     b.HasIndex("ImportRef")
                         .IsUnique()
                         .HasFilter("\"ImportRef\" IS NOT NULL");
+
+                    b.HasIndex("IsTest")
+                        .HasFilter("\"IsTest\"");
 
                     b.HasIndex("LeadId");
 
@@ -4363,6 +4383,9 @@ namespace Pezvo.API.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsStudentVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTestCustomer")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("LockedUntil")

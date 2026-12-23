@@ -29,7 +29,18 @@
           <span class="sep">·</span>
           <span class="badge student">Student verified</span>
         }
+        @if (c.isTestCustomer) {
+          <span class="sep">·</span>
+          <span class="badge test">TEST</span>
+        }
       </div>
+      <label class="test-switch" [class.disabled]="!perms.has('orders.mark_test') || testSaving()"
+             title="Every order this customer places is a test order: left out of revenue, reports, rewards and rider pay. Phones follow the test-order alarm setting.">
+        <input type="checkbox" role="switch" [checked]="!!c.isTestCustomer"
+               [disabled]="!perms.has('orders.mark_test') || testSaving()"
+               (change)="setTestCustomer($any($event.target).checked)" />
+        <span>Test customer</span>
+      </label>
     </div>
     <div class="head-actions">
       @if (!c.isDeleted) {

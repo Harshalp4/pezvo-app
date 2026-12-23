@@ -63,7 +63,8 @@ public class OrderRepository : Repository<Order>, IOrderRepository
         DateTime? from,
         DateTime? to,
         int page,
-        int pageSize)
+        int pageSize,
+        bool? test = null)
     {
         // Base query is pre-search/status/date and post-includes so that the
         // list query and the tab-stats query share the same filter set except
@@ -89,6 +90,10 @@ public class OrderRepository : Repository<Order>, IOrderRepository
 
         if (storeId.HasValue)
             baseQuery = baseQuery.Where(o => o.AssignedStoreId == storeId.Value);
+
+        // Test filter: true = only test orders, false = hide them.
+        if (test.HasValue)
+            baseQuery = baseQuery.Where(o => o.IsTest == test.Value);
 
         if (from.HasValue)
             baseQuery = baseQuery.Where(o => o.CreatedAt >= from.Value);

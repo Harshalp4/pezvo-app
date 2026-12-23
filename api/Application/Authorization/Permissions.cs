@@ -10,6 +10,10 @@ public static class Permissions
 {
     public const string Wildcard = "*";
 
+    public const string AlarmsStopOrder = "alarms.stop_order";
+    public const string OrdersMarkTest = "orders.mark_test";
+    public const string AlarmsSettings = "alarms.settings";
+
     // ── Catalog: area → capabilities (key + label) ──────────────────────────
     public record Capability(string Key, string Label, bool Danger = false);
     public record Area(string Name, string Icon, IReadOnlyList<Capability> Caps);
@@ -64,6 +68,11 @@ public static class Permissions
         new("Finance", "💹", new List<Capability> {
             new("finance.view", "View (P&L, expenses, payouts)"),
         }),
+        new("Alarms & test orders", "🔕", new List<Capability> {
+            new(AlarmsStopOrder, "Stop alarm for an order (Silent / Off, and the button on a ringing alarm)"),
+            new(OrdersMarkTest, "Mark test orders & test customers"),
+            new(AlarmsSettings, "Change shop alarm settings: quiet hours, test-order alarm mode"),
+        }),
         new("Settings", "⚙️", new List<Capability> {
             new("settings.manage", "Manage"),
         }),
@@ -79,6 +88,24 @@ public static class Permissions
     public static readonly IReadOnlyList<string> TelecallerDefaults = new[]
     {
         "dashboard.view", "orders.view", "orders.create", "customers.view", "slots.view",
+    };
+
+    // ── Ops app roles ───────────────────────────────────────────────────────
+    // Ops app logins (riders, facility staff, shop operators) carry no admin
+    // role. Their permissions come from one RBAC role per staff type, shown on
+    // the Roles & Access page like any other role (no emails).
+    public const string OpsOperatorRole = "Ops app · Shop operator";
+    public const string OpsRiderRole = "Ops app · Rider";
+    public const string OpsFacilityRole = "Ops app · Facility staff";
+
+    /// <summary>(role name, staff UserRole name, default permissions) of the seeded ops roles.</summary>
+    public static readonly IReadOnlyList<(string Name, string StaffRole, string[] Defaults)> OpsRoles = new[]
+    {
+        // The shop may stop alarms and mark test orders out of the box.
+        (OpsOperatorRole, "Operator", new[] { AlarmsStopOrder, OrdersMarkTest }),
+        // Riders and facility staff get nothing until an admin ticks it.
+        (OpsRiderRole, "Rider", Array.Empty<string>()),
+        (OpsFacilityRole, "FacilityStaff", Array.Empty<string>()),
     };
 
     /// <summary>

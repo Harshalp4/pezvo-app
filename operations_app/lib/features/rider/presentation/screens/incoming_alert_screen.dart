@@ -13,6 +13,8 @@ import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
 import 'package:pezvo_operations/core/services/local_notifications_service.dart';
 import 'package:pezvo_operations/core/services/urgent_alarm_service.dart';
 import 'package:pezvo_operations/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
 
 class IncomingAlertArgs {
   final String? orderId;
@@ -32,6 +34,8 @@ class IncomingAlertArgs {
   final String? amount; // "₹1,250"
   // Opened from a quiet-hours alert: show it, but don't start the siren.
   final bool quiet;
+  // A test order (TEST chip). Not the alarm self-test ([isTest]).
+  final bool isTestOrder;
   const IncomingAlertArgs({
     this.orderId,
     this.orderNumber,
@@ -46,6 +50,7 @@ class IncomingAlertArgs {
     this.serviceSummary,
     this.amount,
     this.quiet = false,
+    this.isTestOrder = false,
   });
 
   /// From a push / SignalR / notification-payload map (string or typed values).
@@ -69,7 +74,9 @@ class IncomingAlertArgs {
       slotLabel: str('slotLabel'),
       serviceSummary: str('serviceSummary'),
       amount: str('amount'),
-      quiet: d['quiet'] == true || d['quiet'] == 'true',
+      // A Silent order (or test order on silent) never starts the siren.
+      quiet: d['quiet'] == true || d['quiet'] == 'true' || orderAlarmFrom(d['alarmMode']) != OrderAlarm.ring,
+      isTestOrder: isTestOrderFlag(d['isTest']),
     );
   }
 }
@@ -119,6 +126,18 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
       context.go('/operator/dashboard');
     } else {
       context.go('/rider/dashboard');
+    }
+  }
+
+  /// The order's alarm was stopped: silence this phone and leave the alert.
+  void _closeAfterStop() {
+    _stopAndClose();
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      final auth = ref.read(authProvider);
+      context.go(auth.isOperator ? '/operator/dashboard' : '/rider/dashboard');
     }
   }
 
@@ -261,6 +280,10 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                   ),
                 ),
                 const SizedBox(height: 34),
+                if (widget.args.isTestOrder) ...[
+                  const OrderTestChip(onDark: true),
+                  const SizedBox(height: 10),
+                ],
                 if (care != CareKind.regular) ...[
                   CareKindChip(kind: care, large: true),
                   const SizedBox(height: 10),
@@ -313,6 +336,20 @@ class _IncomingAlertScreenState extends ConsumerState<IncomingAlertScreen>
                     ),
                   ),
                 ),
+                // Stop the alarm for this order on every phone (Silent / Off).
+                // Only with the alarms.stop_order permission.
+                if (!widget.args.isTest && (widget.args.orderId ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: StopOrderAlarmButton(
+                      orderId: widget.args.orderId!,
+                      orderNumber: widget.args.orderNumber,
+                      onDark: true,
+                      onChanged: (_) => _closeAfterStop(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: _dismiss,

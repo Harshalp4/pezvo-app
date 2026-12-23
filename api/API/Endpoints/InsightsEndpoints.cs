@@ -41,7 +41,7 @@ public static class InsightsEndpoints
                 var signups = await db.Users.AsNoTracking().CountAsync(u =>
                     u.Role == UserRole.Customer && !u.IsDeleted && u.CreatedAt >= from && u.CreatedAt < to);
                 var orders = await db.Orders.AsNoTracking()
-                    .Where(o => o.CreatedAt >= from && o.CreatedAt < to && o.Status != OrderStatus.Cancelled)
+                    .Where(o => o.CreatedAt >= from && o.CreatedAt < to && o.Status != OrderStatus.Cancelled && !o.IsTest)
                     .Select(o => o.TotalAmount).ToListAsync();
                 return new
                 {
@@ -87,7 +87,7 @@ public static class InsightsEndpoints
                 GROUP BY 1
                 """).ToListAsync();
             var periodOrders = await db.Orders.AsNoTracking()
-                .Where(o => o.CreatedAt >= since && o.Status != OrderStatus.Cancelled)
+                .Where(o => o.CreatedAt >= since && o.Status != OrderStatus.Cancelled && !o.IsTest)
                 .Select(o => new { o.CreatedAt, o.TotalAmount, o.LeadSource, o.CampaignUtm })
                 .ToListAsync();
             var periodSignups = await db.Users.AsNoTracking()
@@ -147,7 +147,7 @@ public static class InsightsEndpoints
             // ── Win back: ordered before, nothing in 21+ days ─────────────────
             var winCutoff = now.AddDays(-21);
             var lapsed = await db.Orders.AsNoTracking()
-                .Where(o => o.Status != OrderStatus.Cancelled)
+                .Where(o => o.Status != OrderStatus.Cancelled && !o.IsTest)
                 .GroupBy(o => o.UserId)
                 .Select(g => new { UserId = g.Key, Last = g.Max(o => o.CreatedAt), Count = g.Count(), Spent = g.Sum(o => o.TotalAmount) })
                 .Where(x => x.Last < winCutoff)
@@ -191,7 +191,7 @@ public static class InsightsEndpoints
                 .Select(u => new { u.Id, u.Name, u.Phone, u.CreatedAt })
                 .ToDictionaryAsync(u => u.Id);
             var visitorOrders = await db.Orders.AsNoTracking()
-                .Where(o => visitorIds.Contains(o.UserId) && o.Status != OrderStatus.Cancelled)
+                .Where(o => visitorIds.Contains(o.UserId) && o.Status != OrderStatus.Cancelled && !o.IsTest)
                 .GroupBy(o => o.UserId)
                 .Select(g => new { UserId = g.Key, Count = g.Count(), Last = g.Max(o => o.CreatedAt) })
                 .ToDictionaryAsync(x => x.UserId);
@@ -297,9 +297,9 @@ public static class InsightsEndpoints
                          COUNT(*)::int AS "Actions",
                          MAX(CASE e."Name" WHEN 'order_placed' THEN 5 WHEN 'checkout_started' THEN 4
                                            WHEN 'item_added' THEN 3 WHEN 'service_viewed' THEN 2 ELSE 1 END)::int AS "Step",
-                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9 AND NOT o."IsTest"
                             AND o."CreatedAt" >= {fromUtc} AND o."CreatedAt" < {toUtc})::int AS "OrdersInRange",
-                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9)::int AS "TotalOrders",
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9 AND NOT o."IsTest")::int AS "TotalOrders",
                          COUNT(*) OVER ()::int AS "Total"
                   FROM "AppEvents" e
                   JOIN "Users" u ON u."Id" = e."UserId"
@@ -320,7 +320,7 @@ public static class InsightsEndpoints
             var total = (await db.Database.SqlQuery<int>($"""
                 SELECT COUNT(*)::int AS "Value" FROM (
                   SELECT e."UserId", u."CreatedAt",
-                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9
+                         (SELECT COUNT(*) FROM "Orders" o WHERE o."UserId" = e."UserId" AND o."Status" <> 9 AND NOT o."IsTest"
                             AND o."CreatedAt" >= {fromUtc} AND o."CreatedAt" < {toUtc}) AS oc
                   FROM "AppEvents" e JOIN "Users" u ON u."Id" = e."UserId"
                   WHERE e."OccurredAt" >= {fromUtc} AND e."OccurredAt" < {toUtc}

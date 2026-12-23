@@ -138,7 +138,14 @@ public record RiderAssignmentOrderDto(
     // pickup ones ("2026-12-22", "10:00", "12:00"); null = not chosen.
     string? DeliveryDate = null,
     string? DeliveryStart = null,
-    string? DeliveryEnd = null);
+    string? DeliveryEnd = null,
+    // Test order (TEST chip) and the order's own alarm ("Normal" | "Silent" |
+    // "Off") with who changed it, when and why.
+    bool IsTest = false,
+    string AlarmMode = "Normal",
+    string? AlarmChangedBy = null,
+    DateTime? AlarmChangedAt = null,
+    string? AlarmReason = null);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".

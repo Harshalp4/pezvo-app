@@ -42,6 +42,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CareLevelCode).HasMaxLength(20);
         builder.Property(o => o.CareLevelName).HasMaxLength(100);
         builder.Property(o => o.CareCoinMultiplier).HasPrecision(5, 2);
+        builder.Property(o => o.AlarmChangedBy).HasMaxLength(100);
+        builder.Property(o => o.AlarmReason).HasMaxLength(200);
+        builder.HasIndex(o => o.IsTest).HasFilter("\"IsTest\"");
 
         builder.HasOne(o => o.User)
             .WithMany(u => u.Orders)

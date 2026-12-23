@@ -34,7 +34,9 @@ public record CustomerDetailDto(
     bool IsDeleted,
     List<CustomerRecentOrderDto> RecentOrders,
     // Pezvo Wallet balance (₹), adjustable via POST /api/admin/users/{id}/wallet-adjustment.
-    decimal WalletBalance = 0);
+    decimal WalletBalance = 0,
+    // Staff test account: every order it places is a test order.
+    bool IsTestCustomer = false);
 
 public record UpdateSlotRequest(int? MaxOrders, bool? IsActive, int? SortOrder);
 

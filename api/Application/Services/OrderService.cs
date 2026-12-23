@@ -462,6 +462,9 @@ public class OrderService : IOrderService
                     ? null : request.AcceptedTermsVersion.Trim(),
                 TermsAcceptedAt = string.IsNullOrWhiteSpace(request.AcceptedTermsVersion)
                     ? null : DateTime.UtcNow,
+                // Test customer / listed test phone → test order (left out of
+                // reports and rewards; alarm per test_order_alarm_mode).
+                IsTest = OrderAlarmPolicy.IsTestAtCreation(user, await TestPhonesSettingAsync()),
                 Items = items
             };
 
@@ -757,6 +760,7 @@ public class OrderService : IOrderService
                 CareLevelName = counterLevel?.Name,
                 CareTurnaroundHours = counterLevel?.TurnaroundHours,
                 CareCoinMultiplier = counterLevel?.CoinMultiplier,
+                IsTest = OrderAlarmPolicy.IsTestAtCreation(customer, await TestPhonesSettingAsync()),
                 Items = items,
             };
             await _orderRepo.AddAsync(order);
@@ -974,6 +978,10 @@ public class OrderService : IOrderService
         if (newStatus == OrderStatus.Delivered)
         {
             order.DeliveredAt = now;
+        }
+        // Test orders earn no coins.
+        if (newStatus == OrderStatus.Delivered && !order.IsTest)
+        {
             // Award coins based on DB-configured rate (admin-editable).
             var earnPricing = await LoadPricingAsync();
             var coinEarnPct = earnPricing.CoinEarnPercent / 100m;
@@ -1849,6 +1857,11 @@ public class OrderService : IOrderService
         }
     }
 
+    private Task<string?> TestPhonesSettingAsync() =>
+        _context.Set<AppConfig>().AsNoTracking()
+            .Where(c => c.Key == OrderAlarmPolicy.TestPhonesKey && c.IsActive)
+            .Select(c => c.Value).FirstOrDefaultAsync();
+
     // Broadcasts a NewJobAvailable event to the Rider role group so every
     // connected rider/operator dashboard refreshes its pickup pool immediately
     // when an order becomes available. Fire-and-forget: a hub failure must
@@ -1859,11 +1872,18 @@ public class OrderService : IOrderService
         JobAlertDetails? details = null)
     {
         // 1. SignalR — instant in-app refresh/alert for riders with the app open.
+        //    Carries the order's effective alarm so the app stays quiet for a
+        //    Silent / Off (or test) order while still refreshing its list.
+        OrderAlarmInfo alarm;
+        try { alarm = await new OrderAlarmResolver(_context).ForOrderAsync(orderId); }
+        catch { alarm = OrderAlarmInfo.Normal; }
         try
         {
             await _pusher.PushToRoleAsync("Rider", "NewJobAvailable", new
             {
                 orderId,
+                isTest = alarm.IsTest,
+                alarmMode = alarm.Effective,
                 orderNumber,
                 urgent = isUrgent,
                 area,

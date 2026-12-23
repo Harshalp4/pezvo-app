@@ -5,6 +5,7 @@ import 'dart:developer' as dev;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 import 'package:pezvo_operations/core/services/alarm_quiet_hours.dart';
 import 'package:pezvo_operations/core/services/job_alert_text.dart';
 
@@ -119,6 +120,7 @@ class LocalNotificationsService {
     String? serviceSummary,
     String? amount,
     bool quiet = false,
+    bool isTestOrder = false,
   }) =>
       jsonEncode({
         'urgent': urgent,
@@ -136,6 +138,8 @@ class LocalNotificationsService {
         if (amount != null && amount.isNotEmpty) 'amount': amount,
         // Shown during quiet hours: opening it must not start the siren.
         if (quiet) 'quiet': true,
+        // Test order (TEST chip on the full-screen alert).
+        if (isTestOrder) 'isTest': true,
       });
 
   /// The push type stored in a payload (e.g. garment_missing), or null.
@@ -233,13 +237,17 @@ class LocalNotificationsService {
     String? serviceSummary,
     String? amount,
     bool? urgentForQuiet,
+    bool forceQuiet = false,
+    bool isTestOrder = false,
   }) async {
     if (!_ready) await init();
     final decision = await AlarmQuietStore.decideNow(
       urgent: urgentForQuiet ?? (isUrgent || careKind?.toLowerCase() == 'express'),
       isTest: isTest,
     );
-    final ring = decision.ring;
+    // forceQuiet: the order's alarm is Silent (set by the shop, or a test
+    // order on silent). Shown with full text, never rings.
+    final ring = decision.ring && !(forceQuiet && !isTest);
     try {
       // All lines visible when expanded; the first one shows when collapsed.
       final bigText = BigTextStyleInformation(body, contentTitle: title);
@@ -313,12 +321,15 @@ class LocalNotificationsService {
           serviceSummary: serviceSummary,
           amount: amount,
           quiet: !ring,
+          isTestOrder: isTestOrder,
         ),
       );
     } catch (e) {
       dev.log('[LocalNotif] show failed: $e', name: 'LocalNotif');
     }
-    if (!ring) dev.log('[LocalNotif] quiet hours: ${decision.reason}', name: 'LocalNotif');
+    if (!ring) {
+      dev.log('[LocalNotif] quiet: ${forceQuiet ? 'order alarm silent' : decision.reason}', name: 'LocalNotif');
+    }
     return ring;
   }
 
@@ -337,11 +348,19 @@ class LocalNotificationsService {
 
     final urgent = data['urgent'] == true || data['urgent'] == 'true';
     final kind = str('type') ?? str('kind');
+    final selfTest = data['test'] == true || data['test'] == 'true';
+    // Per-order alarm from the server: Off = show nothing, Silent = quiet.
+    final presentation = alarmPresentationFromData(data, selfTest: selfTest);
+    if (presentation == AlarmPresentation.none) {
+      dev.log('[LocalNotif] alarm off for order ${str('orderNumber')}', name: 'LocalNotif');
+      return Future.value(false);
+    }
+    final baseTitle = str('title') ??
+        fallbackTitle ??
+        jobAlertTitle(urgent: urgent, careKind: str('careKind'), orderNumber: str('orderNumber'));
     return showJobAlert(
       isUrgent: urgent,
-      title: str('title') ??
-          fallbackTitle ??
-          jobAlertTitle(urgent: urgent, careKind: str('careKind'), orderNumber: str('orderNumber')),
+      title: isTestOrderFlag(data['isTest']) && !selfTest ? 'TEST · $baseTitle' : baseTitle,
       body: str('body') ?? fallbackBody ?? JobAlertText.bodyFromData(data),
       orderId: str('orderId'),
       orderNumber: str('orderNumber'),
@@ -356,6 +375,8 @@ class LocalNotificationsService {
       serviceSummary: str('serviceSummary'),
       amount: str('amount'),
       urgentForQuiet: JobAlertText.urgentForQuietHours({...data, 'type': kind ?? ''}),
+      forceQuiet: presentation == AlarmPresentation.quiet,
+      isTestOrder: isTestOrderFlag(data['isTest']) && !selfTest,
     );
   }
 

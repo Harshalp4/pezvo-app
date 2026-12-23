@@ -169,6 +169,17 @@ public class Order
     public int? Rating { get; set; }
     public string? RatingComment { get; set; }
     public DateTime? RatedAt { get; set; }
+    // ── Alarm control + test orders ──────────────────────────────────────────
+    // Per-order alarm for the ops app (Normal / Silent / Off). Normal follows
+    // the usual rules; a test order then uses the test_order_alarm_mode setting.
+    public OrderAlarmMode AlarmMode { get; set; } = OrderAlarmMode.Normal;
+    // Test order: left out of revenue, reports, rewards and rider earnings.
+    // Set at creation for test customers / test phone numbers, or by staff.
+    public bool IsTest { get; set; }
+    // Who last changed AlarmMode (display name), when, and why.
+    public string? AlarmChangedBy { get; set; }
+    public DateTime? AlarmChangedAt { get; set; }
+    public string? AlarmReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

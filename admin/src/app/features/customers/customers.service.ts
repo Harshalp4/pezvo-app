@@ -55,6 +55,8 @@ export interface CustomerDetail {
   recentOrders: CustomerRecentOrder[];
   /** Pezvo Wallet balance in ₹ (absent on older API builds). */
   walletBalance?: number;
+  /** Staff test account: every order it places is a test order. */
+  isTestCustomer?: boolean;
 }
 
 export interface WalletAdjustmentResult {
@@ -144,6 +146,14 @@ export interface CustomerAttribution {
 @Injectable({ providedIn: 'root' })
 export class CustomersService {
   private readonly base = `${environment.apiBaseUrl}/api/admin/customers`;
+
+  /** Test customer on / off (needs orders.mark_test). Marking also flags their open orders as test. */
+  setTestCustomer(id: string, isTestCustomer: boolean): Observable<{ customerId: string; isTestCustomer: boolean; openOrdersMarked: number }> {
+    return this.http
+      .put<ApiEnvelope<{ customerId: string; isTestCustomer: boolean; openOrdersMarked: number }>>(
+        `${environment.apiBaseUrl}/api/order-controls/customers/${id}/test`, { isTestCustomer })
+      .pipe(map((r) => r.data));
+  }
 
   constructor(private http: HttpClient) {}
 

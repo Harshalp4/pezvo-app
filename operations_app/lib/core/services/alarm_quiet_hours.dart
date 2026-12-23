@@ -203,7 +203,20 @@ class AlarmQuietStore {
       await p.setString(kShopStart, s.start);
       await p.setString(kShopEnd, s.end);
       await p.setBool(kShopAllowUrgent, s.allowUrgent);
+      // How test orders ring (silent | off | ring), for the local reminders.
+      await p.setString(kTestOrderMode, (cfg['test_order_alarm_mode'] ?? 'silent').trim().toLowerCase());
     } catch (_) {}
+  }
+
+  static const kTestOrderMode = 'alarm_test_order_mode';
+
+  /// The shop's test_order_alarm_mode (cached; default silent).
+  static Future<String> testOrderMode() async {
+    try {
+      return (await SharedPreferences.getInstance()).getString(kTestOrderMode) ?? 'silent';
+    } catch (_) {
+      return 'silent';
+    }
   }
 
   static ShopQuietHours readShop(SharedPreferences p) => ShopQuietHours(

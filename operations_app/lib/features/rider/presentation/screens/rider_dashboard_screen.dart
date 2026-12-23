@@ -1,3 +1,5 @@
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 // Rider dashboard — redesigned to match Pezvo_Mobile_Wireframes.html
 // (Screens 1, 2: Online toggle + Jobs list with stats + tabs).
 //
@@ -218,7 +220,8 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
       premiumChip: CareFilter.premiumOrExpress,
     );
     final shownList = sortOps(
-      applyOpsFilter(activeList, _tagsOf, filter, now),
+      withoutTestOrders(applyOpsFilter(activeList, _tagsOf, filter, now),
+          (t) => t.job.order?.alarm ?? OrderAlarmTags.none, hide: filter.hideTest),
       _tagsOf,
       now,
       then: (a, b) {
@@ -745,6 +748,8 @@ class _RiderDashboardScreenState extends ConsumerState<RiderDashboardScreen>
             const SizedBox(height: 8),
             CareKindChip(kind: care),
           ],
+          // TEST chip + "Alarm off · by X · reason".
+          if (job.order != null) OrderAlarmTagsRow(tags: job.order!.alarm),
           const SizedBox(height: 10),
 
           // Row 2: subtitle — customer · city

@@ -63,6 +63,7 @@ public static class EndpointExtensions
         app.MapAdminInsightsEndpoints();
         app.MapMarketingEndpoints();
         app.MapAdminMarketingEndpoints();
+        app.MapOrderControlEndpoints();
 
         return app;
     }

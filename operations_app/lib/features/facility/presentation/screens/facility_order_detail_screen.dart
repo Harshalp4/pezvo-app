@@ -1,3 +1,4 @@
+import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -237,6 +238,21 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // TEST chip, alarm note and "Stop alarm for this order"
+              // (only with the alarms.stop_order permission).
+              if (detail.alarm.isTest || detail.alarm.note != null) OrderAlarmTagsRow(tags: detail.alarm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Consumer(
+                  builder: (context, ref, _) => StopOrderAlarmButton(
+                    orderId: detail.id,
+                    orderNumber: detail.orderNumber,
+                    current: detail.alarm,
+                    onChanged: (_) => ref.invalidate(facilityOrderDetailProvider(detail.id)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               // ★ PREMIUM / EXPRESS banner with the shop handling cue.
               CareKindBanner(
                 kind: detail.careKind,

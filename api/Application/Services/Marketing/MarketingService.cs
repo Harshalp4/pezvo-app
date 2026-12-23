@@ -338,14 +338,14 @@ public class MarketingService
         // Cohort: real customers who joined in range. Customers created by the
         // historical-order import are pre-app customers, not acquisitions.
         var users = await _db.Users.AsNoTracking()
-            .Where(u => u.Role == UserRole.Customer && !u.IsDeleted && u.CreatedAt >= fromUtc && u.CreatedAt < toUtc)
+            .Where(u => u.Role == UserRole.Customer && !u.IsDeleted && !u.IsTestCustomer && u.CreatedAt >= fromUtc && u.CreatedAt < toUtc)
             .Where(u => !_db.Orders.Any(o => o.UserId == u.Id && o.Source == "import"))
             .ToListAsync();
         var decisions = await DecideAsync(users);
         var ids = users.Select(u => u.Id).ToList();
 
         var orders = await _db.Orders.AsNoTracking()
-            .Where(o => ids.Contains(o.UserId) && o.Status != OrderStatus.Cancelled && o.CreatedAt <= nowUtc)
+            .Where(o => ids.Contains(o.UserId) && o.Status != OrderStatus.Cancelled && !o.IsTest && o.CreatedAt <= nowUtc)
             .Select(o => new
             {
                 o.UserId, o.Status, o.PaymentStatus, o.TotalAmount,

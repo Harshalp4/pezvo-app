@@ -15,6 +15,12 @@ public class RoleDef
     public bool IsSystem { get; set; }
     public List<string> Permissions { get; set; } = new();
     public List<string> Emails { get; set; } = new();
+    /// <summary>
+    /// Set on the seeded ops app roles ("Operator" / "Rider" / "FacilityStaff"):
+    /// the role's permissions apply to every ops app login of that staff type.
+    /// Ops roles never hold emails (they don't grant admin panel access).
+    /// </summary>
+    public string? OpsRole { get; set; }
 }
 
 public interface IRbacService
@@ -27,6 +33,8 @@ public interface IRbacService
     Task<List<string>> PermissionsForRoleAsync(string roleName);
     /// <summary>Every email that may sign in to the admin (any role).</summary>
     bool IsAllowedEmail(string email);
+    /// <summary>Permission keys of an ops app login by staff type (Operator / Rider / FacilityStaff).</summary>
+    Task<List<string>> PermissionsForStaffRoleAsync(string staffRole);
 }
 
 public class RbacService : IRbacService
@@ -163,6 +171,23 @@ public class RbacService : IRbacService
                 Emails = new List<string>(),
             });
         }
+
+        // Ops app roles: one per staff type, matched by staff type or name
+        // (the admin page may drop the OpsRole field on save).
+        foreach (var (name, staffRole, defaults) in Permissions.OpsRoles)
+        {
+            var ops = roles.FirstOrDefault(r => string.Equals(r.OpsRole, staffRole, StringComparison.OrdinalIgnoreCase))
+                ?? roles.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (ops == null)
+            {
+                ops = new RoleDef { Name = name, Permissions = defaults.ToList() };
+                roles.Add(ops);
+            }
+            ops.OpsRole = staffRole;
+            ops.IsSystem = false;
+            ops.Emails = new List<string>();
+            ops.Permissions.RemoveAll(p => p == Permissions.Wildcard);
+        }
         return roles;
     }
 
@@ -181,7 +206,7 @@ public class RbacService : IRbacService
         // DB role assignments. Blocking on the async read here keeps the
         // IAuthService signature simple; role data is tiny + cached by EF.
         var roles = GetRolesAsync().GetAwaiter().GetResult();
-        var role = roles.FirstOrDefault(r => r.Emails.Any(e => Norm(e) == email));
+        var role = roles.FirstOrDefault(r => r.OpsRole == null && r.Emails.Any(e => Norm(e) == email));
         return role?.Name;
     }
 
@@ -195,5 +220,12 @@ public class RbacService : IRbacService
         var roles = await GetRolesAsync();
         var role = roles.FirstOrDefault(r => string.Equals(r.Name, roleName, StringComparison.OrdinalIgnoreCase));
         return role?.Permissions ?? new List<string>();
+    }
+
+    public async Task<List<string>> PermissionsForStaffRoleAsync(string staffRole)
+    {
+        var roles = await GetRolesAsync();
+        var role = roles.FirstOrDefault(r => string.Equals(r.OpsRole, staffRole, StringComparison.OrdinalIgnoreCase));
+        return role?.Permissions.ToList() ?? new List<string>();
     }
 }

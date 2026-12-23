@@ -25,6 +25,12 @@
   </button>
 </nav>
 
+@if (testMsg(); as m) {
+  <div class="test-msg" [class.ok]="m.ok" [class.bad]="!m.ok" role="status">
+    {{ m.text }} <button type="button" class="x" (click)="testMsg.set(null)" aria-label="Dismiss">×</button>
+  </div>
+}
+
 <div class="filters">
   <input
     class="search"
@@ -58,6 +64,20 @@
     (click)="urgentOnly.set(!urgentOnly())"
     title="Show only urgent (ASAP) pickups"
   >⚡ Urgent only</button>
+  <label class="field">
+    <span class="field-label">Test orders</span>
+    <select [ngModel]="testFilter()" (ngModelChange)="setTestFilter($event)" aria-label="Test orders">
+      <option value="">Show all</option>
+      <option value="hide">Hide test orders</option>
+      <option value="only">Only test orders</option>
+    </select>
+  </label>
+  @if (perms.has('orders.mark_test') && perms.has('orders.edit')) {
+    <button type="button" class="btn ghost cancel-tests" (click)="cancelAllTestOrders()" [disabled]="cancellingTests()"
+            title="Cancel every open test order">
+      {{ cancellingTests() ? 'Cancelling…' : 'Cancel all test orders' }}
+    </button>
+  }
   @if (dateRange() === 'custom') {
     <label class="field">
       <span class="field-label">From</span>
@@ -110,6 +130,14 @@
               }
               @if (o.source === 'walkin') {
                 <span class="walkin-badge" title="Walk-in / counter order created at the shop">🏪 WALK-IN</span>
+              }
+              @if (o.isTest) {
+                <span class="test-badge" title="Test order: left out of reports, rewards and rider pay">TEST</span>
+              }
+              @if (o.alarmMode === 'Off') {
+                <span class="test-badge" title="Alarm turned off for this order">ALARM OFF</span>
+              } @else if (o.alarmMode === 'Silent') {
+                <span class="test-badge" title="Alarm silent for this order">SILENT</span>
               }
               {{ o.orderNumber }}
             </td>

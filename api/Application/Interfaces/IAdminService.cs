@@ -37,7 +37,8 @@ public interface IAdminService
         Guid? storeId,
         string? range,
         DateTime? from,
-        DateTime? to);
+        DateTime? to,
+        bool? test = null);
 
     Task<Result<OrderDetailDto>> GetOrderDetailForAdminAsync(Guid orderId);
 

@@ -12,6 +12,9 @@
         <span class="chip" [style.background]="statusColor(o().status) + '22'" [style.color]="statusColor(o().status)" [style.--chip]="statusColor(o().status)">
           {{ statusLabel(o().status) }}
         </span>
+        @if (o().alarm?.isTest) { <span class="tchip">TEST</span> }
+        @if (o().alarm?.alarmMode === 'Off') { <span class="tchip">ALARM OFF</span> }
+        @if (o().alarm?.alarmMode === 'Silent') { <span class="tchip">SILENT</span> }
       </h1>
       <p class="subtitle">
         Placed {{ o().createdAt | date:'d MMM yyyy, h:mm a' }}
@@ -341,6 +344,53 @@
 
     <!-- ── RIGHT COLUMN (timeline) ─────────────────────────────── -->
     <div class="col-side">
+      @if (o().alarm; as al) {
+        <section class="card alarm-card">
+          <h2>Alarm for this order</h2>
+          <p class="muted small">
+            @switch (al.effectiveAlarm) {
+              @case ('off') { Phones don't ring or show an alert for this order. }
+              @case ('silent') { Phones show the alert without sound. }
+              @default { Phones ring as usual (quiet hours still apply). }
+            }
+          </p>
+          <div class="seg" role="radiogroup" aria-label="Alarm for this order">
+            @for (m of alarmModes; track m) {
+              <button type="button" role="radio" [attr.aria-checked]="alarmPick() === m"
+                      [class.on]="alarmPick() === m" [disabled]="!canStopAlarm() || alarmBusy()"
+                      (click)="alarmPick.set(m)">{{ m }}</button>
+            }
+          </div>
+          @if (canStopAlarm()) {
+            @if (alarmPick() !== al.alarmMode) {
+              <input class="reason" type="text" maxlength="200" placeholder="Reason (optional), e.g. testing the app"
+                     [(ngModel)]="alarmReason" aria-label="Reason" />
+              <div class="row">
+                <button class="btn primary sm" type="button" (click)="saveAlarm()" [disabled]="alarmBusy()">
+                  {{ alarmBusy() ? 'Saving…' : 'Save' }}
+                </button>
+                <button class="btn ghost sm" type="button" (click)="alarmPick.set(al.alarmMode)" [disabled]="alarmBusy()">Cancel</button>
+              </div>
+            }
+          } @else {
+            <p class="muted small">You need the “Stop alarm for an order” permission to change this.</p>
+          }
+          @if (alarmHistory(); as h) { <p class="history">{{ h }}</p> }
+
+          <label class="test-row" [class.disabled]="!canMarkTest() || testBusy() || (al.paidOnline && !al.isTest)">
+            <input type="checkbox" [checked]="al.isTest" (change)="toggleTest($any($event.target).checked)"
+                   [disabled]="!canMarkTest() || testBusy() || (al.paidOnline && !al.isTest)" />
+            <span>
+              <b>Test order</b>
+              <span class="muted small">Left out of revenue, reports, rewards and rider pay.
+                @if (al.customerIsTest) { The customer is a test customer. }
+                @if (al.paidOnline && !al.isTest) { Paid online, so it can't be a test order. }
+              </span>
+            </span>
+          </label>
+          @if (alarmMsg(); as m) { <p class="small" [class.ok]="m.ok" [class.bad]="!m.ok">{{ m.text }}</p> }
+        </section>
+      }
       <section class="card">
         <h2>Timeline</h2>
         <ol class="timeline">

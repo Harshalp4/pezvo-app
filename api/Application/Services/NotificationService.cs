@@ -18,6 +18,7 @@ public class NotificationService : INotificationService
     private readonly ILogger<NotificationService> _logger;
     private readonly IRealtimePusher _pusher;
     private readonly IRepository<DeviceToken> _deviceRepo;
+    private readonly IOrderAlarmResolver? _alarms;
 
     public NotificationService(
         IRepository<Domain.Entities.Notification> notifRepo,
@@ -25,8 +26,10 @@ public class NotificationService : INotificationService
         IMapper mapper,
         ILogger<NotificationService> logger,
         IRealtimePusher pusher,
-        IRepository<DeviceToken> deviceRepo)
+        IRepository<DeviceToken> deviceRepo,
+        IOrderAlarmResolver? alarms = null)
     {
+        _alarms = alarms;
         _notifRepo = notifRepo;
         _userRepo = userRepo;
         _deviceRepo = deviceRepo;
@@ -277,13 +280,22 @@ public class NotificationService : INotificationService
     {
         try
         {
+            var alarm = await AlarmForAsync(orderId);
+            if (alarm.IsOff)
+            {
+                // Alarm turned off for this order: no push at all. Job lists
+                // still show it (SignalR refresh / poll).
+                _logger.LogInformation("New-job alarm skipped for order {OrderNumber}: alarm off (test={IsTest})",
+                    orderNumber, alarm.IsTest);
+                return;
+            }
             var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
                     && (u.Role == UserRole.Rider || u.Role == UserRole.Operator)));
             if (tokens.Count == 0) return;
 
             var push = BuildNewJobPush(orderId, orderNumber, isUrgent, area, address, itemCount, careKind,
-                details: details);
+                details: details, alarm: alarm);
 
             for (var i = 0; i < tokens.Count; i += 500)
             {
@@ -353,6 +365,18 @@ public class NotificationService : INotificationService
         return new TestAlertResult(result.SuccessCount, result.FailureCount, reasons, message);
     }
 
+    /// <summary>Effective alarm of the order (Normal when unknown or on error).</summary>
+    private async Task<OrderAlarmInfo> AlarmForAsync(Guid orderId)
+    {
+        if (_alarms == null || orderId == Guid.Empty) return OrderAlarmInfo.Normal;
+        try { return await _alarms.ForOrderAsync(orderId); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Alarm mode lookup failed for order {OrderId}; ringing as normal", orderId);
+            return OrderAlarmInfo.Normal;
+        }
+    }
+
     public const string NoDeviceMessage =
         "This device isn't registered for alerts yet. Log out and in again, and allow notifications.";
 
@@ -371,15 +395,17 @@ public class NotificationService : INotificationService
     public static JobPush BuildNewJobPush(
         Guid orderId, string orderNumber, bool isUrgent, string? area, string? address,
         int itemCount, string careKind, string? titleOverride = null, bool isTest = false,
-        JobAlertDetails? details = null)
+        JobAlertDetails? details = null, OrderAlarmInfo? alarm = null)
     {
+        alarm ??= OrderAlarmInfo.Normal;
         var care = careKind is OrderCareKind.Express or OrderCareKind.Premium ? careKind : OrderCareKind.Regular;
         var title = titleOverride ?? JobAlertText.NewJobTitle(orderNumber, isUrgent, care);
         var body = isTest
             ? "Test alarm. If you hear this, new job alerts will ring on this phone."
             : JobAlertText.NewJobBody(isUrgent, area, address, itemCount, details);
-        var loud = isUrgent || care == OrderCareKind.Express;
-        var channel = loud ? "urgent_jobs" : "new_jobs";
+        // Silent (order alarm or a test order) → the quiet channel, never loud.
+        var loud = !alarm.IsSilent && (isUrgent || care == OrderCareKind.Express);
+        var channel = alarm.IsSilent ? QuietChannel : loud ? "urgent_jobs" : "new_jobs";
         var slot = details?.SlotLabel ?? (isUrgent ? "As soon as possible" : null);
 
         // Data payload — carries everything the ops app needs to rebuild the
@@ -403,8 +429,12 @@ public class NotificationService : INotificationService
             ["body"] = body,
         };
         if (isTest) data["test"] = "true";
+        OrderAlarmPolicy.AddPushKeys(data, alarm);
         return new JobPush(title, body, channel, loud, care, data);
     }
+
+    /// <summary>Ops app channel that shows the alert without sound or full screen.</summary>
+    public const string QuietChannel = "quiet_jobs";
 
     private static MulticastMessage BuildJobMulticast(List<string> tokens, JobPush push) => new()
     {
@@ -426,7 +456,7 @@ public class NotificationService : INotificationService
             },
             Aps = new Aps
             {
-                Sound = push.Loud ? "urgent_alert.caf" : "default",
+                Sound = push.Channel == QuietChannel ? null : push.Loud ? "urgent_alert.caf" : "default",
                 ContentAvailable = true,
             },
         },
@@ -447,9 +477,11 @@ public class NotificationService : INotificationService
     {
         try
         {
+            var alarm = await AlarmForAsync(orderId);
+            if (alarm.IsOff) { LogSkipped("pickup_reminder", orderNumber); return; }
             var tokens = await ResolvePickupTokensAsync(assignedUserId, operatorsOnly: true);
             await SendPickupPushAsync(tokens, "pickup_reminder", orderId, orderNumber,
-                area, title, body, siren);
+                area, title, body, siren, alarm: alarm);
         }
         catch (Exception ex)
         {
@@ -465,13 +497,15 @@ public class NotificationService : INotificationService
     {
         try
         {
+            var alarm = await AlarmForAsync(orderId);
+            if (alarm.IsOff) { LogSkipped("pickup_escalation", orderNumber); return; }
             var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
                     && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)));
             await SendPickupPushAsync(tokens, "pickup_escalation", orderId, orderNumber, area,
                 "⚠️ Pickup overdue — please call",
                 $"Order {orderNumber}{(area != null ? $" · {area}" : "")} hasn't been picked up. Call the rider/customer.",
-                siren: true);
+                siren: true, alarm: alarm);
 
             // Also fire the in-app realtime channel so an open admin/ops screen refreshes.
             try
@@ -499,11 +533,13 @@ public class NotificationService : INotificationService
     {
         try
         {
+            var alarm = await AlarmForAsync(orderId);
+            if (alarm.IsOff) { LogSkipped(type, orderNumber); return; }
             var tokens = await TokensForAsync(_userRepo.Query()
                 .Where(u => u.IsActive
                     && (u.Role == UserRole.Admin || u.Role == UserRole.Operator)));
             await SendPickupPushAsync(tokens, type, orderId, orderNumber,
-                extra != null && extra.TryGetValue("area", out var a) ? a : null, title, body, siren: true, extra);
+                extra != null && extra.TryGetValue("area", out var a) ? a : null, title, body, siren: true, extra, alarm);
             try
             {
                 await _pusher.PushToRoleAsync("Admin", "StaffAlert", new { type, orderId, orderNumber, title, body });
@@ -531,10 +567,13 @@ public class NotificationService : INotificationService
     private async Task SendPickupPushAsync(
         List<string> tokens, string type, Guid orderId, string orderNumber,
         string? area, string title, string body, bool siren,
-        IReadOnlyDictionary<string, string>? extra = null)
+        IReadOnlyDictionary<string, string>? extra = null, OrderAlarmInfo? alarm = null)
     {
         if (tokens.Count == 0) return;
-        var channel = siren ? "urgent_jobs" : "new_jobs";
+        alarm ??= OrderAlarmInfo.Normal;
+        // Silent order (or a test order on silent): quiet channel, no siren.
+        if (alarm.IsSilent) siren = false;
+        var channel = alarm.IsSilent ? QuietChannel : siren ? "urgent_jobs" : "new_jobs";
         for (var i = 0; i < tokens.Count; i += 500)
         {
             var batch = tokens.Skip(i).Take(500).ToList();
@@ -558,6 +597,7 @@ public class NotificationService : INotificationService
                 if (extra != null)
                     foreach (var (k, v) in extra)
                         if (!data.ContainsKey(k) && !string.IsNullOrEmpty(v)) data[k] = v;
+                OrderAlarmPolicy.AddPushKeys(data, alarm);
                 var message = new MulticastMessage
                 {
                     Tokens = batch,
@@ -572,7 +612,7 @@ public class NotificationService : INotificationService
                         Headers = new Dictionary<string, string> { ["apns-priority"] = "10" },
                         Aps = new Aps
                         {
-                            Sound = siren ? "urgent_alert.caf" : "default",
+                            Sound = alarm.IsSilent ? null : siren ? "urgent_alert.caf" : "default",
                             ContentAvailable = true,
                         },
                     },
@@ -587,6 +627,9 @@ public class NotificationService : INotificationService
         _logger.LogInformation("Pickup {Type} ({Siren}) sent to {Count} devices for order {OrderNumber}",
             type, siren ? "siren" : "normal", tokens.Count, orderNumber);
     }
+
+    private void LogSkipped(string type, string orderNumber) =>
+        _logger.LogInformation("Alarm {Type} skipped for order {OrderNumber}: alarm off for this order", type, orderNumber);
 
     /// Push tokens for a set of people: every registered device, plus the
     /// older single User.FcmToken (accounts not seen since multi-device).

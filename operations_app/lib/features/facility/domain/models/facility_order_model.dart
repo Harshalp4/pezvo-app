@@ -1,8 +1,11 @@
+import 'package:pezvo_operations/core/alarms/order_alarm.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:pezvo_operations/core/care/ops_list_filter.dart';
 
 class FacilityOrderModel {
   final String id;
+  // TEST chip + the order's own alarm (Normal / Silent / Off).
+  final OrderAlarmTags alarm;
   final String orderNumber;
   final String customerName;
   final int garmentCount;
@@ -69,6 +72,7 @@ class FacilityOrderModel {
 
   FacilityOrderModel({
     required this.id,
+    this.alarm = OrderAlarmTags.none,
     required this.orderNumber,
     required this.customerName,
     required this.garmentCount,
@@ -163,6 +167,7 @@ class FacilityOrderModel {
   factory FacilityOrderModel.fromJson(Map<String, dynamic> json) {
     return FacilityOrderModel(
       id: json['id'] as String,
+      alarm: OrderAlarmTags.fromJson(json),
       orderNumber: json['orderNumber'] as String,
       customerName: json['customerName'] as String? ?? 'Customer',
       garmentCount: (json['garmentCount'] as num?)?.toInt() ?? 0,

@@ -65,7 +65,7 @@ public class ReferralService : IReferralService
         // Referral codes are for new customers: once someone has placed an
         // order (not cancelled) it's too late to apply one.
         var hasOrdered = await _dbContext.Orders.AnyAsync(o =>
-            o.UserId == userId && o.Status != OrderStatus.Cancelled);
+            o.UserId == userId && o.Status != OrderStatus.Cancelled && !o.IsTest);
         if (hasOrdered) return Result<bool>.Failure("Referral codes can only be used before your first order");
 
         // No two-way referrals: if you referred this person, you can't use their code.

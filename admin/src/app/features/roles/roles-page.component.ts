@@ -6,7 +6,8 @@ import { environment } from '../../../environments/environment';
 
 interface Capability { key: string; label: string; danger: boolean; }
 interface Area { name: string; icon: string; caps: Capability[]; }
-interface RoleDef { name: string; isSystem: boolean; permissions: string[]; emails: string[]; }
+/** opsRole: set on the ops app roles ("Operator" | "Rider" | "FacilityStaff"); they hold no emails. */
+interface RoleDef { name: string; isSystem: boolean; permissions: string[]; emails: string[]; opsRole?: string | null; }
 interface Envelope<T> { success: boolean; message: string | null; data: T; }
 
 @Component({
@@ -32,8 +33,9 @@ interface Envelope<T> { success: boolean; message: string | null; data: T; }
           @for (r of roles(); track r.name) {
             <div class="role" [class.on]="r.name === selected()?.name" (click)="select(r)">
               <span class="nm">
-                {{ r.name === 'Admin' ? '👑' : '📋' }} {{ r.name }}
+                {{ r.name === 'Admin' ? '👑' : r.opsRole ? '📱' : '📋' }} {{ r.name }}
                 @if (r.isSystem) { <span class="tagr sys">System</span> }
+                @if (r.opsRole) { <span class="tagr sys">Ops app</span> }
               </span>
               <span class="cnt">{{ r.isSystem ? 'all' : (r.permissions.length + ' caps') }}</span>
             </div>
@@ -47,7 +49,7 @@ interface Envelope<T> { success: boolean; message: string | null; data: T; }
             <div class="ph">
               <b>{{ role.name === 'Admin' ? '👑' : '📋' }} {{ role.name }} — permissions</b>
               <div class="ph-actions">
-                @if (!role.isSystem && role.name !== 'Telecaller') {
+                @if (!role.isSystem && role.name !== 'Telecaller' && !role.opsRole) {
                   <button class="del" (click)="removeRole(role)">Delete role</button>
                 }
                 <button class="save" [disabled]="role.isSystem || saving()" (click)="save()">
@@ -56,7 +58,13 @@ interface Envelope<T> { success: boolean; message: string | null; data: T; }
               </div>
             </div>
 
+            @if (role.opsRole) {
+              <div class="sysnote">📱 Applies to every ops app login of this type
+                ({{ role.opsRole === 'Operator' ? 'shop operators' : role.opsRole === 'Rider' ? 'riders' : 'facility staff' }}).
+                Only the ops app actions matter here, e.g. <b>Alarms &amp; test orders</b>. Changes apply without signing in again.</div>
+            }
             <!-- Who is in this role (email assignments, stored in DB) -->
+            @if (!role.opsRole) {
             <div class="parea emails">
               <div class="pa-top"><span class="ic">✉️</span><b>People in this role</b></div>
               <div class="chips">
@@ -74,6 +82,7 @@ interface Envelope<T> { success: boolean; message: string | null; data: T; }
               </div>
               <p class="muted small" style="margin:6px 0 0">They sign in with this email + a one-time code. Save to apply.</p>
             </div>
+            }
 
             @if (role.isSystem) {
               <div class="sysnote">👑 Admin always has full access. You can still manage who’s in it above.</div>

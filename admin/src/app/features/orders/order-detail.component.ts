@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   OrdersService, OrderDetail, OrderGarments, GarmentPiece, MISSING_REASONS, orderApiError, DeliverySlotOptions, DeliveryDay,
+  AlarmMode, OrderAlarm,
 } from './orders.service';
+import { PermissionsService } from '../../core/permissions.service';
 import { LABEL_SIZES, openLabelWindow, printBagLabel, saveLabelSizeIdx, savedLabelSizeIdx } from '../facility/facility-shared';
 import { statusLabel, statusColor, ORDER_TIMELINE_STEPS } from '../../shared/order-status';
 
@@ -70,6 +72,71 @@ export class OrderDetailComponent implements OnInit {
     return !!st && st !== 'Delivered' && st !== 'Cancelled';
   });
 
+  // ── Alarm for this order + test order ───────────────────────────
+  readonly alarmModes: AlarmMode[] = ['Normal', 'Silent', 'Off'];
+  alarmPick = signal<AlarmMode>('Normal');
+  alarmReason = '';
+  alarmBusy = signal(false);
+  testBusy = signal(false);
+  alarmMsg = signal<{ ok: boolean; text: string } | null>(null);
+  canStopAlarm = computed(() => this.perms.has('alarms.stop_order'));
+  canMarkTest = computed(() => this.perms.has('orders.mark_test'));
+
+  /** "Alarm off · by Ravi · testing the app · 23 Dec, 4:10 PM". */
+  alarmHistory = computed<string | null>(() => {
+    const a = this.order()?.alarm;
+    if (!a || !a.changedAt) return null;
+    const label = a.alarmMode === 'Off' ? 'Alarm off' : a.alarmMode === 'Silent' ? 'Silent' : 'Alarm back to normal';
+    const when = new Date(a.changedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return [label, a.changedBy ? `by ${a.changedBy}` : null, a.reason, when].filter(Boolean).join(' · ');
+  });
+
+  private setAlarm(a: OrderAlarm): void {
+    const o = this.order();
+    if (o) this.order.set({ ...o, alarm: a });
+    this.alarmPick.set(a.alarmMode);
+  }
+
+  saveAlarm(): void {
+    const o = this.order();
+    if (!o || this.alarmBusy()) return;
+    this.alarmBusy.set(true);
+    this.alarmMsg.set(null);
+    this.ordersService.setAlarm(o.id, this.alarmPick(), this.alarmReason.trim() || null).subscribe({
+      next: (a) => {
+        this.alarmBusy.set(false);
+        this.alarmReason = '';
+        this.setAlarm(a);
+        this.alarmMsg.set({ ok: true, text: 'Saved.' });
+      },
+      error: (e) => {
+        this.alarmBusy.set(false);
+        this.alarmMsg.set({ ok: false, text: orderApiError(e, 'Could not save the alarm. Try again.') });
+      },
+    });
+  }
+
+  toggleTest(isTest: boolean): void {
+    const o = this.order();
+    if (!o || this.testBusy()) return;
+    this.testBusy.set(true);
+    this.alarmMsg.set(null);
+    this.ordersService.setTest(o.id, isTest).subscribe({
+      next: (a) => {
+        this.testBusy.set(false);
+        this.setAlarm(a);
+        this.alarmMsg.set({ ok: true, text: isTest ? 'Marked as a test order.' : 'No longer a test order.' });
+      },
+      error: (e) => {
+        this.testBusy.set(false);
+        // Put the checkbox back by re-setting the same value.
+        const cur = this.order();
+        if (cur) this.order.set({ ...cur });
+        this.alarmMsg.set({ ok: false, text: orderApiError(e, 'Could not save. Try again.') });
+      },
+    });
+  }
+
   /** Non-null accessor for use in templates where we've already guarded on order(). */
   o = computed<OrderDetail>(() => this.order()!);
 
@@ -78,7 +145,8 @@ export class OrderDetailComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private ordersService: OrdersService
+    private ordersService: OrdersService,
+    private perms: PermissionsService
   ) {}
 
   ngOnInit(): void {
@@ -99,6 +167,7 @@ export class OrderDetailComponent implements OnInit {
     this.ordersService.detail(id).subscribe({
       next: (o) => {
         this.order.set(o);
+        if (o.alarm) this.alarmPick.set(o.alarm.alarmMode);
         this.loading.set(false);
       },
       error: (err) => {

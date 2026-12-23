@@ -1,3 +1,14 @@
+/// Permission keys the ops app checks (same keys as the admin Roles page).
+class StaffPermissions {
+  static const alarmsStopOrder = 'alarms.stop_order';
+  static const ordersMarkTest = 'orders.mark_test';
+  static const alarmsSettings = 'alarms.settings';
+}
+
+/// Pure check: [perms] holds [key] or the "*" wildcard.
+bool hasPermission(List<String> perms, String key) =>
+    perms.contains('*') || perms.contains(key);
+
 class AuthState {
   final bool isLoading;
   final bool isAuthenticated;
@@ -17,6 +28,10 @@ class AuthState {
   /// "Choose your password" until it's changed.
   final bool mustChangePassword;
 
+  /// Permission keys of this login (from /api/users/me/permissions), e.g.
+  /// "alarms.stop_order". "*" = everything (owner/admin). Empty = none.
+  final List<String> permissions;
+
   const AuthState({
     this.isLoading = false,
     this.isAuthenticated = false,
@@ -28,6 +43,7 @@ class AuthState {
     this.error,
     this.isDegraded = false,
     this.mustChangePassword = false,
+    this.permissions = const [],
   });
 
   AuthState copyWith({
@@ -41,6 +57,7 @@ class AuthState {
     String? error,
     bool? isDegraded,
     bool? mustChangePassword,
+    List<String>? permissions,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -53,10 +70,20 @@ class AuthState {
       error: error,
       isDegraded: isDegraded ?? this.isDegraded,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+      permissions: permissions ?? this.permissions,
     );
   }
 
   static const initial = AuthState();
+
+  /// True when this login holds [key] (or the "*" wildcard).
+  bool can(String key) => hasPermission(permissions, key);
+
+  /// May stop the alarm for an order (Silent / Off, and on a ringing alarm).
+  bool get canStopOrderAlarm => can(StaffPermissions.alarmsStopOrder);
+
+  /// May mark test orders / test customers.
+  bool get canMarkTest => can(StaffPermissions.ordersMarkTest);
 
   bool get isRider => role == 'Rider';
   bool get isFacilityStaff => role == 'FacilityStaff';

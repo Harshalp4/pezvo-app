@@ -5,6 +5,9 @@ import { Router, RouterLink } from '@angular/router';
 import { CatalogService } from '../catalog/catalog.service';
 import { SettingsService, ConfigMap } from './settings.service';
 import { BrandLogoCardComponent } from './brand-logo-card.component';
+import { PermissionsService } from '../../core/permissions.service';
+
+const ALARMS_SECTION = 'alarms';
 
 type FieldType = 'number' | 'text' | 'bool' | 'select' | 'textarea' | 'date';
 
@@ -102,6 +105,14 @@ const SECTIONS: Section[] = [
           { key: 'ops_alert_emails', label: 'Also email', type: 'text', wide: true, hint: 'Also email these when nobody accepts a pickup. Blank = use the new-enquiry emails.', def: '', shows: ['Admin'] },
         ],
       },
+    ],
+  },
+  {
+    id: 'alarms', area: 'Shop & ops app',
+    title: 'Alarms & test orders',
+    blurb: 'When ops phones stay quiet: quiet hours at night, and how test orders ring. Staff with the “Stop alarm for an order” permission can also silence one order from the order page or the ops app.',
+    shows: ['Ops app'],
+    groups: [
       {
         title: 'Quiet hours (alarm off at night)',
         note: 'During quiet hours the ops app still shows every alert with full details, but it does not ring, vibrate or take over the screen. Staff can also set their own quiet hours on their phone (Account → Alarm sound). The Test alarm button always rings.',
@@ -110,6 +121,19 @@ const SECTIONS: Section[] = [
           { key: 'alarm_quiet_start', label: 'Quiet from', type: 'text', maxlength: 5, hint: '24-hour time, e.g. 22:00.', def: '22:00', dependsOn: 'alarm_quiet_enabled' },
           { key: 'alarm_quiet_end', label: 'Quiet until', type: 'text', maxlength: 5, hint: '24-hour time, e.g. 07:00. Can be the next morning.', def: '07:00', dependsOn: 'alarm_quiet_enabled' },
           { key: 'alarm_quiet_allow_urgent', label: 'Urgent and Express still ring', type: ON_OFF, hint: 'Urgent / Express pickups (and urgent pickups nobody accepted) ring even in quiet hours.', def: 'true', dependsOn: 'alarm_quiet_enabled' },
+        ],
+      },
+      {
+        title: 'Test orders',
+        note: 'Orders from test customers or the phone numbers below are test orders: left out of revenue, reports, the morning summary, rewards and rider pay. Customers still get their normal messages. You can also tick “Test order” on any order, or switch on “Test customer” on a customer.',
+        explain: [
+          ['Silent', 'Ops phones show the test order but never ring (recommended).'],
+          ['Off', 'No alert at all for test orders. They still show in the job lists.'],
+          ['Ring', 'Test orders ring like real ones (use this to test the alarm itself).'],
+        ],
+        fields: [
+          { key: 'test_order_alarm_mode', label: 'Alarm for test orders', type: 'select', options: [['silent', 'Silent: show, don’t ring (recommended)'], ['off', 'Off: no alert at all'], ['ring', 'Ring like a real order']], hint: 'Pick Silent, Off or Ring. See what each one means above.', def: 'silent' },
+          { key: 'test_phone_numbers', label: 'Test phone numbers', type: 'textarea', rows: 3, wide: true, hint: 'Orders from these numbers are always test orders. Separate with commas; only the last 10 digits count.', def: '', shows: ['Ops app', 'Admin'] },
         ],
       },
     ],
@@ -491,7 +515,7 @@ const AREAS: { name: string; about: string }[] = [
 const OLD_IDS: Record<string, string> = {
   orders: 'charges', operations: 'barcode', billing: 'invoice',
   shop: 'barcode', barcode: 'barcode', tags: 'barcode', garment: 'barcode',
-  riders: 'reminders', reminder: 'reminders',
+  riders: 'reminders', reminder: 'reminders', quiet: 'alarms', 'test-orders': 'alarms',
   tax: 'gst', referral: 'coins', rewards: 'coins',
   enquiries: 'enquiry-emails', leads: 'enquiry-emails',
 };
@@ -520,7 +544,7 @@ const WHERE_CLASS: Record<Where, string> = {
 
       <div class="layout" *ngIf="!loading">
         <nav class="rail" aria-label="Settings sections">
-          <div class="area" *ngFor="let a of areas">
+          <div class="area" *ngFor="let a of areasShown()">
             <div class="area-h">{{ a.name }}<span class="area-about">{{ a.about }}</span></div>
             <button *ngFor="let s of sectionsIn(a.name)" type="button" class="tab"
               [class.active]="!query() && active() === s.id" [attr.aria-current]="!query() && active() === s.id ? 'page' : null"
@@ -742,7 +766,12 @@ const WHERE_CLASS: Record<Where, string> = {
 export class SettingsPageComponent implements OnInit {
   readonly sections = SECTIONS;
   readonly areas = AREAS;
-  sectionsIn(a: string) { return SECTIONS.filter(s => s.area === a); }
+  sectionsIn(a: string) { return SECTIONS.filter(s => s.area === a && this.allowed(s)); }
+  /** Areas with at least one tab this person may open. */
+  areasShown() { return AREAS.filter(a => this.sectionsIn(a.name).length > 0); }
+  /** Full settings access; without it only the Alarms & test orders tab (alarms.settings). */
+  get full() { return this.perms.has('settings.manage'); }
+  allowed(s: Section) { return this.full || s.id === ALARMS_SECTION; }
   /** Which tab each setting lives on (for search and "shows in"). */
   private readonly sectionOf = new Map(SECTIONS.flatMap(s => s.groups.flatMap(g => g.fields.map(f => [f.key, s] as const))));
   openingCare = false;
@@ -773,8 +802,8 @@ export class SettingsPageComponent implements OnInit {
 
   readonly visibleSections = computed(() => {
     const q = this.query().trim().toLowerCase();
-    if (!q) return this.sections.filter(s => s.id === this.active());
-    return this.sections.filter(s =>
+    if (!q) return this.sections.filter(s => s.id === this.active() && this.allowed(s));
+    return this.sections.filter(s => this.allowed(s)).filter(s =>
       s.groups.some(g => g.fields.some(f => this.matches(f, q))) ||
       (!!s.link && this.sectionMatches(s, q)) ||
       (s.id === 'integrations' && this.secretMatches()));
@@ -786,7 +815,10 @@ export class SettingsPageComponent implements OnInit {
       this.secretFields.filter(f => (this.secretModel[f.key] || '').trim()).length;
   });
 
-  constructor(private svc: SettingsService, private catalog: CatalogService, private router: Router) {}
+  constructor(private svc: SettingsService, private catalog: CatalogService, private router: Router,
+              private perms: PermissionsService) {
+    if (!this.full) this.active.set(ALARMS_SECTION);
+  }
 
   whereFor(f: Field, s: Section): Where[] { return f.shows ?? s.shows; }
   whereClass(w: Where): string { return WHERE_CLASS[w]; }
@@ -973,7 +1005,11 @@ export class SettingsPageComponent implements OnInit {
     }
     this.saving = true;
     const updates: ConfigMap = {};
-    for (const f of this.allFields) {
+    // Without settings.manage only the alarm tab's keys are sent (the server
+    // refuses anything else).
+    const editable = this.full ? this.allFields
+      : SECTIONS.filter(s => this.allowed(s)).flatMap(s => s.groups.flatMap(g => g.fields));
+    for (const f of editable) {
       let v = `${this.model[f.key] ?? ''}`.trim();
       if (f.key === 'festive_banner_code') v = v.toUpperCase();
       updates[f.key] = v;
@@ -985,7 +1021,9 @@ export class SettingsPageComponent implements OnInit {
     this.svc.save(updates).subscribe({
       next: (cfg: ConfigMap) => {
         this.saving = false;
-        for (const f of this.allFields) this.model[f.key] = updates[f.key];
+        for (const f of editable) this.model[f.key] = updates[f.key];
+        // Server tidies test phone numbers (last 10 digits).
+        if (cfg['test_phone_numbers'] != null) this.model['test_phone_numbers'] = cfg['test_phone_numbers'];
         this.saved = { ...this.model };
         for (const f of this.secretFields) {
           this.secretStatus[f.key] = cfg[f.key] ?? this.secretStatus[f.key] ?? '';
