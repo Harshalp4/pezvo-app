@@ -556,7 +556,7 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
                                         ? 'Enter the six-digit code sent to $_email'
                                         : PendingCheckout.next != null
                                         ? 'Log in to confirm your pickup. Your items and time are saved.'
-                                        : 'Freshness, delivered to your doorstep.',
+                                        : 'Confidence in every fold, delivered to your door.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 14,

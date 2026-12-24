@@ -105,7 +105,7 @@ class PezvoHomeView extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'Freshness, Delivered.',
+                                    'Confidence in Every Fold.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: c.textSecondary,

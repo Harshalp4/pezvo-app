@@ -514,7 +514,7 @@ Future<Uint8List> buildInvoicePdf({
                     ),
                     pw.SizedBox(height: 3),
                     pw.Text(
-                      '${config.invoiceBusinessName}  ·  Freshness, Delivered.',
+                      '${config.invoiceBusinessName}  ·  Confidence in Every Fold.',
                       style: pw.TextStyle(fontSize: 8, color: _grey),
                       textAlign: pw.TextAlign.center,
                     ),
