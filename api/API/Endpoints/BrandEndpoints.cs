@@ -17,6 +17,9 @@ using Pezvo.API.Infrastructure.Data;
 /// </summary>
 public static class BrandEndpoints
 {
+    private static readonly HttpClient LogoHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (byte[] Bytes, string ContentType)> LogoCache = new();
+
     public const string BlobKey = "brand_logo_blob";
     public const string VersionKey = "brand_logo_version";
 
@@ -34,8 +37,7 @@ public static class BrandEndpoints
 
     public static IEndpointRouteBuilder MapBrandEndpoints(this IEndpointRouteBuilder routes)
     {
-        // Public: sends the browser/app to a short-lived signed link for the
-        // uploaded logo (storage is private). 404 when none is set, so clients
+        // Public: the uploaded logo (storage is private). 404 when none is set, so clients
         // fall back to their built-in logo.
         routes.MapGet("/api/brand/logo", async (HttpContext http, AppDbContext db, IAzureBlobService blob) =>
         {
@@ -48,7 +50,28 @@ public static class BrandEndpoints
             // The ?v= in the request changes whenever the logo does, so clients
             // may keep the result for an hour.
             http.Response.Headers.CacheControl = "public, max-age=3600";
-            return Results.Redirect(target);
+            // Serve the picture from here instead of redirecting to storage:
+            // storage sends no CORS headers, so the customer web app (Flutter
+            // web fetches images with XHR) could not load it and fell back to
+            // the old built-in logo. Kept in memory per uploaded file.
+            if (!LogoCache.TryGetValue(url, out var cached))
+            {
+                try
+                {
+                    using var res = await LogoHttp.GetAsync(target);
+                    if (!res.IsSuccessStatusCode) return Results.Redirect(target);
+                    var bytes = await res.Content.ReadAsByteArrayAsync();
+                    var type = res.Content.Headers.ContentType?.MediaType ?? "image/png";
+                    cached = (bytes, type);
+                    LogoCache.Clear();
+                    LogoCache[url] = cached;
+                }
+                catch (Exception)
+                {
+                    return Results.Redirect(target);
+                }
+            }
+            return Results.File(cached.Bytes, cached.ContentType);
         }).WithTags("Brand").AllowAnonymous();
 
         routes.MapPost("/api/admin/brand/logo/upload",
