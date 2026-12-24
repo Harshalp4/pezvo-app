@@ -783,11 +783,13 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                 hint: 'e.g. Sai Heights CHS',
                 controller: _buildingController,
                 textInputAction: TextInputAction.next,
-                validator:
-                    (v) =>
-                        (v != null && v.trim().length > 120)
-                            ? 'Too long'
-                            : null,
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'Enter your building or society name';
+                  }
+                  if (v.trim().length > 120) return 'Too long';
+                  return null;
+                },
               ),
 
               const SizedBox(height: 14),
