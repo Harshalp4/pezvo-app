@@ -126,6 +126,7 @@ flutter:
     - assets/auth/concierge-welcome.png
     - assets/auth/concierge-email.png
     - assets/logo/pezvo_logo.png
+    - assets/logo/pezvo_logo_reverse.png
     - assets/logo/pezvo_icon.png
     - assets/logo/google_g.png
 

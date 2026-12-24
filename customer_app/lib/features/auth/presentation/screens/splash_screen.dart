@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:pezvo_app/core/widgets/brand_logo.dart';
+import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -143,7 +144,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.colors.background,
+      // Brand teal, same as the header band on sign-in.
+      backgroundColor: AppColors.primary,
       body: Stack(
         children: [
           // Center content
@@ -154,21 +156,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 // Animated logo
                 ScaleTransition(
                   scale: _logoScaleAnim,
-                  child: BrandLogo(
+                  child: Image.asset(
+                    BrandBand.reverseAsset,
                     width: 240,
+                    semanticLabel: 'Pezvo',
                   ),
                 ),
                 const SizedBox(height: 16),
                 // Brand tagline
                 FadeTransition(
                   opacity: _taglineFadeAnim,
-                  child: Text(
-                    'Convenience. Cleanliness. Confidence.',
+                  child: const Text(
+                    BrandBand.tagline,
                     style: TextStyle(
-                      color: context.colors.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.2,
+                      color: Color(0xFFE2B877),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
                     ),
                   ),
                 ),
@@ -193,9 +197,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
-                backgroundColor: context.colors.surfaceLight,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  context.colors.primary,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.gold,
                 ),
                 minHeight: 2,
               ),

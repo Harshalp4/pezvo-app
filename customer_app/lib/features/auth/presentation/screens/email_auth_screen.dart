@@ -476,7 +476,7 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+                    padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
                     child: AutofillGroup(
                       child: Form(
                         key: _formKey,
@@ -556,7 +556,7 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
                                         ? 'Enter the six-digit code sent to $_email'
                                         : PendingCheckout.next != null
                                         ? 'Log in to confirm your pickup. Your items and time are saved.'
-                                        : 'Confidence in every fold, delivered to your door.',
+                                        : 'Free pickup and delivery, right at your door.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 14,
@@ -748,13 +748,14 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
   }
 
   Widget _brandLogo(bool compact) => SizedBox(
-    height: compact ? 40 : 54,
     width: double.infinity,
-    child: Center(
-      child: BrandLogo(
-        width: compact ? 104 : 136,
-        height: compact ? 32 : 46,
-      ),
+    child: BrandBand(
+      logoWidth: compact ? 112 : 160,
+      showTagline: !compact,
+      padding:
+          compact
+              ? const EdgeInsets.symmetric(vertical: 10)
+              : const EdgeInsets.fromLTRB(16, 18, 16, 16),
     ),
   );
 

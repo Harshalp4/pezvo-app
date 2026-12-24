@@ -51,21 +51,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           children: [
             const SizedBox(height: 24),
             // Logo
-            Center(
-              child: BrandLogo(
-                width: 220,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: Text(
-                'Convenience. Cleanliness. Confidence.',
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+            const BrandBand(
+              radius: BorderRadius.all(Radius.circular(20)),
             ),
             const SizedBox(height: 28),
 

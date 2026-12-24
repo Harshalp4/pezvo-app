@@ -235,17 +235,8 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                 const SizedBox(height: 40),
 
                 // ── Branding ──
-                BrandLogo(
-                  width: 220,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Convenience. Cleanliness. Confidence.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.colors.textHint,
-                    fontWeight: FontWeight.w500,
-                  ),
+                const BrandBand(
+                  radius: BorderRadius.all(Radius.circular(20)),
                 ),
 
                 const SizedBox(height: 36),
