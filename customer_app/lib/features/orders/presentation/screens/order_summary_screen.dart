@@ -115,6 +115,31 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
   String? _altSig;
   String? _couponError;
 
+  /// The request to price, plus (student + coupon) the option not chosen.
+  (CreateOrderRequest, CreateOrderRequest?) _buildPreviewRequests(
+    CreateOrderFlowNotifier notifier,
+    CreateOrderFlowState flow,
+    ServiceModel? careService, {
+    required bool student,
+    required int standardHours,
+  }) {
+    final request = notifier.buildRequest(
+      careService: careService,
+      studentVerified: student,
+      deliveryStandardHours: standardHours,
+    );
+    if (!student || flow.couponCode == null) return (request, null);
+    return (
+      request,
+      notifier.buildRequest(
+        careService: careService,
+        studentVerified: true,
+        couponOverStudent: !flow.couponOverStudent,
+        deliveryStandardHours: standardHours,
+      ),
+    );
+  }
+
   /// Asks the server for the bill whenever the order's inputs change
   /// (items, levels, coins, coupon, wallet, express, urgent, slot), debounced.
   void _schedulePreview(
@@ -131,27 +156,25 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     }
     final notifier = ref.read(createOrderFlowProvider.notifier);
     final standardHours = ref.read(appConfigProvider).deliveryHoursStandard;
-    final CreateOrderRequest request;
-    CreateOrderRequest? other;
+    // Built in a separate method and returned as a pair. The web compiler
+    // (dart2js) mis-handled `other` when it was a local left unassigned inside
+    // this try block: it reused another value there, so the summary crashed
+    // on the web ("toJson not found") whenever student + coupon wasn't on.
+    final (CreateOrderRequest, CreateOrderRequest?) built;
     try {
-      request = notifier.buildRequest(
-        careService: careService,
-        studentVerified: student,
-        deliveryStandardHours: standardHours,
+      built = _buildPreviewRequests(
+        notifier,
+        flow,
+        careService,
+        student: student,
+        standardHours: standardHours,
       );
-      // Student + coupon: also price the option not chosen.
-      if (student && flow.couponCode != null) {
-        other = notifier.buildRequest(
-          careService: careService,
-          studentVerified: true,
-          couponOverStudent: !flow.couponOverStudent,
-          deliveryStandardHours: standardHours,
-        );
-      }
     } catch (_) {
       _previewSig = null;
       return;
     }
+    final request = built.$1;
+    final other = built.$2;
     Map<String, dynamic> bodyOf(CreateOrderRequest r) =>
         r.toJson()..remove('specialInstructions');
     final sig = jsonEncode([bodyOf(request), if (other != null) bodyOf(other)]);
