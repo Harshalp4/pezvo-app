@@ -9,7 +9,7 @@ interface UploadResult { url: string; previewUrl?: string; width?: number; heigh
 
 /**
  * Settings → Brand logo. Uploads a new logo for the customer app, ops app
- * and invoices. The website and this portal keep their own built-in logo.
+ * and invoices. The website and this portal show the same logo as a built-in copy (ask to update them when the logo changes).
  */
 @Component({
   selector: 'app-brand-logo-card',

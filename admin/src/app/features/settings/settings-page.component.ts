@@ -269,7 +269,7 @@ const SECTIONS: Section[] = [
   {
     id: 'brand-logo', area: 'Customer app',
     title: 'Brand logo',
-    blurb: 'The Pezvo logo inside the customer app, ops app and invoices. The website and this portal keep their own logo.',
+    blurb: 'The Pezvo logo inside the customer app, ops app and invoices. The website and this portal show the same logo (built-in copy, updated on request).',
     shows: ['Customer app', 'Ops app', 'Bills & invoices'],
     groups: [],
     link: 'brand-logo',
