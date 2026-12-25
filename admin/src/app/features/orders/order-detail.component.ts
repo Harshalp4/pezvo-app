@@ -386,7 +386,7 @@ export class OrderDetailComponent implements OnInit {
   totalDiscount = computed<number>(() => {
     const o = this.order();
     if (!o) return 0;
-    return o.coinDiscount + o.studentDiscount + o.adminDiscount;
+    return o.coinDiscount + o.studentDiscount + o.adminDiscount + (o.couponDiscount ?? 0);
   });
 
   /** Garment tags card: only when the order is enrolled and has pieces. */

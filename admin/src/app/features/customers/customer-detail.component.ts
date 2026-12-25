@@ -3,7 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { CustomersService, CustomerDetail, CustomerAccountStatus, CustomerAttribution } from './customers.service';
+import { CustomersService, CustomerDetail, CustomerAccountStatus, CustomerAttribution, CustomerWallet } from './customers.service';
 import { statusLabel, statusColor } from '../../shared/order-status';
 import { CustomerActivityComponent } from './customer-activity.component';
 import { PermissionsService } from '../../core/permissions.service';
@@ -24,6 +24,8 @@ export class CustomerDetailComponent implements OnInit {
   /** "Came from" card; stays hidden if the call fails (e.g. no permission). */
   attribution = signal<CustomerAttribution | null>(null);
   acting = signal(false);
+  /** Pezvo Cash history (hidden if the call fails). */
+  wallet = signal<CustomerWallet | null>(null);
 
   // Wallet adjustment form
   walletDirection: 'credit' | 'debit' = 'credit';
@@ -73,6 +75,26 @@ export class CustomerDetailComponent implements OnInit {
         next: (a) => this.attribution.set(a),
         error: () => this.attribution.set(null),
       });
+    this.loadWallet();
+  }
+
+  loadWallet(): void {
+    if (!this.customerId) return;
+    this.customersService.wallet(this.customerId).subscribe({
+      next: (w) => this.wallet.set(w),
+      error: () => this.wallet.set(null),
+    });
+  }
+
+  /** Plain words for each kind of Pezvo Cash movement. */
+  txnLabel(type: string): string {
+    const labels: Record<string, string> = {
+      Cashback: 'Cashback', Referral: 'Refer & earn', GoldenHour: 'Golden hour', Streak: 'Daily check-in',
+      Game: 'Game', ScratchWin: 'Scratch card', CoinsConverted: 'Coins converted', WelcomeBonus: 'Welcome money',
+      WelcomeExpired: 'Welcome money expired', OrderPayment: 'Paid for order', OrderPaymentReversal: 'Order refund',
+      AdminAdjustment: 'Admin adjustment', GiftCard: 'Gift card', Refund: 'Refund',
+    };
+    return labels[type] ?? type;
   }
 
   load(): void {
@@ -136,13 +158,14 @@ export class CustomerDetailComponent implements OnInit {
       return;
     }
     const verb = signed > 0 ? `Credit ₹${amt} to` : `Debit ₹${amt} from`;
-    if (!confirm(`${verb} ${c.name || 'this customer'}'s Pezvo Wallet?\nReason: ${reason}`)) return;
+    if (!confirm(`${verb} ${c.name || 'this customer'}'s Pezvo Cash?\nReason: ${reason}`)) return;
 
     this.walletSaving.set(true);
     this.customersService.adjustWallet(this.customerId, signed, reason).subscribe({
       next: (res) => {
         const current = this.customer();
         if (current) this.customer.set({ ...current, walletBalance: res.walletBalance });
+        this.loadWallet();
         this.walletMsg.set(
           `${signed > 0 ? 'Credited' : 'Debited'} ₹${amt}. New balance ₹${res.walletBalance}.`
         );
@@ -151,7 +174,7 @@ export class CustomerDetailComponent implements OnInit {
         this.walletSaving.set(false);
       },
       error: (err) => {
-        this.walletError.set(err?.error?.message || 'Wallet adjustment failed');
+        this.walletError.set(err?.error?.message || 'Pezvo Cash adjustment failed');
         this.walletSaving.set(false);
       },
     });

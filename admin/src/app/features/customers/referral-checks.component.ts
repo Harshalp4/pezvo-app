@@ -7,10 +7,11 @@ import { ReferralCheckCountService } from './referral-check-count.service';
 import { PermissionsService } from '../../core/permissions.service';
 
 /**
- * Refer & earn check on the Customers page. When a referred friend's first
- * order is delivered the reward waits here (Settings → Rewards → Coins &
- * referral → "Check referrals before paying"). Approve pays both customers;
- * Reject needs a reason, which both customers see.
+ * Refer & earn check on the Customers page. When a referred friend's
+ * qualifying order (Settings → Rewards (₹) → Refer & earn) is delivered or
+ * placed, the ₹ reward waits here ("Check referrals before paying"). Approve
+ * credits Pezvo Cash to the person who shared the code; Reject needs a reason,
+ * which the referrer sees.
  */
 @Component({
   selector: 'app-referral-checks',
@@ -21,7 +22,7 @@ import { PermissionsService } from '../../core/permissions.service';
       <header class="rc-head">
         <div>
           <h2>Referrals to check</h2>
-          <p>The friend's first order was delivered. Check their mobile number, then approve to give both customers the referral coins.</p>
+          <p>The friend's qualifying order is done. Check their mobile number, then approve to add the referral reward to the referrer's Pezvo Cash.</p>
         </div>
         <div class="rc-tabs">
           @for (t of tabs; track t.value) {
@@ -54,7 +55,9 @@ import { PermissionsService } from '../../core/permissions.service';
                   <a [routerLink]="['/customers', r.referrerUserId]" class="rc-name">{{ r.referrerName || '—' }}</a>
                 </div>
                 <div class="rc-meta">
-                  First order {{ r.firstOrderNumber || '—' }}
+                  Order {{ r.firstOrderNumber || '—' }}
+                  @if (r.orderAmount != null) { · ₹{{ r.orderAmount | number:'1.0-0' }} }
+                  @if (r.orderStatus && r.orderStatus !== 'Delivered') { · {{ r.orderStatus }} }
                   @if (r.firstOrderDeliveredAt) { · delivered {{ r.firstOrderDeliveredAt | date:'d MMM, h:mm a' }} }
                   @if (r.status !== 'AwaitingCheck' && r.checkedAt) { · {{ statusWord(r.status) }} {{ r.checkedAt | date:'d MMM' }} }
                 </div>
@@ -66,12 +69,19 @@ import { PermissionsService } from '../../core/permissions.service';
                   <div class="rc-ok">No warnings from the automatic checks</div>
                 }
                 @if (r.rejectionReason) { <div class="rc-note">Reason: {{ r.rejectionReason }}</div> }
-                @if (r.status === 'Completed') { <div class="rc-meta">Paid {{ r.coinsEarned }} coins each</div> }
+                @if (r.status === 'Completed') {
+                  <div class="rc-meta">
+                    @if ((r.rewardRupees ?? 0) > 0) { Paid ₹{{ r.rewardRupees | number:'1.0-0' }} to the referrer@if ((r.friendRewardRupees ?? 0) > 0) { and ₹{{ r.friendRewardRupees | number:'1.0-0' }} to the friend } }
+                    @else if (r.coinsEarned > 0) { Paid {{ r.coinsEarned }} coins each (before Pezvo Cash) }
+                  </div>
+                } @else if (r.status === 'AwaitingCheck' || r.status === 'Pending') {
+                  <div class="rc-meta">Reward on hold: ₹{{ (r.rewardRupees ?? 0) | number:'1.0-0' }} for the referrer@if ((r.friendRewardRupees ?? 0) > 0) { · ₹{{ r.friendRewardRupees | number:'1.0-0' }} for the friend }</div>
+                }
               </div>
               @if (r.status === 'AwaitingCheck' && canManage) {
                 <div class="rc-actions">
                   <button class="btn sm approve" [disabled]="busy() === r.id" (click)="approve(r)">Approve</button>
-                  <input class="rc-reason" type="text" maxlength="300" placeholder="Reason (both customers see it)"
+                  <input class="rc-reason" type="text" maxlength="300" placeholder="Reason (the referrer sees it)"
                          [ngModel]="reasons[r.id] || ''" (ngModelChange)="reasons[r.id] = $event" />
                   <button class="btn sm reject" [disabled]="busy() === r.id" (click)="reject(r)">Reject</button>
                 </div>
@@ -170,14 +180,15 @@ export class ReferralChecksComponent implements OnInit {
 
   approve(r: ReferralCheck): void {
     const warn = r.flags.length ? `\n\nWarnings:\n- ${r.flags.map((f) => f.label).join('\n- ')}` : '';
-    if (!confirm(`Give the referral coins to ${r.friendName || 'the friend'} and ${r.referrerName || 'the referrer'}?${warn}`)) return;
+    const amount = r.rewardRupees ?? 0;
+    if (!confirm(`Add ₹${amount} Pezvo Cash to ${r.referrerName || 'the referrer'} for referring ${r.friendName || 'their friend'}?${warn}`)) return;
     this.run(r, this.customers.approveReferral(r.id));
   }
 
   reject(r: ReferralCheck): void {
     const reason = (this.reasons[r.id] || '').trim();
     if (!reason) {
-      this.error.set('Write a reason first. Both customers will see it.');
+      this.error.set('Write a reason first. The referrer will see it.');
       return;
     }
     this.run(r, this.customers.rejectReferral(r.id, reason));

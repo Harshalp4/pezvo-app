@@ -137,8 +137,17 @@ export interface OrderDetail {
   totalAmount: number;
   isExpressDelivery: boolean;
   specialInstructions: string | null;
+  /** Legacy: coins earned / redeemed on orders from before Pezvo Cash. */
   coinsEarned: number;
   coinsRedeemed: number;
+  couponDiscount?: number;
+  appliedCouponCode?: string | null;
+  /** Pezvo Cash used on this bill (already taken off totalAmount). */
+  walletDiscount?: number;
+  /** Pezvo Cash cashback credited on delivery. */
+  cashbackAmount?: number;
+  isGoldenHour?: boolean;
+  goldenHourRupees?: number;
   pickupPhotoUrls: string[];
   razorpayOrderId: string | null;
   pickedUpAt: string | null;

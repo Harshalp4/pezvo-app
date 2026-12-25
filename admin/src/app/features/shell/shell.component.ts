@@ -35,7 +35,7 @@ export class ShellComponent implements OnInit {
     { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book for a phone or walk-in' },
     { section: 'Daily work', label: 'Shop work', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Receive, clean, pack and send out' },
     { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
-    { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, wallet, coins, history' },
+    { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, Pezvo Cash, history' },
     { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callbacks asked on the website' },
     { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Drop-offs and who to call back' },
     { section: 'Customers', label: 'App visitors', icon: 'eye', route: '/visitors', perm: 'customers.view', hint: 'Who opened the app' },

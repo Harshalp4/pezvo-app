@@ -319,7 +319,7 @@ export class CareLevelsComponent implements OnInit {
         return;
       }
       if (l.coinMultiplier === null || l.coinMultiplier < 0) {
-        this.saveError.set(`${l.name}: enter a coins number (1 = normal coins, 2 = double).`);
+        this.saveError.set(`${l.name}: enter a cashback multiplier (1 = normal, 2 = double).`);
         return;
       }
     }

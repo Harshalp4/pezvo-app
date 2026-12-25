@@ -9,7 +9,10 @@ export interface CustomerListItem {
   phone: string;
   email: string | null;
   isStudentVerified: boolean;
+  /** Legacy coins (0 after the coin conversion). */
   coinBalance: number;
+  /** Pezvo Cash balance in ₹. */
+  walletBalance?: number;
   orderCount: number;
   totalSpent: number;
   lastOrderAt: string | null;
@@ -109,8 +112,34 @@ export interface ReferralCheck {
   awaitingCheckSince: string | null;
   checkedAt: string | null;
   rejectionReason: string | null;
+  /** Legacy coin referrals: coins paid per side. */
   coinsEarned: number;
   flags: ReferralCheckFlag[];
+  /** ₹ held for / credited to the person who shared the code. */
+  rewardRupees?: number;
+  /** ₹ for the friend (usually 0). */
+  friendRewardRupees?: number;
+  /** The qualifying order's bill after discounts, before Pezvo Cash. */
+  orderAmount?: number | null;
+  orderStatus?: string | null;
+  creditedAt?: string | null;
+}
+
+export interface WalletTxn {
+  id: string;
+  amount: number;
+  type: string;
+  description: string;
+  orderId: string | null;
+  orderNumber: string | null;
+  createdAt: string;
+}
+
+export interface CustomerWallet {
+  balance: number;
+  transactions: WalletTxn[];
+  welcomeRemaining: number;
+  welcomeExpiresAt: string | null;
 }
 
 export interface CustomerListQuery {
@@ -243,17 +272,24 @@ export class CustomersService {
       .pipe(map((r) => r.data.awaitingCheck));
   }
 
-  /** Pays both customers the referral coins. */
+  /** Credits the referral reward (₹ Pezvo Cash) to the person who shared the code. */
   approveReferral(id: string): Observable<boolean> {
     return this.http
       .post<ApiEnvelope<boolean>>(`${environment.apiBaseUrl}/api/admin/referrals/${id}/approve`, {})
       .pipe(map((r) => r.data));
   }
 
-  /** No coins; both customers get the reason. */
+  /** No reward; the referrer (and the friend if they had a reward) gets the reason. */
   rejectReferral(id: string, reason: string): Observable<boolean> {
     return this.http
       .post<ApiEnvelope<boolean>>(`${environment.apiBaseUrl}/api/admin/referrals/${id}/reject`, { reason })
+      .pipe(map((r) => r.data));
+  }
+
+  /** Pezvo Cash balance and the last 50 movements. */
+  wallet(id: string): Observable<CustomerWallet> {
+    return this.http
+      .get<ApiEnvelope<CustomerWallet>>(`${this.base}/${id}/wallet`)
       .pipe(map((r) => r.data));
   }
 

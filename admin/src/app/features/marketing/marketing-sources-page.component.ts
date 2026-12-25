@@ -113,7 +113,7 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
           </div>
           <p class="basis">
             Customers who signed up in this range; revenue = their delivered or paid orders (after discounts) up to today,
-            cancelled excluded; discount = promo + student + coins + wallet + admin discounts on those orders; spend prorated
+            cancelled excluded; discount = promo + student + old coin + Pezvo Cash + admin discounts on those orders; spend prorated
             by day; cost per customer = spend ÷ customers with a first order. Clicks and Android installs are counted inside the
             range. Credit goes to one source per customer: promo code &gt; Refer &amp; Earn &gt; install link &gt; likely iPhone
             click &gt; the customer’s own answer.
@@ -211,18 +211,23 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
                 <div class="tile"><span class="k">Ordered 2+ times</span><span class="v">{{ rf.repeatCustomers | number }}</span></div>
                 <div class="tile"><span class="k">Revenue from friends</span><span class="v">₹{{ rf.revenue | number: '1.0-0' }}</span></div>
                 <div class="tile">
-                  <span class="k">Coins given</span><span class="v">{{ rf.coinsToReferrers + rf.coinsToFriends | number }}</span>
-                  <span class="muted">{{ rf.coinsToReferrers | number }} to referrers · {{ rf.coinsToFriends | number }} to friends</span>
+                  <span class="k">Pezvo Cash given</span><span class="v">₹{{ (rf.rupeesToReferrers ?? 0) + (rf.rupeesToFriends ?? 0) | number: '1.0-0' }}</span>
+                  <span class="muted">₹{{ (rf.rupeesToReferrers ?? 0) | number: '1.0-0' }} to referrers · ₹{{ (rf.rupeesToFriends ?? 0) | number: '1.0-0' }} to friends</span>
+                </div>
+                <div class="tile">
+                  <span class="k">On hold</span><span class="v">₹{{ (rf.rupeesOnHold ?? 0) | number: '1.0-0' }}</span>
+                  <span class="muted">Friends without a qualifying order yet, or waiting for a check</span>
                 </div>
               </div>
               <p class="muted status">
-                {{ rf.rewarded }} rewarded · {{ rf.awaitingCheck }} waiting for a check · {{ rf.rejected }} rejected
+                {{ rf.rewarded }} rewarded · {{ rf.pending ?? 0 }} on hold · {{ rf.awaitingCheck }} waiting for a check · {{ rf.rejected }} rejected
+                @if (rf.coinsToReferrers + rf.coinsToFriends > 0) { · {{ rf.coinsToReferrers + rf.coinsToFriends | number }} coins paid before Pezvo Cash }
               </p>
 
               <h3>Top referrers</h3>
               <div class="scroll">
                 <table>
-                  <thead><tr><th>#</th><th>Referrer</th><th>Phone</th><th>Code</th><th class="num">Signups</th><th class="num">First orders</th><th class="num">Revenue from friends</th><th class="num">Coins earned</th></tr></thead>
+                  <thead><tr><th>#</th><th>Referrer</th><th>Phone</th><th>Code</th><th class="num">Signups</th><th class="num">First orders</th><th class="num">Revenue from friends</th><th class="num">Pezvo Cash earned</th></tr></thead>
                   <tbody>
                     @for (t of rf.topReferrers; track t.customerId; let i = $index) {
                       <tr>
@@ -233,7 +238,7 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
                         <td class="num">{{ t.signups }}</td>
                         <td class="num">{{ t.firstOrders }}</td>
                         <td class="num">₹{{ t.revenue | number: '1.0-0' }}</td>
-                        <td class="num">{{ t.coinsEarned | number }}</td>
+                        <td class="num">₹{{ (t.rupeesEarned ?? 0) | number: '1.0-0' }}@if (t.coinsEarned > 0) { <span class="muted"> + {{ t.coinsEarned | number }} coins</span> }</td>
                       </tr>
                     }
                   </tbody>
@@ -241,8 +246,9 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
               </div>
               <p class="basis">
                 Friends who signed up with a referral code in this range (test customers left out). Their orders count up to
-                today; revenue = delivered or paid orders after discounts, cancelled and test orders excluded. Coins are paid to
-                both sides once the friend’s first order is delivered (and checked, if checks are on). Top 20 referrers, most
+                today; revenue = delivered or paid orders after discounts, cancelled and test orders excluded. The person who shared
+                the code gets Pezvo Cash once the friend’s order reaches the minimum (Settings → Rewards (₹)), on delivery or
+                when placed, and after a check if checks are on. Top 20 referrers, most
                 friends with a first order first.
               </p>
             } @else {

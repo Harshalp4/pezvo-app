@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CatalogService } from '../catalog/catalog.service';
 import { SettingsService, ConfigMap } from './settings.service';
 import { BrandLogoCardComponent } from './brand-logo-card.component';
+import { CoinConversionCardComponent } from './coin-conversion-card.component';
 import { PermissionsService } from '../../core/permissions.service';
 
 const ALARMS_SECTION = 'alarms';
@@ -185,7 +186,7 @@ const SECTIONS: Section[] = [
           { key: 'home_rewards_ribbon_enabled', label: 'Show the rewards ribbon', type: ON_OFF, hint: 'Shows a waiting scratch card, today’s spin, or the text below.', def: 'true' },
           { key: 'home_ribbon_scratch_text', label: 'When a scratch card is waiting', type: 'text', wide: true, hint: '{n} becomes how many cards.', def: 'You have {n} scratch card(s) waiting', dependsOn: 'home_rewards_ribbon_enabled' },
           { key: 'home_ribbon_spin_text', label: 'When today’s spin is ready', type: 'text', wide: true, hint: 'Don’t type prizes here; the wheel shows them.', def: 'Your daily spin is ready', dependsOn: 'home_rewards_ribbon_enabled' },
-          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: '{free_order} becomes e.g. “6th” from Customer app → Free order card. Blank hides the ribbon when there’s no spin or card.', def: 'Games, coins and your free {free_order} order', dependsOn: 'home_rewards_ribbon_enabled' },
+          { key: 'home_ribbon_text', label: 'Otherwise', type: 'text', wide: true, hint: '{free_order} becomes e.g. “6th” from Customer app → Free order card. Blank hides the ribbon when there’s no spin or card.', def: 'Games, Pezvo Cash and your free {free_order} order', dependsOn: 'home_rewards_ribbon_enabled' },
         ],
       },
     ],
@@ -357,19 +358,13 @@ const SECTIONS: Section[] = [
   },
   {
     id: 'wallet', area: 'Money & bills',
-    title: 'Wallet',
-    blurb: 'Welcome money for new customers, and how much of a bill the wallet can pay.',
-    shows: ['Customer app', 'Bills & invoices'],
+    title: 'Gift cards',
+    blurb: 'Gift card codes customers can redeem into Pezvo Cash. Pezvo Cash limits are under Rewards (₹).',
+    shows: ['Customer app'],
     groups: [
       {
-        note: 'The wallet is used on the final bill. For rider-counts orders that is at pickup.',
         fields: [
-          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added at sign-up and shown in the welcome popup. 0 = stop.', def: '300' },
-          { key: 'welcome_wallet_expiry_days', label: 'Welcome money expires after', unit: 'days', hint: '0 = never.', def: '90' },
-          { key: 'wallet_max_percent_per_order', label: 'Wallet pays up to', unit: '% of items', hint: '0 = no % limit.', def: '20' },
-          { key: 'wallet_max_rupees_per_order', label: 'Wallet pays at most', unit: '₹ per order', hint: '0 = no ₹ limit.', def: '75' },
-          { key: 'wallet_coupon_exclusive', label: 'Coupon or wallet, not both', type: ON_OFF, hint: 'On: one order uses either a coupon or the wallet. Off: coupon first, then wallet.', def: 'true' },
-          { key: 'gift_cards_enabled', label: 'Gift cards', type: ON_OFF, hint: 'Customers can redeem gift card codes (Marketing & offers → Gift cards) into their wallet.', def: 'false', shows: ['Customer app'] },
+          { key: 'gift_cards_enabled', label: 'Gift cards', type: ON_OFF, hint: 'Customers can redeem gift card codes (Marketing & offers → Gift cards) into their Pezvo Cash.', def: 'false', shows: ['Customer app'] },
         ],
       },
     ],
@@ -377,20 +372,86 @@ const SECTIONS: Section[] = [
 
   // ── Rewards ──────────────────────────────────────────────────────────────
   {
-    id: 'coins', area: 'Rewards',
-    title: 'Coins & referral',
-    blurb: 'Coins customers earn and spend, and the share & earn bonus for inviting friends.',
+    id: 'rewards', area: 'Rewards',
+    title: 'Rewards (₹)',
+    blurb: 'Every reward is Pezvo Cash in rupees: cashback, welcome money, refer & earn, golden hour, daily check-in, games and scratch cards, and how much of a bill Pezvo Cash can pay.',
     shows: ['Customer app', 'Bills & invoices'],
     groups: [
       {
+        title: 'Pezvo Cash on a bill',
+        note: 'Pezvo Cash is used on the final bill. For rider-counts orders that is at pickup.',
         fields: [
-          { key: 'coin_earn_percent', label: 'Coins earned', unit: '% of bill', hint: 'Credited after delivery.', def: '1' },
-          { key: 'coins_per_rupee', label: 'Coins per ₹1', unit: 'coins', hint: '10 = one coin is worth ₹0.10.', def: '10' },
-          { key: 'max_coin_redemption_percent', label: 'Coins can pay up to', unit: '% of bill', hint: 'Works on top of any offer.', def: '10' },
-          { key: 'referral_bonus_coins', label: 'Share & earn bonus', unit: 'coins each', hint: 'Both people get it after the friend’s first delivered order.', def: '500', shows: ['Customer app'] },
-          { key: 'referral_requires_review', label: 'Check referrals before paying', type: ON_OFF, hint: 'On: when the friend’s first order is delivered, the reward waits in Customers → Referrals to check until you look at the friend’s mobile number and approve. Off: both people get the coins straight away.', def: 'true' },
-          { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'One pickup slot a day earns bonus coins.', def: 'true', shows: ['Customer app'] },
-          { key: 'golden_hour_coins', label: 'Golden hour bonus', unit: 'coins', hint: 'Whole number, 0–10000.', def: '20', dependsOn: 'golden_hour_enabled', shows: ['Customer app'] },
+          { key: 'wallet_max_rupees_per_order', label: 'Pezvo Cash per order, at most', unit: '₹ per order', hint: 'e.g. 75: a ₹600 bill takes ₹75 from Pezvo Cash. 0 = no ₹ limit.', def: '75' },
+          { key: 'wallet_max_percent_per_order', label: 'Pezvo Cash per order, at most', unit: '% of items', hint: 'Optional extra limit. 0 = no % limit (flat ₹ limit only).', def: '0' },
+          { key: 'wallet_coupon_exclusive', label: 'Coupon or Pezvo Cash, not both', type: ON_OFF, hint: 'On: one order uses either a coupon/promo code or Pezvo Cash. Off: coupon first, then Pezvo Cash.', def: 'true' },
+        ],
+      },
+      {
+        title: 'Cashback',
+        fields: [
+          { key: 'cashback_percent', label: 'Cashback on every order', unit: '% of amount paid', hint: 'Added to Pezvo Cash when the order is delivered, rounded down to whole rupees (₹349 at 1% = ₹3). Test orders get none. 0 = off.', def: '1' },
+        ],
+      },
+      {
+        title: 'Welcome money',
+        fields: [
+          { key: 'welcome_wallet_amount', label: 'Welcome money for new customers', unit: '₹', hint: 'Added to Pezvo Cash at sign-up and shown in the welcome popup. 0 = stop.', def: '300' },
+          { key: 'welcome_wallet_expiry_days', label: 'Welcome money expires after', unit: 'days', hint: '0 = never.', def: '90' },
+        ],
+      },
+      {
+        title: 'Refer & earn',
+        explain: [
+          ['Who gets it', 'The person who shared the code. The friend already gets the welcome money.'],
+          ['On hold', 'The reward shows as on hold from the moment the friend signs up with the code.'],
+          ['Released', 'When the friend has an order of at least the minimum (after discounts, before Pezvo Cash). Smaller orders don’t count; a later bigger one does. Cancelled and test orders never count.'],
+        ],
+        fields: [
+          { key: 'referral_reward_rupees', label: 'Reward for the person who shares', unit: '₹', hint: 'Fixed when the friend joins, so changing it doesn’t change rewards already on hold. 0 = no reward.', def: '100', shows: ['Customer app', 'Website'] },
+          { key: 'referral_friend_reward_rupees', label: 'Extra reward for the friend', unit: '₹', hint: 'Usually 0 (they get the welcome money).', def: '0', shows: ['Customer app'] },
+          { key: 'referral_min_order_rupees', label: 'Friend’s order must be at least', unit: '₹', hint: 'Bill after coupons and discounts, before Pezvo Cash.', def: '299', shows: ['Customer app', 'Website'] },
+          { key: 'referral_credit_on', label: 'Release the reward when the order is', type: 'select', options: [['delivered', 'Delivered (safer)'], ['placed', 'Placed']], hint: 'Delivered: the referrer is told the order was placed and gets the money after delivery.', def: 'delivered' },
+          { key: 'referral_requires_review', label: 'Check referrals before paying', type: ON_OFF, hint: 'On: the reward waits in Customers → Referrals to check until you look at the friend’s mobile number and approve. Off: paid straight away.', def: 'true' },
+          { key: 'referral_reminder_days', label: 'Remind the referrer after', unit: 'days', hint: 'If the friend hasn’t ordered by then, the referrer gets one reminder. 0 = off.', def: '7' },
+          { key: 'refer_title', label: 'Refer & earn title', type: 'text', wide: true, hint: 'Shown on the Refer & earn card in the app.', def: 'Refer & Earn ₹100', shows: ['Customer app'] },
+          { key: 'refer_subtitle', label: 'Refer & earn line', type: 'text', wide: true, hint: 'Say the amount, the minimum order and when it’s paid.', def: 'Get ₹100 Pezvo Cash when your friend’s first order of ₹299+ is delivered', shows: ['Customer app'] },
+          { key: 'refer_share_text', label: 'Share message', type: 'textarea', rows: 5, maxlength: 600, hint: '{code} becomes the customer’s code.', def: 'Hey! I use Pezvo for laundry. Sign up with my code and get welcome money for your first order.\n\nCode: {code}', shows: ['Customer app'] },
+        ],
+      },
+      {
+        title: 'Golden hour',
+        fields: [
+          { key: 'golden_hour_enabled', label: 'Golden hour', type: ON_OFF, hint: 'One pickup slot a day earns bonus Pezvo Cash on delivery.', def: 'true', shows: ['Customer app'] },
+          { key: 'golden_hour_rupees', label: 'Golden hour bonus', unit: '₹', hint: 'Whole rupees. 0 = no bonus.', def: '10', dependsOn: 'golden_hour_enabled', shows: ['Customer app'] },
+        ],
+      },
+      {
+        title: 'Daily check-in',
+        fields: [
+          { key: 'streak_rewards_rupees', label: 'Pezvo Cash per check-in day', type: 'text', wide: true, hint: 'Whole rupees for day 1, 2, 3…, typed like [1,1,2,2,3,5,10]. After the last day it repeats the last amount. Missing a day starts again at day 1.', def: '[1,1,2,2,3,5,10]', shows: ['Customer app'] },
+        ],
+      },
+      {
+        title: 'Games',
+        fields: [
+          { key: 'games_enabled', label: 'Games', type: ON_OFF, hint: 'Bubble Pop and Sock Match. Off hides the prize and stops new plays.', def: 'true', shows: ['Customer app'] },
+          { key: 'game_max_rupees_per_play', label: 'Most one play can win', unit: '₹', hint: 'A perfect game wins this; lower scores win less (rounded down).', def: '2', dependsOn: 'games_enabled', shows: ['Customer app'] },
+          { key: 'game_max_rupees_per_day', label: 'Most games can win in a day', unit: '₹ per customer', hint: 'Across all games.', def: '5', dependsOn: 'games_enabled', shows: ['Customer app'] },
+          { key: 'game_max_plays_per_day', label: 'Plays per game per day', unit: 'plays', hint: '', def: '3', dependsOn: 'games_enabled', shows: ['Customer app'] },
+        ],
+      },
+      {
+        title: 'Scratch cards',
+        fields: [
+          { key: 'scratch_prizes', label: 'Prizes on the delivery scratch card', type: 'textarea', rows: 7, maxlength: 2000, hint: 'One card per delivered order. Each prize: type WalletCredit (₹ to Pezvo Cash), FlatDiscount (₹ off coupon), PercentDiscount (% off coupon), FreeDelivery or BetterLuck, a value and a weight (higher = more often). No coin prizes.', def: '[{"type":"WalletCredit","value":10,"weight":30},{"type":"WalletCredit","value":20,"weight":20},{"type":"WalletCredit","value":50,"weight":8},{"type":"WalletCredit","value":5,"weight":20},{"type":"PercentDiscount","value":10,"weight":12},{"type":"BetterLuck","value":0,"weight":10}]', shows: ['Customer app'] },
+        ],
+      },
+      {
+        title: 'Old coins → Pezvo Cash',
+        note: 'Coins are retired. Use “Convert all coins to Pezvo Cash” below once; customers keep using old app versions safely.',
+        fields: [
+          { key: 'coin_conversion_rate', label: 'Coins per ₹1', unit: 'coins', hint: '10 = 105 coins become ₹10 (rounded down per customer).', def: '10' },
+          { key: 'coin_conversion_message', label: 'Message after converting', type: 'text', wide: true, maxlength: 300, hint: '{coins} and {rupees} are filled in.', def: 'Your {coins} coins are now ₹{rupees} in Pezvo Cash. Use it on your next order.' },
         ],
       },
     ],
@@ -505,8 +566,8 @@ const AREAS: { name: string; about: string }[] = [
   { name: 'Shop & ops app', about: 'How the shop and riders work in the ops app' },
   { name: 'Customer app', about: 'What customers see in the Pezvo app' },
   { name: 'Orders & delivery', about: 'Delivery times, urgent pickup, minimum order' },
-  { name: 'Money & bills', about: 'Tax, invoices, UPI and wallet' },
-  { name: 'Rewards', about: 'Coins and inviting friends' },
+  { name: 'Money & bills', about: 'Tax, invoices, UPI and gift cards' },
+  { name: 'Rewards', about: 'Pezvo Cash: cashback, refer & earn, games' },
   { name: 'Website', about: 'The pezvo website and enquiries' },
   { name: 'Connections', about: 'Outside services and keys' },
 ];
@@ -516,7 +577,7 @@ const OLD_IDS: Record<string, string> = {
   orders: 'charges', operations: 'barcode', billing: 'invoice',
   shop: 'barcode', barcode: 'barcode', tags: 'barcode', garment: 'barcode',
   riders: 'reminders', reminder: 'reminders', quiet: 'alarms', 'test-orders': 'alarms',
-  tax: 'gst', referral: 'coins', rewards: 'coins',
+  tax: 'gst', referral: 'rewards', coins: 'rewards', 'pezvo-cash': 'rewards',
   enquiries: 'enquiry-emails', leads: 'enquiry-emails',
 };
 
@@ -528,7 +589,7 @@ const WHERE_CLASS: Record<Where, string> = {
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, BrandLogoCardComponent],
+  imports: [CommonModule, FormsModule, RouterLink, BrandLogoCardComponent, CoinConversionCardComponent],
   template: `
     <div class="page">
       <header class="top">
@@ -629,6 +690,8 @@ const WHERE_CLASS: Record<Where, string> = {
                   </ng-container>
                 </div>
               </div>
+
+              <app-coin-conversion-card *ngIf="s.id === 'rewards' && !query()"></app-coin-conversion-card>
 
               <div class="group" *ngIf="s.id === 'integrations' && secretMatches()">
                 <div class="row" *ngFor="let f of secretFields">
@@ -971,9 +1034,37 @@ export class SettingsPageComponent implements OnInit {
 
   private validate(): { msg: string; key: string } | null {
     const m = this.model;
-    const coins = Number(m['golden_hour_coins']);
-    if (!Number.isInteger(coins) || coins < 0 || coins > 10000)
-      return { msg: 'Golden hour bonus coins must be a whole number between 0 and 10000.', key: 'golden_hour_coins' };
+    const whole: [string, string][] = [
+      ['golden_hour_rupees', 'Golden hour bonus'], ['referral_reward_rupees', 'Referral reward'],
+      ['referral_friend_reward_rupees', 'Friend’s referral reward'], ['game_max_rupees_per_play', 'Most one play can win'],
+      ['game_max_rupees_per_day', 'Most games can win in a day'], ['game_max_plays_per_day', 'Plays per game per day'],
+      ['referral_reminder_days', 'Reminder days'], ['coin_conversion_rate', 'Coins per ₹1'],
+    ];
+    for (const [key, label] of whole) {
+      const n = Number(m[key]);
+      if (!Number.isInteger(n) || n < 0 || n > 10000) return { msg: `${label} must be a whole number between 0 and 10000.`, key };
+    }
+    if (Number(m['coin_conversion_rate']) < 1) return { msg: 'Coins per ₹1 must be at least 1.', key: 'coin_conversion_rate' };
+    const pct = Number(m['cashback_percent']);
+    if (!(pct >= 0 && pct <= 100)) return { msg: 'Cashback must be between 0 and 100%.', key: 'cashback_percent' };
+    try {
+      const days = JSON.parse(m['streak_rewards_rupees'] || '');
+      if (!Array.isArray(days) || days.length === 0 || days.length > 31 || days.some((d: unknown) => typeof d !== 'number' || d < 0 || d > 10000 || !Number.isInteger(d)))
+        throw new Error();
+    } catch {
+      return { msg: 'Daily check-in must look like [1,1,2,2,3,5,10] (whole rupees, up to 31 days).', key: 'streak_rewards_rupees' };
+    }
+    try {
+      const allowed = ['WalletCredit', 'FlatDiscount', 'PercentDiscount', 'FreeDelivery', 'BetterLuck'];
+      const prizes = JSON.parse(m['scratch_prizes'] || '');
+      if (!Array.isArray(prizes) || prizes.length === 0) throw new Error();
+      for (const p of prizes) {
+        if (!p || !allowed.includes(p.type) || typeof p.value !== 'number' || typeof p.weight !== 'number' || p.weight <= 0 || p.value < 0)
+          throw new Error();
+      }
+    } catch {
+      return { msg: 'Scratch card prizes: each needs a type (WalletCredit, FlatDiscount, PercentDiscount, FreeDelivery or BetterLuck), a value and a weight above 0.', key: 'scratch_prizes' };
+    }
     for (const f of this.allFields) {
       if ((f.type ?? 'number') === 'number' && `${m[f.key]}`.trim() !== '' && !Number.isFinite(Number(m[f.key])))
         return { msg: `${f.label} must be a number.`, key: f.key };

@@ -36,7 +36,7 @@
         <th>Phone</th>
         <th>Orders</th>
         <th>Total spent</th>
-        <th>Coins</th>
+        <th>Pezvo Cash</th>
         <th>Last order</th>
         <th>Joined</th>
         <th></th>
@@ -70,7 +70,7 @@
             <td class="mono">{{ c.phone }}</td>
             <td>{{ c.orderCount }}</td>
             <td class="amount">₹{{ c.totalSpent | number:'1.0-0' }}</td>
-            <td class="coins">{{ c.coinBalance }}</td>
+            <td class="coins">₹{{ (c.walletBalance ?? 0) | number:'1.0-0' }}</td>
             <td class="placed">
               @if (c.lastOrderAt) {
                 {{ c.lastOrderAt | date:'d MMM, h:mm a' }}

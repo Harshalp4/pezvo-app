@@ -264,9 +264,15 @@
               <span>+₹{{ o().expressCharge | number:'1.0-0' }}</span>
             </div>
           }
+          @if ((o().couponDiscount ?? 0) > 0) {
+            <div class="row discount">
+              <span>Coupon{{ o().appliedCouponCode ? ' ' + o().appliedCouponCode : '' }}</span>
+              <span>−₹{{ o().couponDiscount | number:'1.0-0' }}</span>
+            </div>
+          }
           @if (o().coinDiscount > 0) {
             <div class="row discount">
-              <span>Coin discount ({{ o().coinsRedeemed }} coins)</span>
+              <span>Coins used ({{ o().coinsRedeemed }} coins, before Pezvo Cash)</span>
               <span>−₹{{ o().coinDiscount | number:'1.0-0' }}</span>
             </div>
           }
@@ -282,14 +288,32 @@
               <span>−₹{{ o().adminDiscount | number:'1.0-0' }}</span>
             </div>
           }
+          @if ((o().walletDiscount ?? 0) > 0) {
+            <div class="row discount">
+              <span>Pezvo Cash used</span>
+              <span>−₹{{ o().walletDiscount | number:'1.0-0' }}</span>
+            </div>
+          }
           <div class="row total">
             <span>Total paid</span>
             <span>₹{{ o().totalAmount | number:'1.0-0' }}</span>
           </div>
+          @if ((o().cashbackAmount ?? 0) > 0) {
+            <div class="row earned">
+              <span>Cashback to Pezvo Cash</span>
+              <span>+₹{{ o().cashbackAmount | number:'1.0-0' }}</span>
+            </div>
+          }
+          @if (o().isGoldenHour && (o().goldenHourRupees ?? 0) > 0) {
+            <div class="row earned">
+              <span>Golden hour bonus{{ o().status === 'Delivered' ? '' : ' (after delivery)' }}</span>
+              <span>+₹{{ o().goldenHourRupees | number:'1.0-0' }}</span>
+            </div>
+          }
           @if (o().coinsEarned > 0) {
             <div class="row earned">
-              <span>Coins earned on this order</span>
-              <span>+{{ o().coinsEarned }} 🧩</span>
+              <span>Coins earned (before Pezvo Cash)</span>
+              <span>+{{ o().coinsEarned }}</span>
             </div>
           }
         </div>

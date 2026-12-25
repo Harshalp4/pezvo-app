@@ -189,7 +189,7 @@ interface RibbonForm {
                   </label>
                   <label class="check">
                     <input type="checkbox" [(ngModel)]="form.cornerOnRewardsCard" />
-                    Sash on the coins / wallet card
+                    Sash on the Pezvo Cash card
                   </label>
                 </div>
               </div>

@@ -97,9 +97,15 @@
       <h3>Discounts & Charges</h3>
       <div class="disc-grid">
         <div class="disc-row">
-          <span>Coin Discounts</span>
-          <span class="disc-val neg">-{{ formatCurrency(p.totalCoinDiscount) }}</span>
+          <span>Pezvo Cash used</span>
+          <span class="disc-val neg">-{{ formatCurrency(p.totalWalletDiscount ?? 0) }}</span>
         </div>
+        @if (p.totalCoinDiscount > 0) {
+          <div class="disc-row">
+            <span>Coins used (before Pezvo Cash)</span>
+            <span class="disc-val neg">-{{ formatCurrency(p.totalCoinDiscount) }}</span>
+          </div>
+        }
         <div class="disc-row">
           <span>Student Discounts</span>
           <span class="disc-val neg">-{{ formatCurrency(p.totalStudentDiscount) }}</span>
@@ -115,6 +121,24 @@
         <div class="disc-row">
           <span>Express Charges</span>
           <span class="disc-val pos">+{{ formatCurrency(p.totalExpressCharge) }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Pezvo Cash given</h3>
+      <div class="disc-grid">
+        @for (r of p.rewardsBySource ?? []; track r.source) {
+          <div class="disc-row">
+            <span>{{ rewardLabel(r.source) }} <small>({{ r.count }})</small></span>
+            <span class="disc-val">{{ formatCurrency(r.amount) }}</span>
+          </div>
+        } @empty {
+          <div class="disc-row"><span>No Pezvo Cash given yet.</span><span></span></div>
+        }
+        <div class="disc-row total">
+          <span>Total given (all time)</span>
+          <span class="disc-val">{{ formatCurrency(p.totalRewardsCredited ?? 0) }}</span>
         </div>
       </div>
     </section>

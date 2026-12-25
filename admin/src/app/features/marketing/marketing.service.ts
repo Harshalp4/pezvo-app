@@ -76,12 +76,18 @@ export interface ReferralInsights {
   firstOrders: number;
   repeatCustomers: number;
   revenue: number;
+  /** Legacy coin referrals. */
   coinsToReferrers: number;
   coinsToFriends: number;
   rewarded: number;
   awaitingCheck: number;
   rejected: number;
   topReferrers: TopReferrer[];
+  /** Pezvo Cash credited to referrers / friends, and still on hold. */
+  rupeesToReferrers?: number;
+  rupeesToFriends?: number;
+  rupeesOnHold?: number;
+  pending?: number;
 }
 
 export interface TopReferrer {
@@ -93,6 +99,7 @@ export interface TopReferrer {
   firstOrders: number;
   revenue: number;
   coinsEarned: number;
+  rupeesEarned?: number;
 }
 
 @Injectable({ providedIn: 'root' })

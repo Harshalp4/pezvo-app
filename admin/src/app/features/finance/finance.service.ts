@@ -22,6 +22,11 @@ export interface PnlData {
   totalRiderPayouts: number;
   netEarnings: number;
   dailyRevenue: DailyRevenue[];
+  /** Pezvo Cash used on paid orders, cashback credited, all rewards credited (₹). */
+  totalWalletDiscount?: number;
+  totalCashbackCredited?: number;
+  totalRewardsCredited?: number;
+  rewardsBySource?: { source: string; amount: number; count: number }[];
 }
 
 export interface DailyRevenue {

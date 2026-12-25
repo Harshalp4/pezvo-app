@@ -73,8 +73,8 @@
       <div class="value">₹{{ c.averageOrderValue | number:'1.0-0' }}</div>
     </div>
     <div class="stat">
-      <div class="label">Coin balance</div>
-      <div class="value coins">{{ c.coinBalance }}</div>
+      <div class="label">Pezvo Cash</div>
+      <div class="value coins">₹{{ (c.walletBalance ?? 0) | number:'1.0-2' }}</div>
     </div>
   </section>
 
@@ -96,12 +96,20 @@
     </div>
 
     <div class="card">
-      <h2>Loyalty</h2>
+      <h2>Rewards</h2>
       <dl>
-        <dt>Coin balance</dt>
-        <dd class="coins">{{ c.coinBalance }} coins</dd>
-        <dt>Pezvo Wallet</dt>
+        <dt>Pezvo Cash</dt>
         <dd class="wallet">₹{{ (c.walletBalance ?? 0) | number:'1.0-2' }}</dd>
+        @if (wallet(); as w) {
+          @if (w.welcomeRemaining > 0) {
+            <dt>Welcome money left</dt>
+            <dd>₹{{ w.welcomeRemaining | number:'1.0-0' }}@if (w.welcomeExpiresAt) { · until {{ w.welcomeExpiresAt | date:'d MMM yyyy' }} }</dd>
+          }
+        }
+        @if (c.coinBalance > 0) {
+          <dt>Old coins (not converted yet)</dt>
+          <dd class="coins">{{ c.coinBalance }} coins</dd>
+        }
         <dt>Student verified</dt>
         <dd>{{ c.isStudentVerified ? 'Yes' : 'No' }}</dd>
       </dl>
@@ -149,10 +157,10 @@
 
   @if (!c.isDeleted) {
     <section class="card wallet-card">
-      <h2>Wallet adjustment</h2>
+      <h2>Pezvo Cash adjustment</h2>
       <p class="wallet-sub">
-        Credit or debit this customer's Pezvo Wallet (goodwill, refunds, corrections).
-        Recorded in their wallet history as an admin adjustment. The balance can't go below ₹0.
+        Credit or debit this customer's Pezvo Cash (goodwill, refunds, corrections).
+        Recorded in their Pezvo Cash history as an admin adjustment. The balance can't go below ₹0.
       </p>
       <div class="wallet-form">
         <select [(ngModel)]="walletDirection" [disabled]="walletSaving()" aria-label="Credit or debit">
@@ -161,7 +169,7 @@
         </select>
         <input type="number" min="0.01" max="10000" step="1" placeholder="Amount ₹"
                [(ngModel)]="walletAmount" [disabled]="walletSaving()" aria-label="Amount in rupees" />
-        <input type="text" class="reason" maxlength="150" placeholder="Reason (shown in wallet history)"
+        <input type="text" class="reason" maxlength="150" placeholder="Reason (shown in Pezvo Cash history)"
                [(ngModel)]="walletReason" [disabled]="walletSaving()" aria-label="Reason" />
         <button class="btn" [disabled]="walletSaving()" (click)="adjustWallet()">
           {{ walletSaving() ? 'Saving…' : 'Apply' }}
@@ -172,6 +180,30 @@
       }
       @if (walletError(); as e) {
         <div class="alert">{{ e }}</div>
+      }
+    </section>
+  }
+
+  @if (wallet(); as w) {
+    <section class="card wallet-card">
+      <h2>Pezvo Cash history</h2>
+      @if (w.transactions.length === 0) {
+        <p class="wallet-sub">No Pezvo Cash movements yet.</p>
+      } @else {
+        <table class="wallet-history">
+          <thead><tr><th>When</th><th>What</th><th>Details</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            @for (t of w.transactions; track t.id) {
+              <tr>
+                <td>{{ t.createdAt | date:'d MMM yyyy, h:mm a' }}</td>
+                <td>{{ txnLabel(t.type) }}</td>
+                <td>{{ t.description }}@if (t.orderNumber && t.orderId) { · <a [routerLink]="['/orders', t.orderId]">{{ t.orderNumber }}</a> }</td>
+                <td class="num" [class.neg]="t.amount < 0">{{ t.amount > 0 ? '+' : '−' }}₹{{ (t.amount < 0 ? -t.amount : t.amount) | number:'1.0-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="wallet-sub">Last 50 movements.</p>
       }
     </section>
   }

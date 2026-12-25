@@ -9,6 +9,12 @@ import {
   PaginatedResponse,
 } from './finance.service';
 
+const REWARD_LABELS: Record<string, string> = {
+  Cashback: 'Cashback', Referral: 'Refer & earn', GoldenHour: 'Golden hour', Streak: 'Daily check-in',
+  Game: 'Games', ScratchWin: 'Scratch cards', CoinsConverted: 'Old coins converted', WelcomeBonus: 'Welcome money',
+  GiftCard: 'Gift cards',
+};
+
 @Component({
   selector: 'app-finance-page',
   standalone: true,
@@ -45,8 +51,12 @@ export class FinancePageComponent {
   discountTotal = computed(() => {
     const p = this.pnl();
     if (!p) return 0;
-    return p.totalCoinDiscount + p.totalStudentDiscount + p.totalAdminDiscount;
+    return p.totalCoinDiscount + p.totalStudentDiscount + p.totalAdminDiscount + (p.totalWalletDiscount ?? 0);
   });
+
+  rewardLabel(source: string): string {
+    return REWARD_LABELS[source] ?? source;
+  }
 
   constructor(private api: FinanceService) {
     this.loadPnl();

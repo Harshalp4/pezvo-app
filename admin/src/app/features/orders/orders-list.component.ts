@@ -99,7 +99,7 @@ export class OrdersListComponent implements OnInit {
     this.page.set(1);
   }
 
-  /** Cancel every open test order, through the normal cancel (gives back coins, wallet, codes). */
+  /** Cancel every open test order, through the normal cancel (gives back Pezvo Cash and codes). */
   cancelAllTestOrders(): void {
     if (this.cancellingTests()) return;
     if (!confirm('Cancel every open test order? Delivered orders are left alone. Customers of these orders get the usual cancel message.')) return;
