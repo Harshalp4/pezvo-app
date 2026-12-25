@@ -118,4 +118,34 @@ public record SourcesReportDto(
     WeeklyChartDto Weekly,
     List<SalespersonRowDto> Salespeople,
     List<HeardFromRowDto> HeardFrom,
-    List<MethodCountDto> Methods);
+    List<MethodCountDto> Methods,
+    ReferralInsightsDto Referrals);
+
+// ── Sources report: Refer & Earn ────────────────────────────────────────────
+
+/// <summary>
+/// Referrals created in the range (a friend signed up with a code). Friends'
+/// orders count up to now; revenue = delivered or paid, after discounts,
+/// cancelled and test orders excluded (same as the channel rows).
+/// </summary>
+public record ReferralInsightsDto(
+    int Signups,
+    int FirstOrders,
+    int RepeatCustomers,
+    decimal Revenue,
+    int CoinsToReferrers,
+    int CoinsToFriends,
+    int Rewarded,
+    int AwaitingCheck,
+    int Rejected,
+    List<TopReferrerDto> TopReferrers);
+
+public record TopReferrerDto(
+    Guid CustomerId,
+    string? Name,
+    string? Phone,
+    string? ReferralCode,
+    int Signups,
+    int FirstOrders,
+    decimal Revenue,
+    int CoinsEarned);

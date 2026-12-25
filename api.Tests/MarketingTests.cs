@@ -473,4 +473,105 @@ public class MarketingServiceTests
         Assert.Equal("Poster or leaflet", a.HeardFrom);
         Assert.Equal(ch.Slug, a.InstallCampaign);
     }
+
+    // ── Sources report: Refer & Earn ────────────────────────────────────────
+
+    private async Task ReferralAsync(User referrer, User friend, DateTime at, ReferralStatus status = ReferralStatus.Pending, int coins = 0)
+    {
+        await using var db = _pg.NewContext();
+        db.Referrals.Add(new Referral
+        {
+            Id = Guid.NewGuid(), ReferrerUserId = referrer.Id, ReferredUserId = friend.Id, ReferralCode = referrer.ReferralCode,
+            Status = status, CoinsEarned = coins, CreatedAt = at,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Referral_insights_count_friends_orders_coins_and_top_referrers()
+    {
+        var from = new DateOnly(2033, 3, 1);
+        var to = new DateOnly(2033, 3, 31);
+        var inRange = new DateTime(2033, 3, 10, 6, 0, 0, DateTimeKind.Utc);
+        var now = new DateTime(2033, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var a = await UserAsync(inRange.AddDays(-60), u => u.Name = "Asha Referrer");
+        var b = await UserAsync(inRange.AddDays(-60), u => u.Name = "Bina Referrer");
+
+        // A: three friends.
+        var f1 = await UserAsync(inRange);
+        await ReferralAsync(a, f1, inRange, ReferralStatus.Completed, 500);
+        await OrderAsync(f1.Id, 400m, at: inRange.AddDays(1));
+        await OrderAsync(f1.Id, 600m, at: inRange.AddDays(20));
+        await OrderAsync(f1.Id, 999m, OrderStatus.Cancelled, at: inRange.AddDays(2)); // cancelled: ignored
+        var testOrder = await OrderAsync(f1.Id, 5000m, at: inRange.AddDays(3));       // test order: ignored
+        await using (var db = _pg.NewContext())
+            await db.Orders.Where(o => o.Id == testOrder.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.IsTest, true));
+
+        var f2 = await UserAsync(inRange);
+        await ReferralAsync(a, f2, inRange, ReferralStatus.AwaitingCheck);
+        await OrderAsync(f2.Id, 250m, OrderStatus.InProcess, at: inRange.AddDays(1)); // first order, no revenue yet
+
+        // 1 Mar 00:30 IST = 28 Feb 19:00 UTC: inside the IST range.
+        var f3 = await UserAsync(inRange);
+        await ReferralAsync(a, f3, new DateTime(2033, 2, 28, 19, 0, 0, DateTimeKind.Utc), ReferralStatus.Rejected);
+
+        // B: one paid (not yet delivered) friend, one with only a test order.
+        var g1 = await UserAsync(inRange);
+        await ReferralAsync(b, g1, inRange);
+        var paid = await OrderAsync(g1.Id, 300m, OrderStatus.InProcess, at: inRange.AddDays(1));
+        var g2 = await UserAsync(inRange);
+        await ReferralAsync(b, g2, inRange);
+        var g2Test = await OrderAsync(g2.Id, 700m, at: inRange.AddDays(1));
+        await using (var db = _pg.NewContext())
+        {
+            await db.Orders.Where(o => o.Id == paid.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.PaymentStatus, PaymentStatus.Captured));
+            await db.Orders.Where(o => o.Id == g2Test.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.IsTest, true));
+        }
+
+        // Left out: test friend, test referrer, outside the range (1 Apr 01:30 IST).
+        var testFriend = await UserAsync(inRange, u => u.IsTestCustomer = true);
+        await ReferralAsync(a, testFriend, inRange, ReferralStatus.Completed, 500);
+        await OrderAsync(testFriend.Id, 800m, at: inRange.AddDays(1));
+        var testReferrer = await UserAsync(inRange.AddDays(-60), u => u.IsTestCustomer = true);
+        var t1 = await UserAsync(inRange);
+        await ReferralAsync(testReferrer, t1, inRange);
+        var late = await UserAsync(inRange);
+        await ReferralAsync(a, late, new DateTime(2033, 3, 31, 20, 0, 0, DateTimeKind.Utc));
+        await OrderAsync(late.Id, 900m, at: inRange.AddDays(25));
+
+        var r = await Svc().GetReferralInsightsAsync(from, to, now);
+
+        Assert.Equal(5, r.Signups);           // f1 f2 f3 g1 g2
+        Assert.Equal(3, r.FirstOrders);       // f1 f2 g1
+        Assert.Equal(1, r.RepeatCustomers);   // f1
+        Assert.Equal(1300m, r.Revenue);       // f1 400 + 600, g1 paid 300
+        Assert.Equal((500, 500), (r.CoinsToReferrers, r.CoinsToFriends));
+        Assert.Equal((1, 1, 1), (r.Rewarded, r.AwaitingCheck, r.Rejected));
+
+        Assert.Equal(2, r.TopReferrers.Count);
+        var top = r.TopReferrers[0];
+        Assert.Equal((a.Id, "Asha Referrer", a.ReferralCode), (top.CustomerId, top.Name, top.ReferralCode));
+        Assert.Equal((3, 2, 1000m, 500), (top.Signups, top.FirstOrders, top.Revenue, top.CoinsEarned));
+        Assert.NotEqual(a.Phone, top.Phone);  // masked by default
+        var second = r.TopReferrers[1];
+        Assert.Equal((b.Id, 2, 1, 300m, 0), (second.CustomerId, second.Signups, second.FirstOrders, second.Revenue, second.CoinsEarned));
+
+        var full = await Svc().GetReferralInsightsAsync(from, to, now, showFullPhone: true);
+        Assert.Equal(a.Phone, full.TopReferrers[0].Phone);
+
+        // The Sources report carries the same block.
+        var report = await Svc().GetSourcesReportAsync(from, to, now);
+        Assert.Equal(5, report.Referrals.Signups);
+        Assert.Equal(1300m, report.Referrals.Revenue);
+    }
+
+    [Fact]
+    public async Task Referral_insights_with_no_referrals_are_empty()
+    {
+        var r = await Svc().GetReferralInsightsAsync(new DateOnly(2035, 5, 7), new DateOnly(2035, 5, 13), new DateTime(2035, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Equal(0, r.Signups);
+        Assert.Equal(0m, r.Revenue);
+        Assert.Empty(r.TopReferrers);
+    }
 }

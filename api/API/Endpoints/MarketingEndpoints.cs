@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.API.Extensions;
 using Pezvo.API.API.Filters;
+using Pezvo.API.Application.Authorization;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Marketing;
 using Pezvo.API.Application.Services.Marketing;
@@ -248,11 +249,15 @@ public static class MarketingEndpoints
         });
 
         // ── Sources report ─────────────────────────────────────────────────
-        group.MapGet("/sources", async (string? from, string? to, MarketingService marketing) =>
+        // Refer & Earn top referrers: full phone numbers only for staff who can
+        // manage customers (same rule as Admin → Referrals).
+        group.MapGet("/sources", async (string? from, string? to, ClaimsPrincipal user, MarketingService marketing) =>
         {
             var range = ParseRange(from, to);
             if (range == null) return Results.BadRequest(ApiResponse.Fail("Dates must look like 2026-12-01"));
-            var report = await marketing.GetSourcesReportAsync(range.Value.From, range.Value.To, DateTime.UtcNow);
+            var perms = user.FindAll("perm").Select(c => c.Value).ToHashSet();
+            var full = perms.Contains(Permissions.Wildcard) || perms.Contains("customers.manage");
+            var report = await marketing.GetSourcesReportAsync(range.Value.From, range.Value.To, DateTime.UtcNow, full);
             return Results.Ok(ApiResponse<SourcesReportDto>.Ok(report));
         });
 

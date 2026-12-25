@@ -2,6 +2,7 @@ namespace Pezvo.API.Application.Services.Marketing;
 
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Marketing;
+using Pezvo.API.Application.Services;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 using Pezvo.API.Infrastructure.Data;
@@ -326,7 +327,7 @@ public class MarketingService
     /// <paramref name="to"/> (IST days, inclusive). Their orders count up to now.
     /// Clicks, installs and spend are the activity inside the range.
     /// </summary>
-    public async Task<SourcesReportDto> GetSourcesReportAsync(DateOnly from, DateOnly to, DateTime nowUtc)
+    public async Task<SourcesReportDto> GetSourcesReportAsync(DateOnly from, DateOnly to, DateTime nowUtc, bool showFullPhone = false)
     {
         if (to < from) (from, to) = (to, from);
         var fromUtc = IstDayStartUtc(from);
@@ -471,6 +472,73 @@ public class MarketingService
             from.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd"), channels.Count > 0,
             ordered, byType, totals.ToDto(),
             new WeeklyChartDto(weeks.Select(w => w.ToString("yyyy-MM-dd")).ToList(), series),
-            salespeople, heard, methods);
+            salespeople, heard, methods,
+            await GetReferralInsightsAsync(from, to, nowUtc, showFullPhone));
+    }
+
+    /// <summary>
+    /// Refer &amp; Earn for the Sources page: referrals created between
+    /// <paramref name="from"/> and <paramref name="to"/> (IST days, inclusive).
+    /// Test customers (either side) and test orders are left out; friends'
+    /// orders count up to now, revenue as in the channel rows.
+    /// </summary>
+    public async Task<ReferralInsightsDto> GetReferralInsightsAsync(DateOnly from, DateOnly to, DateTime nowUtc, bool showFullPhone = false)
+    {
+        if (to < from) (from, to) = (to, from);
+        var fromUtc = IstDayStartUtc(from);
+        var toUtc = IstDayStartUtc(to.AddDays(1));
+
+        var referrals = await _db.Referrals.AsNoTracking()
+            .Where(r => r.CreatedAt >= fromUtc && r.CreatedAt < toUtc
+                && !r.ReferredUser.IsTestCustomer && !r.ReferredUser.IsDeleted
+                && !r.ReferrerUser.IsTestCustomer)
+            .Select(r => new
+            {
+                r.ReferrerUserId, r.ReferredUserId, r.Status, r.CoinsEarned,
+                ReferrerName = r.ReferrerUser.Name, ReferrerPhone = r.ReferrerUser.Phone,
+                ReferrerCode = r.ReferrerUser.ReferralCode, r.ReferralCode,
+            })
+            .ToListAsync();
+
+        var friendIds = referrals.Select(r => r.ReferredUserId).Distinct().ToList();
+        var orders = await _db.Orders.AsNoTracking()
+            .Where(o => friendIds.Contains(o.UserId) && o.Status != OrderStatus.Cancelled && !o.IsTest && o.CreatedAt <= nowUtc)
+            .Select(o => new { o.UserId, o.Status, o.PaymentStatus, o.TotalAmount })
+            .ToListAsync();
+        var perFriend = orders.GroupBy(o => o.UserId).ToDictionary(g => g.Key, g => (
+            Count: g.Count(),
+            Revenue: g.Where(o => o.Status == OrderStatus.Delivered || o.PaymentStatus == PaymentStatus.Captured).Sum(o => o.TotalAmount)));
+
+        (int Count, decimal Revenue) Stats(Guid friend) => perFriend.TryGetValue(friend, out var s) ? s : (0, 0m);
+
+        // Both sides get the same reward when it's paid (ReferralService.PayAsync);
+        // CoinsEarned holds one side's amount.
+        var paidCoins = referrals.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.CoinsEarned);
+
+        var top = referrals.GroupBy(r => r.ReferrerUserId).Select(g =>
+        {
+            var first = g.First();
+            return new TopReferrerDto(
+                g.Key, first.ReferrerName,
+                showFullPhone ? first.ReferrerPhone : ReferralService.MaskPhone(first.ReferrerPhone),
+                string.IsNullOrWhiteSpace(first.ReferrerCode) ? first.ReferralCode : first.ReferrerCode,
+                g.Count(),
+                g.Count(r => Stats(r.ReferredUserId).Count >= 1),
+                g.Sum(r => Stats(r.ReferredUserId).Revenue),
+                g.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.CoinsEarned));
+        })
+        .OrderByDescending(t => t.FirstOrders).ThenByDescending(t => t.Signups).ThenBy(t => t.Name)
+        .Take(20).ToList();
+
+        return new ReferralInsightsDto(
+            referrals.Count,
+            referrals.Count(r => Stats(r.ReferredUserId).Count >= 1),
+            referrals.Count(r => Stats(r.ReferredUserId).Count >= 2),
+            referrals.Sum(r => Stats(r.ReferredUserId).Revenue),
+            paidCoins, paidCoins,
+            referrals.Count(r => r.Status == ReferralStatus.Completed),
+            referrals.Count(r => r.Status == ReferralStatus.AwaitingCheck),
+            referrals.Count(r => r.Status == ReferralStatus.Rejected),
+            top);
     }
 }

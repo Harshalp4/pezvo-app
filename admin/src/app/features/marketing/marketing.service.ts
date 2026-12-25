@@ -67,6 +67,32 @@ export interface SourcesReport {
   salespeople: { channelId: string; name: string; salespersonName: string | null; isActive: boolean; clicks: number; signups: number; firstOrders: number; repeatCustomers: number; revenue: number }[];
   heardFrom: { answer: string; count: number; alsoTracked: number }[];
   methods: { method: string; label: string; count: number }[];
+  referrals: ReferralInsights;
+}
+
+/** Refer & Earn: referrals created in the range; friends' orders up to today. */
+export interface ReferralInsights {
+  signups: number;
+  firstOrders: number;
+  repeatCustomers: number;
+  revenue: number;
+  coinsToReferrers: number;
+  coinsToFriends: number;
+  rewarded: number;
+  awaitingCheck: number;
+  rejected: number;
+  topReferrers: TopReferrer[];
+}
+
+export interface TopReferrer {
+  customerId: string;
+  name: string | null;
+  phone: string | null;
+  referralCode: string | null;
+  signups: number;
+  firstOrders: number;
+  revenue: number;
+  coinsEarned: number;
 }
 
 @Injectable({ providedIn: 'root' })

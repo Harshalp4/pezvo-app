@@ -200,6 +200,56 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
             </ul>
           </section>
         </div>
+
+        <section class="card" aria-labelledby="refer-h">
+          <h2 id="refer-h">Refer &amp; Earn</h2>
+          @if (x.referrals; as rf) {
+            @if (rf.signups > 0) {
+              <div class="tiles inner" aria-label="Refer and Earn totals">
+                <div class="tile"><span class="k">Friends who signed up</span><span class="v">{{ rf.signups | number }}</span></div>
+                <div class="tile"><span class="k">Placed a first order</span><span class="v">{{ rf.firstOrders | number }}</span></div>
+                <div class="tile"><span class="k">Ordered 2+ times</span><span class="v">{{ rf.repeatCustomers | number }}</span></div>
+                <div class="tile"><span class="k">Revenue from friends</span><span class="v">₹{{ rf.revenue | number: '1.0-0' }}</span></div>
+                <div class="tile">
+                  <span class="k">Coins given</span><span class="v">{{ rf.coinsToReferrers + rf.coinsToFriends | number }}</span>
+                  <span class="muted">{{ rf.coinsToReferrers | number }} to referrers · {{ rf.coinsToFriends | number }} to friends</span>
+                </div>
+              </div>
+              <p class="muted status">
+                {{ rf.rewarded }} rewarded · {{ rf.awaitingCheck }} waiting for a check · {{ rf.rejected }} rejected
+              </p>
+
+              <h3>Top referrers</h3>
+              <div class="scroll">
+                <table>
+                  <thead><tr><th>#</th><th>Referrer</th><th>Phone</th><th>Code</th><th class="num">Signups</th><th class="num">First orders</th><th class="num">Revenue from friends</th><th class="num">Coins earned</th></tr></thead>
+                  <tbody>
+                    @for (t of rf.topReferrers; track t.customerId; let i = $index) {
+                      <tr>
+                        <td>{{ i + 1 }}</td>
+                        <td><a [routerLink]="['/customers', t.customerId]">{{ t.name || 'Unnamed customer' }}</a></td>
+                        <td class="nowrap">{{ t.phone || '—' }}</td>
+                        <td><code>{{ t.referralCode || '—' }}</code></td>
+                        <td class="num">{{ t.signups }}</td>
+                        <td class="num">{{ t.firstOrders }}</td>
+                        <td class="num">₹{{ t.revenue | number: '1.0-0' }}</td>
+                        <td class="num">{{ t.coinsEarned | number }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="basis">
+                Friends who signed up with a referral code in this range (test customers left out). Their orders count up to
+                today; revenue = delivered or paid orders after discounts, cancelled and test orders excluded. Coins are paid to
+                both sides once the friend’s first order is delivered (and checked, if checks are on). Top 20 referrers, most
+                friends with a first order first.
+              </p>
+            } @else {
+              <p class="muted">No referrals in this range yet. Customers share their code from Refer &amp; Earn in the app.</p>
+            }
+          }
+        </section>
       }
     </div>
   `,
@@ -249,6 +299,10 @@ function addDays(d: Date, n: number): Date { return new Date(d.getTime() + n * 8
     .legend { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
     .legend li { display: flex; align-items: center; gap: 6px; }
     .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+    .tiles.inner { margin-bottom: 8px; }
+    .status { margin: 0 0 4px; }
+    .nowrap { white-space: nowrap; }
+    code { font-size: 12.5px; background: var(--soft); padding: 2px 6px; border-radius: 6px; }
     .two { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
     .list { list-style: none; margin: 0; padding: 0; }
     .list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed #eef0f2; font-size: 13.5px; }
