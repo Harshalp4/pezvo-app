@@ -31,6 +31,14 @@ public static class ConfigEndpoints
             configs["coin_value_rupees"] = (1.0 / coinsPerRupee)
                 .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+            // Every reward is Pezvo Cash now: coins are neither earned nor
+            // spent, so older app versions see 0 here and hide coin offers.
+            configs["coin_earn_percent"] = "0";
+            configs["coins_earned_percent"] = "0";
+            configs["max_coin_redemption_percent"] = "0";
+            foreach (var (key, value) in PublicConfigPolicy.RewardDefaults)
+                if (!configs.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v)) configs[key] = value;
+
             // Admin-uploaded brand logo: a stable path on this API, never the
             // private storage link. Absent = use the logo built into the app.
             var brandRows = await db.AppConfigs.AsNoTracking()

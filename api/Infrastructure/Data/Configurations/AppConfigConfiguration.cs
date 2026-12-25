@@ -18,19 +18,19 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
 
         var ts = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         builder.HasData(
-            Cfg("coin_value_rupees", "0.1", "decimal", "Rupees per coin (10 coins = ₹1)", ts),
+            Cfg("coin_value_rupees", "0.1", "decimal", "Legacy (coins retired): rupees per coin", ts),
             Cfg("student_discount_percent", "20", "int", "Student discount percentage", ts),
             Cfg("express_charge", "30", "decimal", "Express delivery flat fee ₹", ts),
             Cfg("delivery_hours_standard", "48", "int", "Standard delivery hours", ts),
             Cfg("delivery_hours_specialty", "72", "int", "Specialty (shoes/bags) delivery hours", ts),
             Cfg("delivery_hours_express", "24", "int", "Express delivery hours", ts),
-            Cfg("referral_bonus_coins", "500", "int", "Coins awarded per referral (both sides, after the first delivered order)", ts),
+            Cfg("referral_bonus_coins", "500", "int", "Legacy (coins retired): see referral_reward_rupees", ts),
             Cfg("referral_requires_review", "true", "bool", "Check the friend's mobile number in admin before paying the referral reward", ts),
-            Cfg("coins_earned_percent", "5", "int", "Percent of order earned as coins", ts),
+            Cfg("coins_earned_percent", "5", "int", "Legacy (coins retired): see cashback_percent", ts),
             Cfg("min_order_items", "3", "int", "Minimum garments per order", ts),
-            Cfg("loyalty_gold_threshold", "500", "int", "Coins needed for Gold tier", ts),
-            Cfg("loyalty_platinum_threshold", "1500", "int", "Coins needed for Platinum tier", ts),
-            Cfg("loyalty_diamond_threshold", "3000", "int", "Coins needed for Diamond tier", ts),
+            Cfg("loyalty_gold_threshold", "500", "int", "Legacy (tiers removed)", ts),
+            Cfg("loyalty_platinum_threshold", "1500", "int", "Legacy (tiers removed)", ts),
+            Cfg("loyalty_diamond_threshold", "3000", "int", "Legacy (tiers removed)", ts),
             Cfg("service_areas", "[\"Mahape\",\"Vashi\",\"Nerul\",\"Belapur\",\"Kharghar\",\"Panvel\"]", "json", "Active service areas", ts),
             Cfg("ai_tip_morning", "Start your day fresh! Schedule a pickup for your laundry and enjoy clean clothes by evening.", "string", "Morning AI tip", ts),
             Cfg("ai_tip_afternoon", "Don't let laundry pile up. Quick tip: Sort darks and lights before pickup for best results.", "string", "Afternoon AI tip", ts),
@@ -44,15 +44,15 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             Cfg("how_it_works", "[{\"step\":\"STEP 1\",\"emoji\":\"\uD83D\uDCF1\",\"label\":\"Schedule\"},{\"step\":\"STEP 2\",\"emoji\":\"\uD83E\uDDFA\",\"label\":\"We Clean\"},{\"step\":\"STEP 3\",\"emoji\":\"\uD83D\uDE9A\",\"label\":\"Delivered!\"}]", "json", "How it works steps on home screen", ts),
 
             // ── Refer Config ──
-            Cfg("refer_title", "Refer & Earn \u20B950", "string", "Referral banner title", ts),
-            Cfg("refer_subtitle", "You and your friend each get \u20B950 in coins after their first delivery", "string", "Referral banner subtitle", ts),
-            Cfg("refer_share_text", "Hey! I use Pezvo for laundry \u2014 it's amazing! \uD83D\uDC55\u2728\n\nGet fresh laundry delivered to your door.\nUse my referral code and we both get \u20B950 off!\n\nCode: {code}", "string", "Referral share message ({code} replaced at runtime)", ts),
+            Cfg("refer_title", "Refer & Earn \u20B9100", "string", "Referral banner title", ts),
+            Cfg("refer_subtitle", "Get \u20B9100 Pezvo Cash when your friend's first order of \u20B9299+ is delivered", "string", "Referral banner subtitle", ts),
+            Cfg("refer_share_text", "Hey! I use Pezvo for laundry \u2014 it's amazing! \uD83D\uDC55\u2728\n\nGet fresh laundry delivered to your door.\nSign up with my code and get welcome money for your first order.\n\nCode: {code}", "string", "Referral share message ({code} replaced at runtime)", ts),
 
             // ── Spin Wheel Segments ──
             Cfg("spin_segments", "[{\"label\":\"10% OFF\",\"color\":\"#10B981\",\"type\":\"PercentDiscount\",\"value\":10,\"weight\":10},{\"label\":\"Try Again\",\"color\":\"#6B7280\",\"type\":\"BetterLuck\",\"value\":0,\"weight\":24},{\"label\":\"15% OFF\",\"color\":\"#8B5CF6\",\"type\":\"PercentDiscount\",\"value\":15,\"weight\":8},{\"label\":\"5% OFF\",\"color\":\"#EF4444\",\"type\":\"PercentDiscount\",\"value\":5,\"weight\":7},{\"label\":\"Try Again\",\"color\":\"#9CA3AF\",\"type\":\"BetterLuck\",\"value\":0,\"weight\":24},{\"label\":\"25% OFF\",\"color\":\"#F59E0B\",\"type\":\"PercentDiscount\",\"value\":25,\"weight\":4},{\"label\":\"20% OFF\",\"color\":\"#3B82F6\",\"type\":\"PercentDiscount\",\"value\":20,\"weight\":5},{\"label\":\"Try Again\",\"color\":\"#6B7280\",\"type\":\"BetterLuck\",\"value\":0,\"weight\":18}]", "json", "Spin wheel segment config (label, color, type, value, weight)", ts),
 
             // ── Streak Rewards ──
-            Cfg("streak_rewards", "[5,5,10,10,15,20,50]", "json", "Daily streak coin rewards (day 1-7, repeats)", ts),
+            Cfg("streak_rewards", "[5,5,10,10,15,20,50]", "json", "Legacy (coins retired): see streak_rewards_rupees", ts),
 
             // ── Order Milestones ──
             Cfg("order_milestones", "[{\"count\":1,\"name\":\"Welcome\",\"reward\":\"5% OFF\"},{\"count\":3,\"name\":\"Regular\",\"reward\":\"10% OFF\"},{\"count\":5,\"name\":\"Loyal\",\"reward\":\"15% OFF\"},{\"count\":10,\"name\":\"Super Fan\",\"reward\":\"20% OFF\"},{\"count\":25,\"name\":\"Platinum\",\"reward\":\"Free Pickup\"},{\"count\":50,\"name\":\"Legend\",\"reward\":\"25% OFF\"}]", "json", "Order milestone config", ts),
@@ -109,8 +109,8 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             Cfg("customer_nudge_send_hour_end", "20", "int", "Latest local hour (24h, exclusive) to send nudges", ts),
             Cfg("customer_nudge_tz_offset_min", "330", "int", "Local timezone offset in minutes (IST = 330)", ts),
             Cfg("customer_nudge_title", "We miss you at Pezvo 👕", "string", "Win-back notification title", ts),
-            Cfg("golden_hour_enabled", "true", "bool", "Mark one pickup slot per day as Golden Hour (bonus coins)", ts),
-            Cfg("golden_hour_coins", "20", "int", "Bonus coins awarded on delivery for a Golden Hour pickup", ts),
+            Cfg("golden_hour_enabled", "true", "bool", "Mark one pickup slot per day as Golden Hour (bonus Pezvo Cash)", ts),
+            Cfg("golden_hour_coins", "20", "int", "Legacy (coins retired): see golden_hour_rupees", ts),
 
             // ── Customer app extras (public; edited in admin Settings) ──
             Cfg("savings_jar_enabled", "true", "bool", "Show the savings jar on the customer app", ts),
@@ -125,6 +125,26 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             Cfg("care_promise_text", "Every item checked, cleaned with care and returned on time. Not happy? Free re-clean.", "string", "Care promise text", ts),
             Cfg("gift_cards_enabled", "false", "bool", "Allow customers to redeem gift cards into their wallet", ts),
             Cfg("wallet_coupon_exclusive", "true", "bool", "Coupon OR wallet on one order: an order with a coupon/promo does not use the wallet", ts),
+            // ── Rewards in rupees (Pezvo Cash) — admin Settings → Rewards (₹) ──
+            Cfg("cashback_percent", "1", "decimal", "Cashback in Pezvo Cash, % of what the customer paid on a delivered order (0 = off)", ts),
+            Cfg("wallet_max_rupees_per_order", "75", "decimal", "Most Pezvo Cash one order can use, ₹ (0 = no ₹ limit)", ts),
+            Cfg("wallet_max_percent_per_order", "0", "decimal", "Most Pezvo Cash one order can use, % of items (0 = no % limit)", ts),
+            Cfg("welcome_wallet_amount", "300", "decimal", "Welcome money for new customers, ₹ (0 = off)", ts),
+            Cfg("welcome_wallet_expiry_days", "90", "int", "Welcome money expires after N days (0 = never)", ts),
+            Cfg("referral_reward_rupees", "100", "decimal", "Refer & earn: ₹ for the person who shared the code", ts),
+            Cfg("referral_friend_reward_rupees", "0", "decimal", "Refer & earn: ₹ for the friend who joined (0 = none; they get welcome money)", ts),
+            Cfg("referral_min_order_rupees", "299", "decimal", "Refer & earn: friend's order must be at least ₹ (after discounts, before Pezvo Cash)", ts),
+            Cfg("referral_credit_on", "delivered", "string", "Refer & earn: release the reward when the qualifying order is delivered or placed", ts),
+            Cfg("referral_reminder_days", "7", "int", "Remind the referrer when the friend hasn't ordered after N days (0 = off)", ts),
+            Cfg("golden_hour_rupees", "10", "int", "Golden hour bonus in Pezvo Cash, ₹ (0 = off)", ts),
+            Cfg("streak_rewards_rupees", "[1,1,2,2,3,5,10]", "json", "Daily check-in Pezvo Cash, ₹ per day (day 1..N, last repeats)", ts),
+            Cfg("games_enabled", "true", "bool", "Games on/off", ts),
+            Cfg("game_max_rupees_per_play", "2", "int", "Most Pezvo Cash one game play can win, ₹", ts),
+            Cfg("game_max_rupees_per_day", "5", "int", "Most Pezvo Cash games can win per customer per day, ₹ (all games)", ts),
+            Cfg("game_max_plays_per_day", "3", "int", "Plays per game per day", ts),
+            Cfg("scratch_prizes", Application.Services.Rewards.RewardConfig.DefaultScratchPrizes, "json", "Delivery scratch card prizes: type (WalletCredit/FlatDiscount/PercentDiscount/FreeDelivery/BetterLuck), value, weight", ts),
+            Cfg("coin_conversion_rate", "10", "int", "Coins per ₹1 when converting old coins to Pezvo Cash", ts),
+            Cfg("coin_conversion_message", Application.Services.Rewards.RewardConfig.DefaultConversionMessage, "string", "Notification after converting coins ({coins}, {rupees})", ts),
             Cfg("customer_nudge_body", "Hi {name}, ready for fresh laundry without the laundry day? Book your usual in a tap.", "string", "Win-back notification body ({name} replaced at runtime)", ts)
         );
     }

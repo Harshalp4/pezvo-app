@@ -37,6 +37,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.PickupPhotosBlobFolder).HasMaxLength(200);
         builder.Property(o => o.AdminDiscount).HasPrecision(10, 2);
         builder.Property(o => o.WalletDiscount).HasPrecision(10, 2);
+        builder.Property(o => o.GoldenHourRupees).HasPrecision(10, 2);
+        builder.Property(o => o.CashbackAmount).HasPrecision(10, 2);
         builder.Property(o => o.FacilityNotes).HasMaxLength(1000);
         builder.Property(o => o.RiderPickupNotes).HasMaxLength(1000);
         builder.Property(o => o.CareLevelCode).HasMaxLength(20);

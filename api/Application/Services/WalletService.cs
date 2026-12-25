@@ -72,16 +72,14 @@ public class WalletService : IWalletService
         if (coins > user.CoinBalance)
             return Result<WalletDto>.Failure("You don't have that many coins.");
 
-        // Same rate the app shows and checkout uses: coins_per_rupee
-        // (default 10 coins = ₹1, i.e. ₹0.1 per coin).
-        var cprRaw = await _db.AppConfigs
-            .Where(c => c.Key == "coins_per_rupee" && c.IsActive)
-            .Select(c => c.Value)
-            .FirstOrDefaultAsync();
-        var coinsPerRupee = int.TryParse(cprRaw, out var cpr) && cpr > 0 ? cpr : 10;
-        var rupees = Math.Round((decimal)coins / coinsPerRupee, 2, MidpointRounding.ToZero);
+        // Same rate as the admin "convert all coins" run (coin_conversion_rate,
+        // default 10 coins = ₹1), whole rupees only.
+        var rules = await Rewards.RewardConfig.LoadAsync(_db);
+        var rupees = Rewards.RewardConfig.CoinsToRupees(coins, rules.CoinConversionRate);
         if (rupees <= 0)
             return Result<WalletDto>.Failure("Not enough coins to convert.");
+        // Only the coins that make whole rupees are taken.
+        coins = (int)(rupees * rules.CoinConversionRate);
 
         user.CoinBalance -= coins;
         _db.CoinsLedgers.Add(new CoinsLedger
@@ -90,10 +88,10 @@ public class WalletService : IWalletService
             UserId = userId,
             Amount = -coins,
             Type = CoinsType.Redeemed,
-            Description = $"Converted to wallet · ₹{rupees:0.##}",
+            Description = $"Converted to Pezvo Cash · ₹{rupees:0}",
         });
         await AddTransactionAsync(userId, rupees, WalletTxnType.CoinsConverted,
-            $"Converted {coins} coins");
+            $"{coins} coins converted to Pezvo Cash");
 
         await _db.SaveChangesAsync();
         return await GetWalletAsync(userId);
@@ -173,7 +171,7 @@ public class WalletService : IWalletService
         await ExpireWelcomeIfDueAsync(order.UserId);
         // One offer per order (admin: wallet_coupon_exclusive, default on): an
         // order that carries a coupon, promo code or student discount doesn't
-        // take wallet money. Coins are earned money and may still be used.
+        // take Pezvo Cash.
         var hasOffer = order.CouponId != null || order.PromoCodeId != null || order.StudentDiscount > 0;
         var useWallet = order.WalletRequested && !(hasOffer && await WalletCouponExclusiveAsync());
         if (useWallet)
@@ -181,8 +179,9 @@ public class WalletService : IWalletService
             var user = await _db.Users.FindAsync(order.UserId);
             var available = (user?.WalletBalance ?? 0m) + held;
             target = Math.Max(0m, Math.Min(available, payable));
-            // Per-order limit (admin): e.g. 20% of the items total, max ₹75,
-            // so the welcome money spreads over several orders.
+            // Per-order limit (admin): flat ₹75 by default
+            // (wallet_max_rupees_per_order), optionally also a % of the items
+            // total (wallet_max_percent_per_order, 0 = off).
             var cap = await MaxWalletForOrderAsync(order.SubTotal);
             if (cap.HasValue) target = Math.Min(target, cap.Value);
             target = Math.Floor(target);
@@ -245,7 +244,7 @@ public class WalletService : IWalletService
         return new WalletRules(
             WelcomeAmount: dec("welcome_wallet_amount", 300),
             WelcomeExpiryDays: (int)dec("welcome_wallet_expiry_days", 90),
-            MaxPercentPerOrder: dec("wallet_max_percent_per_order", 20),
+            MaxPercentPerOrder: dec("wallet_max_percent_per_order", 0),
             MaxRupeesPerOrder: dec("wallet_max_rupees_per_order", 75));
     }
 

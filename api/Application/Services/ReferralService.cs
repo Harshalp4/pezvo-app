@@ -4,16 +4,36 @@ using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Referral;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services.Rewards;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 
+/// <summary>
+/// Refer &amp; earn in rupees (Pezvo Cash). The person who shares the code gets
+/// referral_reward_rupees (friend: referral_friend_reward_rupees, default 0).
+/// The reward is ON HOLD from the moment the friend joins with the code, and
+/// becomes payable when the friend has a non-test, non-cancelled order whose
+/// bill after discounts (before Pezvo Cash) is at least
+/// referral_min_order_rupees — when that order is delivered, or when it is
+/// placed (referral_credit_on). With referral_requires_review it then waits for
+/// an admin check before it is credited.
+/// </summary>
 public class ReferralService : IReferralService
 {
+    // Status values the customer app shows for each friend.
+    public const string StatusJoinedNoOrder = "joined_no_order";
+    public const string StatusOrderedBelowMin = "ordered_below_min";
+    public const string StatusOrderInProgress = "order_in_progress";
+    public const string StatusWaitingCheck = "waiting_check";
+    public const string StatusCredited = "credited";
+    public const string StatusRejected = "rejected";
+
     private readonly IRepository<User> _userRepo;
     private readonly IRepository<Referral> _referralRepo;
     private readonly IRepository<CoinsLedger> _coinsRepo;
     private readonly Infrastructure.Data.AppDbContext _dbContext;
     private readonly INotificationService _notifications;
+    private readonly IWalletService _wallet;
     private readonly ILogger<ReferralService> _logger;
 
     public ReferralService(
@@ -22,6 +42,7 @@ public class ReferralService : IReferralService
         IRepository<CoinsLedger> coinsRepo,
         Infrastructure.Data.AppDbContext dbContext,
         INotificationService notifications,
+        IWalletService wallet,
         ILogger<ReferralService> logger)
     {
         _userRepo = userRepo;
@@ -29,23 +50,37 @@ public class ReferralService : IReferralService
         _coinsRepo = coinsRepo;
         _dbContext = dbContext;
         _notifications = notifications;
+        _wallet = wallet;
         _logger = logger;
     }
+
+    /// <summary>The bill that counts for the minimum: after every discount, before Pezvo Cash.</summary>
+    public static decimal QualifyingAmount(Order o) => o.TotalAmount + o.WalletDiscount;
+
+    private static string Rs(decimal v) => "\u20B9" + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<Result<ReferralStatsDto>> GetReferralStatsAsync(Guid userId)
     {
         var user = await _userRepo.GetByIdAsync(userId);
         if (user == null) return Result<ReferralStatsDto>.NotFound("User not found");
 
-        var referrals = await _referralRepo.FindAsync(r => r.ReferrerUserId == userId);
-        var referralList = referrals.ToList();
-
+        var list = await _dbContext.Referrals.AsNoTracking().Where(r => r.ReferrerUserId == userId).ToListAsync();
+        var rules = await RewardConfig.LoadAsync(_dbContext);
         return Result<ReferralStatsDto>.Success(new ReferralStatsDto(
             user.ReferralCode,
-            referralList.Count,
-            referralList.Count(r => r.Status == ReferralStatus.Completed),
-            referralList.Sum(r => r.CoinsEarned)));
+            list.Count,
+            list.Count(r => r.Status == ReferralStatus.Completed),
+            list.Sum(r => r.CoinsEarned),
+            TotalEarnedRupees: list.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.RewardRupees),
+            OnHoldRupees: list.Where(IsOnHold).Sum(r => r.RewardRupees),
+            RewardRupees: rules.ReferralRewardRupees,
+            FriendRewardRupees: rules.ReferralFriendRewardRupees,
+            MinOrderRupees: rules.ReferralMinOrderRupees,
+            CreditOn: rules.ReferralCreditOn));
     }
+
+    private static bool IsOnHold(Referral r) =>
+        r.Status is ReferralStatus.Pending or ReferralStatus.AwaitingCheck;
 
     /// <summary>Codes are stored upper-case; friends often type or paste them
     /// in lower case or with spaces around them.</summary>
@@ -73,47 +108,213 @@ public class ReferralService : IReferralService
             r.ReferrerUserId == userId && r.ReferredUserId == referrer.Id);
         if (circular) return Result<bool>.Failure("You can't use the code of someone you referred");
 
+        // The amounts are fixed now, so what the referrer sees on hold is what
+        // they get even if the admin changes the setting later.
+        var rules = await RewardConfig.LoadAsync(_dbContext);
         await _referralRepo.AddAsync(new Referral
         {
             Id = Guid.NewGuid(),
             ReferrerUserId = referrer.Id,
             ReferredUserId = userId,
             ReferralCode = referralCode,
-            Status = ReferralStatus.Pending
+            Status = ReferralStatus.Pending,
+            RewardRupees = rules.ReferralRewardRupees,
+            FriendRewardRupees = rules.ReferralFriendRewardRupees,
         });
         await _referralRepo.SaveChangesAsync();
+
+        if (rules.ReferralRewardRupees > 0)
+        {
+            var friend = await _dbContext.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync();
+            await SafeNotifyAsync(referrer.Id, "Your friend joined Pezvo",
+                $"{FirstName(friend) ?? "Your friend"} joined with your code. {Rs(rules.ReferralRewardRupees)} is on hold for you " +
+                $"and comes to your Pezvo Cash after their first order of {Rs(rules.ReferralMinOrderRupees)} or more" +
+                (rules.CreditOnPlaced ? "." : " is delivered."));
+        }
         return Result<bool>.Success(true);
     }
 
     public async Task<Result<List<ReferralHistoryDto>>> GetReferralHistoryAsync(Guid userId)
     {
-        var referrals = await _referralRepo.Query()
+        var friends = await BuildFriendsAsync(userId);
+        var referrals = await _dbContext.Referrals.AsNoTracking()
             .Where(r => r.ReferrerUserId == userId)
             .Include(r => r.ReferredUser)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync();
+        var byId = friends.ToDictionary(f => f.Id);
 
-        var history = referrals.Select(r => new ReferralHistoryDto(
-            r.Id, r.ReferredUser.Name, r.Status.ToString(),
-            r.CoinsEarned, r.CreatedAt,
-            r.Status == ReferralStatus.Rejected ? r.RejectionReason : null)).ToList();
+        var history = referrals.Select(r =>
+        {
+            var f = byId[r.Id];
+            return new ReferralHistoryDto(
+                r.Id, r.ReferredUser.Name, r.Status.ToString(),
+                r.CoinsEarned, r.CreatedAt,
+                r.Status == ReferralStatus.Rejected ? r.RejectionReason : null,
+                RewardStatus: f.Status, RewardRupees: f.RewardRupees,
+                OrderAmount: f.OrderAmount, CreditedAt: f.CreditedAt);
+        }).ToList();
 
         return Result<List<ReferralHistoryDto>>.Success(history);
     }
 
+    public async Task<Result<ReferralFriendsDto>> GetFriendsAsync(Guid userId)
+    {
+        var user = await _dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<ReferralFriendsDto>.NotFound("User not found");
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        var friends = await BuildFriendsAsync(userId);
+        return Result<ReferralFriendsDto>.Success(new ReferralFriendsDto(
+            user.ReferralCode,
+            rules.ReferralRewardRupees,
+            rules.ReferralFriendRewardRupees,
+            rules.ReferralMinOrderRupees,
+            rules.ReferralCreditOn,
+            friends.Where(f => f.Status == StatusCredited).Sum(f => f.RewardRupees),
+            friends.Where(f => f.Status is not StatusCredited and not StatusRejected).Sum(f => f.RewardRupees),
+            friends));
+    }
+
+    /// <summary>Every friend of the referrer with the live status of their reward.</summary>
+    private async Task<List<ReferralFriendDto>> BuildFriendsAsync(Guid referrerId)
+    {
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        var referrals = await _dbContext.Referrals.AsNoTracking()
+            .Where(r => r.ReferrerUserId == referrerId)
+            .Include(r => r.ReferredUser)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+        var friendIds = referrals.Select(r => r.ReferredUserId).ToList();
+        var orders = await _dbContext.Orders.AsNoTracking()
+            .Where(o => friendIds.Contains(o.UserId) && !o.IsTest && o.Status != OrderStatus.Cancelled)
+            .Select(o => new { o.UserId, o.Status, o.TotalAmount, o.WalletDiscount, o.IsAwaitingCount })
+            .ToListAsync();
+
+        var result = new List<ReferralFriendDto>();
+        foreach (var r in referrals)
+        {
+            var mine = orders.Where(o => o.UserId == r.ReferredUserId && !o.IsAwaitingCount).ToList();
+            var best = mine.Count == 0 ? (decimal?)null : mine.Max(o => o.TotalAmount + o.WalletDiscount);
+            var anyOrder = orders.Any(o => o.UserId == r.ReferredUserId);
+            string status;
+            decimal? amount = null;
+            string text;
+            switch (r.Status)
+            {
+                case ReferralStatus.Completed:
+                    status = StatusCredited;
+                    text = $"{Rs(r.RewardRupees)} added to your Pezvo Cash";
+                    break;
+                case ReferralStatus.Rejected:
+                case ReferralStatus.Expired:
+                    status = StatusRejected;
+                    text = r.Status == ReferralStatus.Expired ? "Expired" : "Not rewarded";
+                    break;
+                case ReferralStatus.AwaitingCheck:
+                    status = StatusWaitingCheck;
+                    text = "Order done. We're checking it, then your reward is added.";
+                    break;
+                default:
+                    if (best.HasValue && best.Value >= rules.ReferralMinOrderRupees)
+                    {
+                        status = StatusOrderInProgress;
+                        amount = best;
+                        text = "Order placed. Your reward is added after delivery.";
+                    }
+                    else if (best.HasValue)
+                    {
+                        status = StatusOrderedBelowMin;
+                        amount = best;
+                        text = $"Ordered {Rs(best.Value)}. An order of {Rs(rules.ReferralMinOrderRupees)} or more releases your reward.";
+                    }
+                    else
+                    {
+                        status = StatusJoinedNoOrder;
+                        text = anyOrder ? "Order placed, bill not ready yet." : "No order placed yet by your friend.";
+                    }
+                    break;
+            }
+            result.Add(new ReferralFriendDto(
+                r.Id, FirstName(r.ReferredUser?.Name) ?? "Friend", r.CreatedAt, status, text,
+                r.RewardRupees, amount, r.CreditedAt ?? (r.Status == ReferralStatus.Completed ? r.UpdatedAt : null),
+                r.Status is ReferralStatus.Rejected or ReferralStatus.Expired ? r.RejectionReason ?? (r.Status == ReferralStatus.Expired ? "Expired" : null) : null));
+        }
+        return result;
+    }
+
     /// <summary>
-    /// The friend's first order was delivered. With referral_requires_review on
-    /// (the default) the referral moves to AwaitingCheck for an admin to check
-    /// the friend's mobile number; with it off both sides are paid right away.
-    /// Only Pending referrals move, so this runs at most once per friend.
+    /// A friend's order was delivered (orderId given) — kept for the delivery
+    /// hook and older callers. Without an order id the friend's best order is used.
     /// </summary>
     public async Task RewardReferralAsync(Guid referredUserId, Guid? orderId = null)
     {
-        var referral = await _referralRepo.FirstOrDefaultAsync(r =>
-            r.ReferredUserId == referredUserId && r.Status == ReferralStatus.Pending);
+        if (orderId is Guid id) { await OnFriendOrderAsync(referredUserId, id); return; }
+
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        var best = await _dbContext.Orders.AsNoTracking()
+            .Where(o => o.UserId == referredUserId && !o.IsTest && o.Status != OrderStatus.Cancelled
+                && o.TotalAmount + o.WalletDiscount >= rules.ReferralMinOrderRupees)
+            .OrderByDescending(o => o.Status == OrderStatus.Delivered)
+            .ThenBy(o => o.CreatedAt)
+            .Select(o => (Guid?)o.Id)
+            .FirstOrDefaultAsync();
+        if (best is Guid b) await OnFriendOrderAsync(referredUserId, b);
+    }
+
+    /// <summary>
+    /// Re-checks a friend's pending referral after one of their orders was
+    /// placed, re-priced, delivered or cancelled. Safe to call any number of times.
+    /// </summary>
+    public async Task OnFriendOrderAsync(Guid referredUserId, Guid orderId)
+    {
+        var referral = await _dbContext.Referrals.AsNoTracking().FirstOrDefaultAsync(r =>
+            r.ReferredUserId == referredUserId
+            && (r.Status == ReferralStatus.Pending || r.Status == ReferralStatus.AwaitingCheck));
         if (referral == null) return;
 
-        if (await RequiresReviewAsync())
+        var order = await _dbContext.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == referredUserId);
+        if (order == null) return;
+
+        // The order that sent the reward for a check was cancelled: back on hold.
+        if (order.Status == OrderStatus.Cancelled || order.IsTest)
+        {
+            if (referral.Status == ReferralStatus.AwaitingCheck && referral.FirstOrderId == orderId)
+            {
+                await _dbContext.Referrals
+                    .Where(r => r.Id == referral.Id && r.Status == ReferralStatus.AwaitingCheck && r.FirstOrderId == orderId)
+                    .ExecuteUpdateAsync(u => u
+                        .SetProperty(r => r.Status, ReferralStatus.Pending)
+                        .SetProperty(r => r.FirstOrderId, (Guid?)null)
+                        .SetProperty(r => r.AwaitingCheckSince, (DateTime?)null)
+                        .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
+                _logger.LogInformation("Referral {ReferralId} back on hold: order {OrderNumber} cancelled", referral.Id, order.OrderNumber);
+            }
+            return;
+        }
+        if (referral.Status != ReferralStatus.Pending) return;
+        if (order.IsAwaitingCount) return; // no bill yet: checked again when counted
+
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        if (QualifyingAmount(order) < rules.ReferralMinOrderRupees) return;
+
+        var payableNow = order.Status == OrderStatus.Delivered || rules.CreditOnPlaced;
+        if (!payableNow)
+        {
+            // Qualifying order placed, credit after delivery: tell the referrer once.
+            var now = DateTime.UtcNow;
+            var first = await _dbContext.Referrals
+                .Where(r => r.Id == referral.Id && r.QualifyingNotifiedAt == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(r => r.QualifyingNotifiedAt, now));
+            if (first > 0 && referral.RewardRupees > 0)
+            {
+                var friend = await FriendNameAsync(referredUserId);
+                await SafeNotifyAsync(referral.ReferrerUserId, "Your friend placed an order",
+                    $"{friend ?? "Your friend"} placed an order. Your {Rs(referral.RewardRupees)} comes to your Pezvo Cash after it is delivered.");
+            }
+            return;
+        }
+
+        if (rules.ReferralRequiresReview)
         {
             var now = DateTime.UtcNow;
             var moved = await _dbContext.Referrals
@@ -123,22 +324,14 @@ public class ReferralService : IReferralService
                     .SetProperty(r => r.FirstOrderId, orderId)
                     .SetProperty(r => r.AwaitingCheckSince, now)
                     .SetProperty(r => r.UpdatedAt, now));
-            _dbContext.Entry(referral).State = EntityState.Detached;
             if (moved > 0)
                 _logger.LogInformation("Referral {ReferralId} is waiting for an admin check", referral.Id);
             return;
         }
 
-        await PayAsync(referral, ReferralStatus.Pending, checkedBy: null);
-    }
-
-    /// <summary>AppConfig referral_requires_review; missing or unreadable = true.</summary>
-    private async Task<bool> RequiresReviewAsync()
-    {
-        var value = await _dbContext.AppConfigs
-            .Where(c => c.Key == "referral_requires_review")
-            .Select(c => c.Value).FirstOrDefaultAsync();
-        return !bool.TryParse(value?.Trim(), out var b) || b;
+        var tracked = await _dbContext.Referrals.FirstAsync(r => r.Id == referral.Id);
+        tracked.FirstOrderId ??= orderId;
+        await PayAsync(tracked, ReferralStatus.Pending, checkedBy: null, orderId);
     }
 
     public async Task<Result<bool>> ApproveReferralAsync(Guid referralId, Guid adminUserId)
@@ -148,7 +341,7 @@ public class ReferralService : IReferralService
         if (referral.Status != ReferralStatus.AwaitingCheck)
             return Result<bool>.Failure($"This referral is {StatusWord(referral.Status)}, not waiting for a check.");
 
-        var paid = await PayAsync(referral, ReferralStatus.AwaitingCheck, adminUserId);
+        var paid = await PayAsync(referral, ReferralStatus.AwaitingCheck, adminUserId, referral.FirstOrderId);
         return paid
             ? Result<bool>.Success(true)
             : Result<bool>.Failure("This referral was already checked by someone else.");
@@ -157,7 +350,7 @@ public class ReferralService : IReferralService
     public async Task<Result<bool>> RejectReferralAsync(Guid referralId, Guid adminUserId, string? reason)
     {
         var why = reason?.Trim();
-        if (string.IsNullOrEmpty(why)) return Result<bool>.Failure("Please give a reason. Both customers will see it.");
+        if (string.IsNullOrEmpty(why)) return Result<bool>.Failure("Please give a reason. The customer will see it.");
         if (why.Length > 300) return Result<bool>.Failure("Keep the reason under 300 characters.");
 
         var referral = await _referralRepo.Query().AsNoTracking()
@@ -178,19 +371,51 @@ public class ReferralService : IReferralService
                 .SetProperty(r => r.UpdatedAt, now));
         if (claimed == 0) return Result<bool>.Failure("This referral was already checked by someone else.");
 
-        var referred = await _dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == referral.ReferredUserId);
+        var friend = await FriendNameAsync(referral.ReferredUserId);
         var said = why.TrimEnd('.', ' ');
         _logger.LogInformation("Referral {ReferralId} rejected by {AdminId}", referralId, adminUserId);
 
-        await _notifications.SendNotificationAsync(referral.ReferrerUserId, "About your referral reward",
-            $"We checked {FirstName(referred?.Name) ?? "your friend"}'s referral and couldn't give a reward this time. Reason: {said}. " +
-            "If you think this is a mistake, please contact us.",
-            NotificationType.Referral);
-        await _notifications.SendNotificationAsync(referral.ReferredUserId, "About your referral bonus",
-            $"Thanks for joining Pezvo. We couldn't give the referral bonus this time. Reason: {said}. " +
-            "If you think this is a mistake, please contact us.",
-            NotificationType.Referral);
+        await SafeNotifyAsync(referral.ReferrerUserId, "About your referral reward",
+            $"We checked {friend ?? "your friend"}'s referral and couldn't give a reward this time. Reason: {said}. " +
+            "If you think this is a mistake, please contact us.");
+        if (referral.FriendRewardRupees > 0)
+            await SafeNotifyAsync(referral.ReferredUserId, "About your referral bonus",
+                $"Thanks for joining Pezvo. We couldn't give the referral bonus this time. Reason: {said}. " +
+                "If you think this is a mistake, please contact us.");
         return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// Reminds referrers whose friend joined referral_reminder_days ago and
+    /// hasn't placed an order yet. Once per referral. Returns how many were sent.
+    /// </summary>
+    public async Task<int> SendRemindersAsync(int max = 100)
+    {
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        if (rules.ReferralReminderDays <= 0) return 0;
+        var cutoff = DateTime.UtcNow.AddDays(-rules.ReferralReminderDays);
+        var due = await _dbContext.Referrals.AsNoTracking()
+            .Where(r => r.Status == ReferralStatus.Pending && r.ReminderSentAt == null && r.CreatedAt <= cutoff
+                && r.RewardRupees > 0
+                && !_dbContext.Orders.Any(o => o.UserId == r.ReferredUserId && !o.IsTest && o.Status != OrderStatus.Cancelled))
+            .OrderBy(r => r.CreatedAt)
+            .Take(max)
+            .Select(r => new { r.Id, r.ReferrerUserId, r.ReferredUserId, r.RewardRupees })
+            .ToListAsync();
+        var sent = 0;
+        foreach (var r in due)
+        {
+            var now = DateTime.UtcNow;
+            var claimed = await _dbContext.Referrals.Where(x => x.Id == r.Id && x.ReminderSentAt == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.ReminderSentAt, now));
+            if (claimed == 0) continue;
+            var friend = await FriendNameAsync(r.ReferredUserId);
+            await SafeNotifyAsync(r.ReferrerUserId, $"{Rs(r.RewardRupees)} is waiting for you",
+                $"{friend ?? "Your friend"} hasn't placed an order yet. Remind them: your {Rs(r.RewardRupees)} is released " +
+                $"after their first order of {Rs(rules.ReferralMinOrderRupees)} or more.");
+            sent++;
+        }
+        return sent;
     }
 
     public Task<int> CountAwaitingCheckAsync() =>
@@ -220,7 +445,7 @@ public class ReferralService : IReferralService
         var orderIds = rows.Where(r => r.FirstOrderId != null).Select(r => r.FirstOrderId!.Value).ToList();
         var orders = await _dbContext.Orders.AsNoTracking()
             .Where(o => orderIds.Contains(o.Id))
-            .Select(o => new { o.Id, o.OrderNumber, o.DeliveredAt })
+            .Select(o => new { o.Id, o.OrderNumber, o.DeliveredAt, o.TotalAmount, o.WalletDiscount, o.Status })
             .ToDictionaryAsync(o => o.Id);
 
         var result = new List<AdminReferralCheckDto>();
@@ -235,7 +460,12 @@ public class ReferralService : IReferralService
                 r.ReferrerUserId, r.ReferrerUser?.Name,
                 order?.OrderNumber, order?.DeliveredAt ?? r.AwaitingCheckSince,
                 r.CreatedAt, r.AwaitingCheckSince, r.CheckedAt, r.RejectionReason, r.CoinsEarned,
-                flags));
+                flags,
+                RewardRupees: r.RewardRupees,
+                FriendRewardRupees: r.FriendRewardRupees,
+                OrderAmount: order == null ? null : order.TotalAmount + order.WalletDiscount,
+                OrderStatus: order?.Status.ToString(),
+                CreditedAt: r.CreditedAt));
         }
         return Result<List<AdminReferralCheckDto>>.Success(result);
     }
@@ -333,38 +563,38 @@ public class ReferralService : IReferralService
         return flags;
     }
 
+
     private static string StatusWord(ReferralStatus s) => s switch
     {
         ReferralStatus.Completed => "already rewarded",
         ReferralStatus.Rejected => "already rejected",
-        ReferralStatus.Pending => "still waiting for the first delivery",
+        ReferralStatus.Pending => "still waiting for a qualifying order",
         ReferralStatus.Expired => "expired",
         _ => s.ToString(),
     };
 
     /// <summary>
-    /// Pays both sides once: claims the referral atomically
+    /// Credits the reward once: claims the referral atomically
     /// (<paramref name="from"/> -> Completed in one UPDATE) so two deliveries or
     /// two admins at the same time can't both pay it. False if someone else
-    /// claimed it first.
+    /// claimed it first. Referrals from before rewards moved to rupees that
+    /// carry no amount get today's referral_reward_rupees.
     /// </summary>
-    private async Task<bool> PayAsync(Referral referral, ReferralStatus from, Guid? checkedBy)
+    private async Task<bool> PayAsync(Referral referral, ReferralStatus from, Guid? checkedBy, Guid? orderId)
     {
-        var referredUserId = referral.ReferredUserId;
-        var configs = await _dbContext.AppConfigs
-            .Where(c => c.Key == "referral_bonus_coins" || c.Key == "coins_per_rupee")
-            .ToDictionaryAsync(c => c.Key, c => c.Value);
-        var rewardCoins = configs.TryGetValue("referral_bonus_coins", out var rc) && int.TryParse(rc, out var parsed)
-            ? Math.Max(parsed, 0) : 500;
-        var coinsPerRupee = configs.TryGetValue("coins_per_rupee", out var cpr) && int.TryParse(cpr, out var c) && c > 0
-            ? c : 10;
+        var rules = await RewardConfig.LoadAsync(_dbContext);
+        var reward = referral.RewardRupees > 0 ? Math.Floor(referral.RewardRupees) : 0m;
+        var friendReward = referral.FriendRewardRupees > 0 ? Math.Floor(referral.FriendRewardRupees) : 0m;
 
         var now = DateTime.UtcNow;
         var claimed = await _dbContext.Referrals
             .Where(r => r.Id == referral.Id && r.Status == from)
             .ExecuteUpdateAsync(u => u
                 .SetProperty(r => r.Status, ReferralStatus.Completed)
-                .SetProperty(r => r.CoinsEarned, rewardCoins)
+                .SetProperty(r => r.RewardRupees, reward)
+                .SetProperty(r => r.FriendRewardRupees, friendReward)
+                .SetProperty(r => r.FirstOrderId, referral.FirstOrderId ?? orderId)
+                .SetProperty(r => r.CreditedAt, now)
                 .SetProperty(r => r.CheckedAt, checkedBy == null ? (DateTime?)null : now)
                 .SetProperty(r => r.CheckedByUserId, checkedBy)
                 .SetProperty(r => r.UpdatedAt, now));
@@ -373,66 +603,51 @@ public class ReferralService : IReferralService
         // write the old status back.
         _dbContext.Entry(referral).State = EntityState.Detached;
 
-        var referrer = await _userRepo.GetByIdAsync(referral.ReferrerUserId);
-        var referred = await _userRepo.GetByIdAsync(referredUserId);
-        if (rewardCoins == 0) return true;
-
+        var friendName = await FriendNameAsync(referral.ReferredUserId);
         try
         {
-            if (referrer != null)
-            {
-                referrer.CoinBalance += rewardCoins;
-                _userRepo.Update(referrer);
-                await _coinsRepo.AddAsync(new CoinsLedger
-                {
-                    Id = Guid.NewGuid(), UserId = referrer.Id, Amount = rewardCoins,
-                    Type = CoinsType.Referral,
-                    Description = $"Referral reward · {FirstName(referred?.Name) ?? "your friend"}'s first order"
-                });
-            }
-
-            if (referred != null)
-            {
-                referred.CoinBalance += rewardCoins;
-                _userRepo.Update(referred);
-                await _coinsRepo.AddAsync(new CoinsLedger
-                {
-                    Id = Guid.NewGuid(), UserId = referred.Id, Amount = rewardCoins,
-                    Type = CoinsType.Referral, Description = "Referral welcome bonus"
-                });
-            }
-
-            await _referralRepo.SaveChangesAsync();
+            if (reward > 0)
+                await _wallet.AddTransactionAsync(referral.ReferrerUserId, reward, WalletTxnType.Referral,
+                    $"Referral reward · {friendName ?? "your friend"}'s first order", orderId);
+            if (friendReward > 0)
+                await _wallet.AddTransactionAsync(referral.ReferredUserId, friendReward, WalletTxnType.Referral,
+                    "Referral welcome bonus", orderId);
+            await _dbContext.SaveChangesAsync();
         }
         catch
         {
-            // Coins didn't land: put the referral back where it was so it can be
-            // retried (next delivery, or the admin approves again) instead of
-            // silently losing the reward.
+            // Money didn't land: put the referral back where it was so it can be
+            // retried (next order event, or the admin approves again).
             await _dbContext.Referrals
                 .Where(r => r.Id == referral.Id)
                 .ExecuteUpdateAsync(u => u
                     .SetProperty(r => r.Status, from)
-                    .SetProperty(r => r.CoinsEarned, 0)
+                    .SetProperty(r => r.CreditedAt, (DateTime?)null)
                     .SetProperty(r => r.CheckedAt, (DateTime?)null)
                     .SetProperty(r => r.CheckedByUserId, (Guid?)null));
             throw;
         }
 
-        _logger.LogInformation("Referral reward processed for referrer {ReferrerId} and referred {ReferredId}",
-            referral.ReferrerUserId, referredUserId);
+        _logger.LogInformation("Referral reward ₹{Reward} credited to {ReferrerId} (friend {ReferredId})",
+            reward, referral.ReferrerUserId, referral.ReferredUserId);
 
-        var rupees = rewardCoins / coinsPerRupee;
-        var worth = rupees > 0 ? $" (worth \u20B9{rupees})" : "";
-        if (referrer != null)
-            await _notifications.SendNotificationAsync(referrer.Id, "You earned a referral reward",
-                $"{FirstName(referred?.Name) ?? "Your friend"}'s first Pezvo order was delivered. {rewardCoins} coins{worth} added to your balance.",
-                NotificationType.Referral);
-        if (referred != null)
-            await _notifications.SendNotificationAsync(referred.Id, "Referral bonus unlocked",
-                $"Thanks for joining with a friend's code. {rewardCoins} coins{worth} added to your balance.",
-                NotificationType.Referral);
+        if (reward > 0)
+            await SafeNotifyAsync(referral.ReferrerUserId, "Referral reward added",
+                $"{friendName ?? "Your friend"}'s order is done. {Rs(reward)} added to your Pezvo Cash.");
+        if (friendReward > 0)
+            await SafeNotifyAsync(referral.ReferredUserId, "Referral bonus added",
+                $"Thanks for joining with a friend's code. {Rs(friendReward)} added to your Pezvo Cash.");
         return true;
+    }
+
+    private async Task<string?> FriendNameAsync(Guid userId) =>
+        FirstName(await _dbContext.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync());
+
+    /// <summary>A notification failure never fails the referral step that sent it.</summary>
+    private async Task SafeNotifyAsync(Guid userId, string title, string body)
+    {
+        try { await _notifications.SendNotificationAsync(userId, title, body, NotificationType.Referral); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Referral notification to {UserId} failed", userId); }
     }
 
     private static string? FirstName(string? name)

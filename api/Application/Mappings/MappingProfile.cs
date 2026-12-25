@@ -71,12 +71,12 @@ public class MappingProfile : Profile
                     ? null
                     : new SlotDto(src.PickupSlot.Id, src.PickupDate, src.PickupSlot.StartTime,
                         src.PickupSlot.EndTime, src.PickupSlot.MaxOrders,
-                        src.IsGoldenHour, src.GoldenHourCoins)))
+                        src.IsGoldenHour, src.GoldenHourCoins, src.GoldenHourRupees)))
             .ForCtorParam("DeliverySlot", opt => opt.MapFrom(src =>
                 src.DeliverySlot == null || !src.DeliveryDate.HasValue
                     ? null
                     : new SlotDto(src.DeliverySlot.Id, src.DeliveryDate, src.DeliverySlot.StartTime,
-                        src.DeliverySlot.EndTime, src.DeliverySlot.MaxOrders, false, 0)))
+                        src.DeliverySlot.EndTime, src.DeliverySlot.MaxOrders, false, 0, 0m)))
             .ForCtorParam("CanChangeDeliverySlot", opt => opt.MapFrom(src =>
                 Pezvo.API.Application.Services.DeliverySlots.DeliverySlotService.CustomerCanChange(src.Status)))
             .ForCtorParam("GarmentsReceivedAt", opt => opt.MapFrom(src => src.GarmentsReceivedNotifiedAt))
@@ -98,7 +98,8 @@ public class MappingProfile : Profile
             .ForCtorParam("Date", opt => opt.MapFrom(_ => (DateOnly?)null))
             .ForCtorParam("Available", opt => opt.MapFrom(src => src.MaxOrders))
             .ForCtorParam("IsGoldenHour", opt => opt.MapFrom(_ => false))
-            .ForCtorParam("GoldenHourCoins", opt => opt.MapFrom(_ => 0));
+            .ForCtorParam("GoldenHourCoins", opt => opt.MapFrom(_ => 0))
+            .ForCtorParam("GoldenHourRupees", opt => opt.MapFrom(_ => 0m));
 
         CreateMap<OrderAssignment, AssignmentDto>()
             .ForCtorParam("RiderName", opt => opt.MapFrom(src => src.Rider.User.Name))

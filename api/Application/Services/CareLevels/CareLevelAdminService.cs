@@ -58,7 +58,7 @@ public class CareLevelAdminService
             if (l.TurnaroundHours is int h && (h < 1 || h > 720))
                 return Fail($"{l.Name}: turnaround must be between 1 and 720 hours.");
             if (l.CoinMultiplier < 0 || l.CoinMultiplier > 10)
-                return Fail($"{l.Name}: the coins multiplier must be between 0 and 10 (1 = normal coins).");
+                return Fail($"{l.Name}: the cashback multiplier must be between 0 and 10 (1 = normal, 2 = double).");
             if (l.Features != null && CareLevelFeatures.Clean(l.Features).Count > CareLevelFeatures.MaxFeatures)
                 return Fail($"{l.Name}: keep it to {CareLevelFeatures.MaxFeatures} lines or fewer.");
             if (!string.IsNullOrWhiteSpace(l.ImageUrl) &&

@@ -38,6 +38,9 @@ try
     // Owner's morning summary email (08:00 IST, once per day; daily_summary_email).
     builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.DailySummaryWorker>();
 
+    // "Your friend hasn't ordered yet" reminders to referrers (referral_reminder_days, 0 = off).
+    builder.Services.AddHostedService<Pezvo.API.Infrastructure.BackgroundServices.ReferralReminderWorker>();
+
     // FluentValidation
     builder.Services.AddValidatorsFromAssemblyContaining(typeof(Program));
 

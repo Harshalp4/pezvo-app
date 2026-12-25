@@ -10,6 +10,7 @@ public class UserStreakConfiguration : IEntityTypeConfiguration<UserStreak>
     {
         builder.HasKey(s => s.Id);
         builder.HasIndex(s => s.UserId).IsUnique();
+        builder.Property(s => s.TotalRupeesEarned).HasPrecision(10, 2);
 
         builder.HasOne(s => s.User)
             .WithOne()

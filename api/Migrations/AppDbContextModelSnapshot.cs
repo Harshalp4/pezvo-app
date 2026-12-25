@@ -141,7 +141,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("6ad2d067-73b6-27be-9de3-28ecba0ce476"),
-                            Description = "Rupees per coin (10 coins = ₹1)",
+                            Description = "Legacy (coins retired): rupees per coin",
                             IsActive = true,
                             Key = "coin_value_rupees",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -201,7 +201,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("412aa49c-816c-a430-9e8a-9afad61dca2e"),
-                            Description = "Coins awarded per referral (both sides, after the first delivered order)",
+                            Description = "Legacy (coins retired): see referral_reward_rupees",
                             IsActive = true,
                             Key = "referral_bonus_coins",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -221,7 +221,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("0cb65619-72d7-fd58-d2ab-e899c53f268b"),
-                            Description = "Percent of order earned as coins",
+                            Description = "Legacy (coins retired): see cashback_percent",
                             IsActive = true,
                             Key = "coins_earned_percent",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -241,7 +241,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("432f5030-e44a-3381-ed39-0e1b8906193f"),
-                            Description = "Coins needed for Gold tier",
+                            Description = "Legacy (tiers removed)",
                             IsActive = true,
                             Key = "loyalty_gold_threshold",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -251,7 +251,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("981f3ec9-cae7-dc71-e33f-64cca00bcbc6"),
-                            Description = "Coins needed for Platinum tier",
+                            Description = "Legacy (tiers removed)",
                             IsActive = true,
                             Key = "loyalty_platinum_threshold",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -261,7 +261,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("23beb063-82c2-a30f-edb0-9c46d45cc144"),
-                            Description = "Coins needed for Diamond tier",
+                            Description = "Legacy (tiers removed)",
                             IsActive = true,
                             Key = "loyalty_diamond_threshold",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -345,7 +345,7 @@ namespace Pezvo.API.Migrations
                             IsActive = true,
                             Key = "refer_title",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "Refer & Earn ₹50",
+                            Value = "Refer & Earn ₹100",
                             ValueType = "string"
                         },
                         new
@@ -355,7 +355,7 @@ namespace Pezvo.API.Migrations
                             IsActive = true,
                             Key = "refer_subtitle",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "You and your friend each get ₹50 in coins after their first delivery",
+                            Value = "Get ₹100 Pezvo Cash when your friend's first order of ₹299+ is delivered",
                             ValueType = "string"
                         },
                         new
@@ -365,7 +365,7 @@ namespace Pezvo.API.Migrations
                             IsActive = true,
                             Key = "refer_share_text",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "Hey! I use Pezvo for laundry — it's amazing! 👕✨\n\nGet fresh laundry delivered to your door.\nUse my referral code and we both get ₹50 off!\n\nCode: {code}",
+                            Value = "Hey! I use Pezvo for laundry — it's amazing! 👕✨\n\nGet fresh laundry delivered to your door.\nSign up with my code and get welcome money for your first order.\n\nCode: {code}",
                             ValueType = "string"
                         },
                         new
@@ -381,7 +381,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("149e6edd-6591-e537-f107-00f075b255df"),
-                            Description = "Daily streak coin rewards (day 1-7, repeats)",
+                            Description = "Legacy (coins retired): see streak_rewards_rupees",
                             IsActive = true,
                             Key = "streak_rewards",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -731,7 +731,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("63ad6ab4-9a63-555c-4149-b336d6026e9d"),
-                            Description = "Mark one pickup slot per day as Golden Hour (bonus coins)",
+                            Description = "Mark one pickup slot per day as Golden Hour (bonus Pezvo Cash)",
                             IsActive = true,
                             Key = "golden_hour_enabled",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -741,7 +741,7 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("fb932093-07ca-19d6-a26f-ee39cbdd8e71"),
-                            Description = "Bonus coins awarded on delivery for a Golden Hour pickup",
+                            Description = "Legacy (coins retired): see golden_hour_rupees",
                             IsActive = true,
                             Key = "golden_hour_coins",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -867,6 +867,196 @@ namespace Pezvo.API.Migrations
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Value = "true",
                             ValueType = "bool"
+                        },
+                        new
+                        {
+                            Id = new Guid("a9d156e1-3206-61e2-6b40-fea9807488b7"),
+                            Description = "Cashback in Pezvo Cash, % of what the customer paid on a delivered order (0 = off)",
+                            IsActive = true,
+                            Key = "cashback_percent",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "1",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("9efcde83-e523-fb13-5900-4a5fe7f7f349"),
+                            Description = "Most Pezvo Cash one order can use, ₹ (0 = no ₹ limit)",
+                            IsActive = true,
+                            Key = "wallet_max_rupees_per_order",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "75",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("b5db6a31-04fa-830d-4a82-dfdb969b8cc0"),
+                            Description = "Most Pezvo Cash one order can use, % of items (0 = no % limit)",
+                            IsActive = true,
+                            Key = "wallet_max_percent_per_order",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "0",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("45243875-2afd-ba04-2caa-f30e5f1778c3"),
+                            Description = "Welcome money for new customers, ₹ (0 = off)",
+                            IsActive = true,
+                            Key = "welcome_wallet_amount",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "300",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("7181022b-a442-d154-0f23-85a9f15dd519"),
+                            Description = "Welcome money expires after N days (0 = never)",
+                            IsActive = true,
+                            Key = "welcome_wallet_expiry_days",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "90",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("d614ac4e-b7b5-986e-3866-41756bc7734b"),
+                            Description = "Refer & earn: ₹ for the person who shared the code",
+                            IsActive = true,
+                            Key = "referral_reward_rupees",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "100",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("801b9815-0c66-0431-2082-6a1094a35bb2"),
+                            Description = "Refer & earn: ₹ for the friend who joined (0 = none; they get welcome money)",
+                            IsActive = true,
+                            Key = "referral_friend_reward_rupees",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "0",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("5f579d36-79cd-fe78-4a48-df7875685ccd"),
+                            Description = "Refer & earn: friend's order must be at least ₹ (after discounts, before Pezvo Cash)",
+                            IsActive = true,
+                            Key = "referral_min_order_rupees",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "299",
+                            ValueType = "decimal"
+                        },
+                        new
+                        {
+                            Id = new Guid("06c1a768-88db-83ca-b0cd-e762db134d14"),
+                            Description = "Refer & earn: release the reward when the qualifying order is delivered or placed",
+                            IsActive = true,
+                            Key = "referral_credit_on",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "delivered",
+                            ValueType = "string"
+                        },
+                        new
+                        {
+                            Id = new Guid("9829a943-631f-9ed1-89db-a48cd37b1d13"),
+                            Description = "Remind the referrer when the friend hasn't ordered after N days (0 = off)",
+                            IsActive = true,
+                            Key = "referral_reminder_days",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "7",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("07c09650-5a22-27a2-75ee-c12bf8c7f392"),
+                            Description = "Golden hour bonus in Pezvo Cash, ₹ (0 = off)",
+                            IsActive = true,
+                            Key = "golden_hour_rupees",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "10",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("aa90201d-7886-e721-56cd-e6f05a412363"),
+                            Description = "Daily check-in Pezvo Cash, ₹ per day (day 1..N, last repeats)",
+                            IsActive = true,
+                            Key = "streak_rewards_rupees",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "[1,1,2,2,3,5,10]",
+                            ValueType = "json"
+                        },
+                        new
+                        {
+                            Id = new Guid("d0d00082-697e-6f99-323d-e1ef70e7ed71"),
+                            Description = "Games on/off",
+                            IsActive = true,
+                            Key = "games_enabled",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "true",
+                            ValueType = "bool"
+                        },
+                        new
+                        {
+                            Id = new Guid("0f945625-e9d0-3cb9-6488-ecaf1c9f3568"),
+                            Description = "Most Pezvo Cash one game play can win, ₹",
+                            IsActive = true,
+                            Key = "game_max_rupees_per_play",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "2",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("b92c8250-56d9-0156-4282-409863792151"),
+                            Description = "Most Pezvo Cash games can win per customer per day, ₹ (all games)",
+                            IsActive = true,
+                            Key = "game_max_rupees_per_day",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "5",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("b4b18874-4ec3-e88f-34d0-53b0e649d096"),
+                            Description = "Plays per game per day",
+                            IsActive = true,
+                            Key = "game_max_plays_per_day",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "3",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("f830cb65-f02f-2ca0-6ed9-e021cc64cd31"),
+                            Description = "Delivery scratch card prizes: type (WalletCredit/FlatDiscount/PercentDiscount/FreeDelivery/BetterLuck), value, weight",
+                            IsActive = true,
+                            Key = "scratch_prizes",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "[{\"type\":\"WalletCredit\",\"value\":10,\"weight\":30},{\"type\":\"WalletCredit\",\"value\":20,\"weight\":20},{\"type\":\"WalletCredit\",\"value\":50,\"weight\":8},{\"type\":\"WalletCredit\",\"value\":5,\"weight\":20},{\"type\":\"PercentDiscount\",\"value\":10,\"weight\":12},{\"type\":\"BetterLuck\",\"value\":0,\"weight\":10}]",
+                            ValueType = "json"
+                        },
+                        new
+                        {
+                            Id = new Guid("059df908-ba0b-6ec6-076f-8551c4e7df9f"),
+                            Description = "Coins per ₹1 when converting old coins to Pezvo Cash",
+                            IsActive = true,
+                            Key = "coin_conversion_rate",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "10",
+                            ValueType = "int"
+                        },
+                        new
+                        {
+                            Id = new Guid("dddb8cd0-ee73-209d-1643-80a11d0bf7a7"),
+                            Description = "Notification after converting coins ({coins}, {rupees})",
+                            IsActive = true,
+                            Key = "coin_conversion_message",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Value = "Your {coins} coins are now ₹{rupees} in Pezvo Cash. Use it on your next order.",
+                            ValueType = "string"
                         },
                         new
                         {
@@ -1432,6 +1622,10 @@ namespace Pezvo.API.Migrations
 
                     b.Property<DateTime>("PlayedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("RupeesAwarded")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<int>("Score")
                         .HasColumnType("integer");
@@ -2661,6 +2855,10 @@ namespace Pezvo.API.Migrations
                     b.Property<int?>("CareTurnaroundHours")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("CashbackAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<decimal>("CoinDiscount")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -2735,6 +2933,10 @@ namespace Pezvo.API.Migrations
 
                     b.Property<int>("GoldenHourCoins")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("GoldenHourRupees")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<Guid?>("ImportBatchId")
                         .HasColumnType("uuid");
@@ -3370,8 +3572,18 @@ namespace Pezvo.API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("CreditedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("FirstOrderId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("FriendRewardRupees")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("QualifyingNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ReferralCode")
                         .IsRequired()
@@ -3387,6 +3599,13 @@ namespace Pezvo.API.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("RewardRupees")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -4524,6 +4743,10 @@ namespace Pezvo.API.Migrations
 
                     b.Property<int>("TotalCoinsEarned")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("TotalRupeesEarned")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

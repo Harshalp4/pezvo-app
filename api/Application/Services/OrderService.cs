@@ -174,8 +174,6 @@ public class OrderService : IOrderService
             // Pricing comes from the DB AppConfig (editable in the admin portal),
             // so the rates the app shows and the backend charges stay in lockstep.
             var pricing = await LoadPricingAsync();
-            var coinsPerRupee = pricing.CoinsPerRupee;
-            var maxCoinRedemptionPct = pricing.MaxCoinRedemptionPercent / 100m;
             var studentDiscountPct = pricing.StudentDiscountPercent / 100m;
             var expressChargePct = pricing.ExpressChargePercent / 100m;
 
@@ -192,31 +190,12 @@ public class OrderService : IOrderService
             if (!isSkipItems && subTotal < pricing.MinOrderValue)
                 subTotal = pricing.MinOrderValue;
 
-            // Coin redemption. Deferred entirely for skip-count orders — coins
-            // are redeemed against the finalized bill at pickup so we never
-            // over-redeem against a zero bill.
+            // Coins are no longer spent at checkout (every reward is Pezvo Cash
+            // now). CoinsToRedeem sent by older app versions is ignored, so the
+            // preview and the placed bill always agree.
             decimal coinDiscount = 0;
             int coinsRedeemed = 0;
             CoinsLedger? redeemLedger = null;
-            if (!isSkipItems && request.CoinsToRedeem > 0)
-            {
-                var maxCoins = (int)(subTotal * maxCoinRedemptionPct * coinsPerRupee);
-                coinsRedeemed = Math.Min(request.CoinsToRedeem, Math.Min(user.CoinBalance, maxCoins));
-                coinDiscount = (decimal)coinsRedeemed / coinsPerRupee;
-
-                user.CoinBalance -= coinsRedeemed;
-                _userRepo.Update(user);
-
-                redeemLedger = new CoinsLedger
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = userId,
-                    Amount = -coinsRedeemed,
-                    Type = CoinsType.Redeemed,
-                    Description = $"Redeemed for order {orderNumber}"
-                };
-                await _coinsRepo.AddAsync(redeemLedger);
-            }
 
             // Student discount. One offer per order: the student discount counts
             // as the order's offer, so a coupon or promo code replaces it.
@@ -405,7 +384,7 @@ public class OrderService : IOrderService
 
             // Golden hour is decided server-side from the same slot list the
             // customer was shown — never trusted from the client.
-            var (goldenSlotId, goldenCoins) = request.PickupSlotId.HasValue && request.PickupDate.HasValue
+            var (goldenSlotId, goldenRupees) = request.PickupSlotId.HasValue && request.PickupDate.HasValue
                 ? await GetGoldenHourSlotAsync(request.PickupDate.Value)
                 : (null, 0);
             var isGoldenHour = goldenSlotId.HasValue && goldenSlotId == request.PickupSlotId;
@@ -449,14 +428,13 @@ public class OrderService : IOrderService
                 UrgentFee = urgentFee,
                 SpecialInstructions = request.SpecialInstructions,
                 CoinsRedeemed = coinsRedeemed,
-                // Record the redemption INTENT so a skip-count order can redeem
-                // coins against the finalized bill at pickup. For add-items
-                // orders it simply mirrors what was just redeemed.
-                CoinsRequested = request.CoinsToRedeem,
+                // Coins are no longer redeemed (legacy column, always 0 now).
+                CoinsRequested = 0,
                 IsAwaitingCount = isSkipItems,
                 WalletRequested = request.UseWallet,
                 IsGoldenHour = isGoldenHour,
-                GoldenHourCoins = isGoldenHour ? goldenCoins : 0,
+                GoldenHourCoins = 0,
+                GoldenHourRupees = isGoldenHour ? goldenRupees : 0,
                 // Care & Service Terms consent (audit trail) for this order.
                 AcceptedTermsVersion = string.IsNullOrWhiteSpace(request.AcceptedTermsVersion)
                     ? null : request.AcceptedTermsVersion.Trim(),
@@ -537,7 +515,7 @@ public class OrderService : IOrderService
 
             if (isPreview)
             {
-                var coinPricing = pricing;
+                var cashbackRules = await Rewards.RewardConfig.LoadAsync(_context);
                 previewSink!(new OrderPreviewDto(
                     ItemsSubtotal: itemsSubtotal,
                     MinOrderValue: pricing.MinOrderValue,
@@ -555,14 +533,17 @@ public class OrderService : IOrderService
                     IsExpressDelivery: order.IsExpressDelivery,
                     IsAwaitingCount: order.IsAwaitingCount,
                     IsGoldenHour: order.IsGoldenHour,
-                    GoldenHourCoins: order.GoldenHourCoins,
-                    CoinsToEarn: CareLevelPricing.CoinsEarned(order.TotalAmount, coinPricing.CoinEarnPercent,
-                        coinPricing.CoinsPerRupee, OrderCoinMultiplier(order)),
+                    GoldenHourCoins: 0,
+                    CoinsToEarn: 0,
                     CareLevelCode: order.CareLevelCode,
                     CareLevelName: order.CareLevelName,
                     CareTurnaroundHours: order.CareTurnaroundHours,
                     Lines: items.Select(i => new OrderPreviewLineDto(i.ServiceId, i.GarmentTypeId, i.ServiceName,
-                        i.GarmentTypeName, i.CareLevelCode, i.TreatmentName, i.Quantity, i.PricePerPiece, i.Subtotal)).ToList()));
+                        i.GarmentTypeName, i.CareLevelCode, i.TreatmentName, i.Quantity, i.PricePerPiece, i.Subtotal)).ToList(),
+                    GoldenHourRupees: order.GoldenHourRupees,
+                    CashbackToEarn: order.IsTest ? 0 : Rewards.RewardConfig.Cashback(order.TotalAmount,
+                        cashbackRules.CashbackPercent, OrderCoinMultiplier(order)),
+                    CashbackPercent: cashbackRules.CashbackPercent));
                 await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
                 return Result<OrderDetailDto>.Failure("preview");
@@ -594,9 +575,10 @@ public class OrderService : IOrderService
             await NotifyNewJobAvailableAsync(
                 order.Id, order.OrderNumber, isUrgent, area, fullAddress, itemCount, careKind, alertDetails);
 
-            // Referral rewards are paid on the first DELIVERED order
-            // (RewardsService.OnOrderDeliveredAsync), so placing and cancelling
-            // an order can't earn them.
+            // Refer & earn: a qualifying order releases the referrer's held
+            // reward now (referral_credit_on = placed) or tells them it comes
+            // after delivery (default).
+            await ReferralOrderEventAsync(userId, order.Id);
 
             var result = await _orderRepo.GetOrderWithDetailsAsync(order.Id);
 
@@ -979,37 +961,8 @@ public class OrderService : IOrderService
         {
             order.DeliveredAt = now;
         }
-        // Test orders earn no coins.
-        if (newStatus == OrderStatus.Delivered && !order.IsTest)
-        {
-            // Award coins based on DB-configured rate (admin-editable).
-            var earnPricing = await LoadPricingAsync();
-            var coinEarnPct = earnPricing.CoinEarnPercent / 100m;
-            var earnCoinsPerRupee = earnPricing.CoinsPerRupee;
-            // Care levels: Premium / Premium Express earn more (admin-set
-            // multiplier per level). Orders without a level earn 1×, as before.
-            var coinsEarned = CareLevelPricing.CoinsEarned(order.TotalAmount, earnPricing.CoinEarnPercent,
-                earnCoinsPerRupee, OrderCoinMultiplier(order));
-            if (coinsEarned > 0)
-            {
-                order.CoinsEarned = coinsEarned;
-                var user = await _userRepo.GetByIdAsync(order.UserId);
-                if (user != null)
-                {
-                    user.CoinBalance += coinsEarned;
-                    _userRepo.Update(user);
-                    await _coinsRepo.AddAsync(new CoinsLedger
-                    {
-                        Id = Guid.NewGuid(),
-                        UserId = order.UserId,
-                        OrderId = order.Id,
-                        Amount = coinsEarned,
-                        Type = CoinsType.Earned,
-                        Description = $"Earned from order {order.OrderNumber}"
-                    });
-                }
-            }
-        }
+        // Cashback (Pezvo Cash), golden hour and referral are credited by
+        // RewardsService.OnOrderDeliveredAsync after the save below.
 
         // Ops/admin cancel gives back everything, same as a customer cancel.
         if (newStatus == OrderStatus.Cancelled)
@@ -1018,10 +971,13 @@ public class OrderService : IOrderService
         _orderRepo.Update(order);
         await _orderRepo.SaveChangesAsync();
 
-        // Delivery rewards (scratch card, golden-hour coins, passport). Never
+        // Delivery rewards (cashback, scratch card, golden hour, referral). Never
         // fails the status change — each side-effect is caught inside.
         if (newStatus == OrderStatus.Delivered)
             await _rewards.OnOrderDeliveredAsync(order.Id);
+        // A cancelled order no longer counts for a held referral reward.
+        if (newStatus == OrderStatus.Cancelled)
+            await ReferralOrderEventAsync(order.UserId, order.Id);
 
         if (newStatus == OrderStatus.ReadyForDelivery)
         {
@@ -1160,37 +1116,13 @@ public class OrderService : IOrderService
             // left at zero), so compute them FRESH against the finalized bill.
             // This branch runs exactly once — IsAwaitingCount flips false below —
             // so coins can't be double-deducted nor a coupon double-applied.
-            var coinsPerRupee = pricing.CoinsPerRupee;
-            var maxCoinPct = pricing.MaxCoinRedemptionPercent / 100m;
             var studentPct = pricing.StudentDiscountPercent / 100m;
 
             var user = await _userRepo.GetByIdAsync(order.UserId);
 
-            // COINS — redeem the requested amount, capped at the user's LIVE
-            // balance and the max-redemption % of the bill. Guarded on
-            // CoinsRedeemed == 0 so a re-entry can never redeem twice.
+            // Coins are no longer redeemed (rewards are Pezvo Cash). A coin
+            // intent recorded by an older app version is ignored.
             coinDiscount = 0m;
-            if (user != null && order.CoinsRequested > 0 && order.CoinsRedeemed == 0)
-            {
-                var maxCoins = (int)(subTotal * maxCoinPct * coinsPerRupee);
-                var coinsToRedeem = Math.Min(order.CoinsRequested, Math.Min(user.CoinBalance, maxCoins));
-                if (coinsToRedeem > 0)
-                {
-                    coinDiscount = (decimal)coinsToRedeem / coinsPerRupee;
-                    user.CoinBalance -= coinsToRedeem;
-                    _userRepo.Update(user);
-                    order.CoinsRedeemed = coinsToRedeem;
-                    await _coinsRepo.AddAsync(new CoinsLedger
-                    {
-                        Id = Guid.NewGuid(),
-                        UserId = order.UserId,
-                        OrderId = order.Id,
-                        Amount = -coinsToRedeem,
-                        Type = CoinsType.Redeemed,
-                        Description = $"Redeemed for order {order.OrderNumber}"
-                    });
-                }
-            }
 
             // STUDENT — one offer per order: a code held on the order replaces
             // it; if that code is released below (minimum not met), the student
@@ -1405,7 +1337,17 @@ public class OrderService : IOrderService
             _logger.LogWarning(ex, "Realtime push failed for order {OrderId}", order.Id);
         }
 
+        // The counted bill may now qualify (or no longer qualify) for a held referral.
+        await ReferralOrderEventAsync(order.UserId, order.Id);
+
         return Result<OrderDetailDto>.Success(dto);
+    }
+
+    /// <summary>Re-checks the customer's held referral after an order event. Never throws.</summary>
+    private async Task ReferralOrderEventAsync(Guid userId, Guid orderId)
+    {
+        try { await _referralService.OnFriendOrderAsync(userId, orderId); }
+        catch (Exception ex) { _logger.LogError(ex, "Referral check failed for order {OrderId}", orderId); }
     }
 
     // ── Care level helpers ──────────────────────────────────────────────────
@@ -1649,9 +1591,10 @@ public class OrderService : IOrderService
             return Result<OrderDetailDto>.Failure("Pickup slot is full for the selected date.");
 
         // Re-decide golden hour for the new slot/date server-side.
-        var (goldenSlotId, goldenCoins) = await GetGoldenHourSlotAsync(pickupDate.Value);
+        var (goldenSlotId, goldenRupees) = await GetGoldenHourSlotAsync(pickupDate.Value);
         order.IsGoldenHour = goldenSlotId.HasValue && goldenSlotId == pickupSlotId;
-        order.GoldenHourCoins = order.IsGoldenHour ? goldenCoins : 0;
+        order.GoldenHourCoins = 0;
+        order.GoldenHourRupees = order.IsGoldenHour ? goldenRupees : 0;
 
         order.PickupSlotId = pickupSlotId;
         order.PickupDate = pickupDate;
@@ -2087,6 +2030,7 @@ public class OrderService : IOrderService
         _logger.LogInformation(
             "Order {OrderNumber} cancelled by user {UserId} (reason: {Reason})",
             order.OrderNumber, userId, reason ?? "<none>");
+        await ReferralOrderEventAsync(order.UserId, order.Id);
 
         // Notify rider via SignalR (group push); customer's own app will
         // refresh on the SignalR OrderUpdated event too.
@@ -2167,12 +2111,13 @@ public class OrderService : IOrderService
     public async Task<Result<List<SlotDto>>> GetAvailableSlotsAsync(DateOnly date)
     {
         var slots = await LoadAvailableSlotsAsync(date);
-        var (goldenId, goldenCoins) = await PickGoldenHourAsync(date, slots);
+        var (goldenId, goldenRupees) = await PickGoldenHourAsync(date, slots);
 
         var dtos = slots
             .Select(x => new SlotDto(x.Slot.Id, date, x.Slot.StartTime, x.Slot.EndTime, x.Available,
                 IsGoldenHour: goldenId == x.Slot.Id,
-                GoldenHourCoins: goldenId == x.Slot.Id ? goldenCoins : 0))
+                GoldenHourCoins: 0,
+                GoldenHourRupees: goldenId == x.Slot.Id ? goldenRupees : 0))
             .ToList();
 
         return Result<List<SlotDto>>.Success(dtos);
@@ -2206,24 +2151,21 @@ public class OrderService : IOrderService
             .ToList();
     }
 
-    // Golden hour: one slot per date earns bonus coins on delivery, nudging
+    // Golden hour: one slot per date earns bonus Pezvo Cash on delivery, nudging
     // customers towards the emptiest window. Needs at least 2 listed slots.
     // Among slots that haven't started yet (IST, for today) pick the one with
     // the most remaining capacity; ties go to the later start time.
-    private async Task<(Guid? SlotId, int Coins)> GetGoldenHourSlotAsync(DateOnly date)
+    private async Task<(Guid? SlotId, int Rupees)> GetGoldenHourSlotAsync(DateOnly date)
         => await PickGoldenHourAsync(date, await LoadAvailableSlotsAsync(date));
 
-    private async Task<(Guid? SlotId, int Coins)> PickGoldenHourAsync(
+    private async Task<(Guid? SlotId, int Rupees)> PickGoldenHourAsync(
         DateOnly date, List<(PickupSlot Slot, int Available)> slots)
     {
         if (slots.Count < 2) return (null, 0);
 
-        var cfg = await _context.AppConfigs
-            .Where(c => c.IsActive && (c.Key == "golden_hour_enabled" || c.Key == "golden_hour_coins"))
-            .ToDictionaryAsync(c => c.Key, c => c.Value);
-        var enabled = !cfg.TryGetValue("golden_hour_enabled", out var en) || !bool.TryParse(en, out var b) || b;
-        var coins = cfg.TryGetValue("golden_hour_coins", out var gc) && int.TryParse(gc, out var n) ? n : 20;
-        if (!enabled || coins <= 0) return (null, 0);
+        var rules = await Rewards.RewardConfig.LoadAsync(_context);
+        var coins = rules.GoldenHourRupees;
+        if (!rules.GoldenHourEnabled || coins <= 0) return (null, 0);
 
         var nowIst = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, IstZone);
         var todayIst = DateOnly.FromDateTime(nowIst);

@@ -29,7 +29,7 @@ public static class BannerPolicy
         ["/order/services"] = "Book a pickup",
         ["/home/services"] = "Services",
         ["/home/orders"] = "My orders",
-        ["/home/rewards"] = "Rewards & coins",
+        ["/home/rewards"] = "Rewards & Pezvo Cash",
         ["/home/savings"] = "Savings",
         ["/profile/refer"] = "Refer a friend",
         ["/profile/student-verify"] = "Student verification",

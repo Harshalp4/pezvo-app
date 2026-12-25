@@ -62,13 +62,15 @@ public class ReferralCheckDbTests
         Assert.Equal(orderId, r.FirstOrderId);
         Assert.NotNull(r.AwaitingCheckSince);
         Assert.Equal(0, r.CoinsEarned);
-        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
-        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == friend)).CoinBalance);
+        Assert.Equal(100m, r.RewardRupees);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == friend)).WalletBalance);
         Assert.Empty(notes.Sent);
 
         // The customer app sees it as waiting; the admin list has it with the order.
         var history = (await Service(check, notes).GetReferralHistoryAsync(referrer)).Value!;
         Assert.Equal("AwaitingCheck", history.Single().Status);
+        Assert.Equal("waiting_check", history.Single().RewardStatus);
         var list = (await Service(check, notes).GetReferralsForCheckAsync(null, showFullPhone: true)).Value!;
         var row = list.Single(x => x.Id == r.Id);
         Assert.StartsWith("PZT-", row.FirstOrderNumber);
@@ -92,19 +94,20 @@ public class ReferralCheckDbTests
             Assert.False((await Service(db, notes).RejectReferralAsync(referralId, admin, "Too late")).IsSuccess);
 
         await using var check = _pg.NewContext();
-        var bonus = int.Parse((await check.AppConfigs.SingleAsync(c => c.Key == "referral_bonus_coins")).Value);
-        Assert.Equal(bonus, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
-        Assert.Equal(bonus, (await check.Users.SingleAsync(u => u.Id == friend)).CoinBalance);
-        Assert.Equal(2, await check.CoinsLedgers.CountAsync(l =>
-            (l.UserId == referrer || l.UserId == friend) && l.Type == CoinsType.Referral));
+        // Only the person who shared the code is paid: ₹100 Pezvo Cash, once.
+        Assert.Equal(100m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == friend)).WalletBalance);
+        Assert.Equal(1, await check.WalletTransactions.CountAsync(w =>
+            (w.UserId == referrer || w.UserId == friend) && w.Type == WalletTxnType.Referral));
+        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
         var r = await check.Referrals.SingleAsync(x => x.Id == referralId);
         Assert.Equal(ReferralStatus.Completed, r.Status);
-        Assert.Equal(bonus, r.CoinsEarned);
+        Assert.Equal(100m, r.RewardRupees);
+        Assert.NotNull(r.CreditedAt);
         Assert.Equal(admin, r.CheckedByUserId);
         Assert.NotNull(r.CheckedAt);
-        Assert.Equal(2, notes.Sent.Count);
+        Assert.Single(notes.Sent);
         Assert.Contains(notes.Sent, n => n.UserId == referrer && n.Type == NotificationType.Referral);
-        Assert.Contains(notes.Sent, n => n.UserId == friend && n.Type == NotificationType.Referral);
     }
 
     [Fact]
@@ -142,18 +145,19 @@ public class ReferralCheckDbTests
         Assert.Equal("Same person as the referrer", r.RejectionReason);
         Assert.Equal(admin, r.CheckedByUserId);
         Assert.Equal(0, r.CoinsEarned);
-        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
-        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == friend)).CoinBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == friend)).WalletBalance);
         Assert.Equal(0, await check.CoinsLedgers.CountAsync(l => l.UserId == referrer || l.UserId == friend));
 
-        Assert.Equal(2, notes.Sent.Count);
+        // The friend had no reward of their own, so only the referrer is told.
+        Assert.Single(notes.Sent);
         Assert.All(notes.Sent, n => Assert.Contains("Same person as the referrer", n.Body));
         Assert.Contains(notes.Sent, n => n.UserId == referrer);
-        Assert.Contains(notes.Sent, n => n.UserId == friend);
 
         var history = (await Service(check, notes).GetReferralHistoryAsync(referrer)).Value!.Single();
         Assert.Equal("Rejected", history.Status);
         Assert.Equal("Same person as the referrer", history.RejectionReason);
+        Assert.Equal("rejected", history.RewardStatus);
     }
 
     [Fact]
@@ -176,7 +180,7 @@ public class ReferralCheckDbTests
         var r = await check.Referrals.SingleAsync(x => x.ReferredUserId == friend);
         Assert.Equal(ReferralStatus.Completed, r.Status);
         Assert.Null(r.CheckedByUserId);
-        Assert.True((await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance > 0);
+        Assert.Equal(100m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
     }
 
     [Fact]
@@ -249,7 +253,7 @@ public class ReferralCheckDbTests
 
     private static ReferralService Service(AppDbContext db, INotificationService notes) => new(
         new Repository<User>(db), new Repository<Referral>(db), new Repository<CoinsLedger>(db),
-        db, notes, NullLogger<ReferralService>.Instance);
+        db, notes, new WalletService(db, NullLogger<WalletService>.Instance), NullLogger<ReferralService>.Instance);
 
     private async Task<Guid> NewUserAsync(string phone, string? fcmToken = null)
     {
@@ -305,6 +309,7 @@ public class ReferralCheckDbTests
         {
             Id = Guid.NewGuid(), OrderNumber = "PZT-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
             UserId = userId, AddressId = addr.Id, Status = OrderStatus.Delivered, DeliveredAt = DateTime.UtcNow,
+            SubTotal = 400m, TotalAmount = 400m,
         };
         db.Addresses.Add(addr);
         db.Orders.Add(order);

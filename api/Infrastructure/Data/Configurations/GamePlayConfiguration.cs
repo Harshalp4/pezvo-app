@@ -11,6 +11,7 @@ public class GamePlayConfiguration : IEntityTypeConfiguration<GamePlay>
         builder.HasKey(g => g.Id);
         builder.HasIndex(g => new { g.UserId, g.GameType, g.PlayedAt });
         builder.Property(g => g.GameType).HasMaxLength(40).IsRequired();
+        builder.Property(g => g.RupeesAwarded).HasPrecision(10, 2);
 
         builder.HasOne(g => g.User)
             .WithMany()

@@ -147,7 +147,8 @@ public class AdminService : IAdminService
                     .FirstOrDefault(),
                 u.CreatedAt,
                 u.IsActive,
-                u.IsDeleted))
+                u.IsDeleted,
+                u.WalletBalance))
             .ToListAsync();
 
         return Result<PaginatedResponse<CustomerListDto>>.Success(new PaginatedResponse<CustomerListDto>
@@ -419,6 +420,20 @@ public class AdminService : IAdminService
         var totalStudentDiscount = await captured.SumAsync(o => o.StudentDiscount);
         var totalAdminDiscount = await captured.SumAsync(o => o.AdminDiscount);
         var totalExpressCharge = await captured.SumAsync(o => o.ExpressCharge);
+        var totalWalletDiscount = await captured.SumAsync(o => o.WalletDiscount);
+        var rewardTypes = new[]
+        {
+            WalletTxnType.Cashback, WalletTxnType.Referral, WalletTxnType.GoldenHour, WalletTxnType.Streak,
+            WalletTxnType.Game, WalletTxnType.ScratchWin, WalletTxnType.CoinsConverted, WalletTxnType.WelcomeBonus,
+            WalletTxnType.GiftCard,
+        };
+        var bySource = await _db.WalletTransactions.AsNoTracking()
+            .Where(w => rewardTypes.Contains(w.Type) && w.Amount > 0)
+            .GroupBy(w => w.Type)
+            .Select(g => new { Type = g.Key, Amount = g.Sum(w => w.Amount), Count = g.Count() })
+            .ToListAsync();
+        var rewardsBySource = bySource.OrderByDescending(x => x.Amount)
+            .Select(x => new RewardSourceTotalDto(x.Type.ToString(), x.Amount, x.Count)).ToList();
 
         var totalExpenses = await _expenseRepo.Query().SumAsync(e => e.Amount);
         var totalRiderPayouts = await _payoutRepo.Query()
@@ -443,7 +458,11 @@ public class AdminService : IAdminService
             avgOrderValue,
             totalCoinDiscount, totalStudentDiscount, totalAdminDiscount, totalExpressCharge,
             totalExpenses, totalRiderPayouts, netEarnings,
-            dailyDtos));
+            dailyDtos,
+            totalWalletDiscount,
+            bySource.Where(x => x.Type == WalletTxnType.Cashback).Sum(x => x.Amount),
+            bySource.Sum(x => x.Amount),
+            rewardsBySource));
     }
 
     public async Task<Result<AdminOrderListResponse>> GetOrdersAsync(

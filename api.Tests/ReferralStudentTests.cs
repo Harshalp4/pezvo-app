@@ -92,8 +92,9 @@ public class ReferralStudentDbTests
         await ReferralSettings.SetRequiresReviewAsync(_pg, "false");
         try
         {
+            var orderId = await DeliveredOrderAsync(friend, 400m);
             await using (var db = _pg.NewContext())
-                await NewReferralService(db, notes).RewardReferralAsync(friend);
+                await NewReferralService(db, notes).RewardReferralAsync(friend, orderId);
             // A second delivery (or a retry) pays nothing more.
             await using (var db = _pg.NewContext())
                 await NewReferralService(db, notes).RewardReferralAsync(friend);
@@ -104,18 +105,16 @@ public class ReferralStudentDbTests
         }
 
         await using var check = _pg.NewContext();
-        var bonus = int.Parse((await check.AppConfigs.SingleAsync(c => c.Key == "referral_bonus_coins")).Value);
-        Assert.Equal(bonus, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
-        Assert.Equal(bonus, (await check.Users.SingleAsync(u => u.Id == friend)).CoinBalance);
-        Assert.Equal(2, await check.CoinsLedgers.CountAsync(l =>
-            (l.UserId == referrer || l.UserId == friend) && l.Type == CoinsType.Referral));
+        Assert.Equal(100m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == friend)).WalletBalance);
+        Assert.Equal(1, await check.WalletTransactions.CountAsync(w =>
+            (w.UserId == referrer || w.UserId == friend) && w.Type == WalletTxnType.Referral));
         var referral = await check.Referrals.SingleAsync(x => x.ReferredUserId == friend);
         Assert.Equal(ReferralStatus.Completed, referral.Status);
-        Assert.Equal(bonus, referral.CoinsEarned);
+        Assert.Equal(100m, referral.RewardRupees);
 
-        Assert.Equal(2, notes.Sent.Count);
+        Assert.Single(notes.Sent);
         Assert.Contains(notes.Sent, n => n.UserId == referrer && n.Type == NotificationType.Referral);
-        Assert.Contains(notes.Sent, n => n.UserId == friend && n.Type == NotificationType.Referral);
     }
 
     [Fact]
@@ -156,7 +155,7 @@ public class ReferralStudentDbTests
         await using var check = _pg.NewContext();
         Assert.Equal(PaymentStatus.Captured, (await check.Orders.SingleAsync(o => o.Id == orderId)).PaymentStatus);
         Assert.Equal(ReferralStatus.Pending, (await check.Referrals.SingleAsync(x => x.ReferredUserId == friend)).Status);
-        Assert.Equal(0, (await check.Users.SingleAsync(u => u.Id == referrer)).CoinBalance);
+        Assert.Equal(0m, (await check.Users.SingleAsync(u => u.Id == referrer)).WalletBalance);
     }
 
     // ── Student discount ────────────────────────────────────────────────────
@@ -260,6 +259,22 @@ public class ReferralStudentDbTests
         return (u, a.Id);
     }
 
+    private async Task<Guid> DeliveredOrderAsync(Guid userId, decimal total)
+    {
+        await using var db = _pg.NewContext();
+        var addr = new Address { Id = Guid.NewGuid(), UserId = userId, Label = "Home", AddressLine1 = "1 Test Rd", City = "Navi Mumbai", Pincode = "400706" };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(), OrderNumber = "PZT-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            UserId = userId, AddressId = addr.Id, Status = OrderStatus.Delivered, DeliveredAt = DateTime.UtcNow,
+            SubTotal = total, TotalAmount = total,
+        };
+        db.Addresses.Add(addr);
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        return order.Id;
+    }
+
     private async Task<string> CodeOfAsync(Guid userId)
     {
         await using var db = _pg.NewContext();
@@ -273,7 +288,7 @@ public class ReferralStudentDbTests
 
     private static ReferralService NewReferralService(AppDbContext db, INotificationService notes) => new(
         new Repository<User>(db), new Repository<Referral>(db), new Repository<CoinsLedger>(db),
-        db, notes, NullLogger<ReferralService>.Instance);
+        db, notes, new WalletService(db, NullLogger<WalletService>.Instance), NullLogger<ReferralService>.Instance);
 
     private static UserService NewUserService(AppDbContext db) => new(
         new Repository<User>(db), new Repository<Address>(db), new Repository<Order>(db),

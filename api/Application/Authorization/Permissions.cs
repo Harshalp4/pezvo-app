@@ -13,6 +13,7 @@ public static class Permissions
     public const string AlarmsStopOrder = "alarms.stop_order";
     public const string OrdersMarkTest = "orders.mark_test";
     public const string AlarmsSettings = "alarms.settings";
+    public const string RewardsConvertCoins = "rewards.convert_coins";
 
     // ── Catalog: area → capabilities (key + label) ──────────────────────────
     public record Capability(string Key, string Label, bool Danger = false);
@@ -72,6 +73,9 @@ public static class Permissions
             new(AlarmsStopOrder, "Stop alarm for an order (Silent / Off, and the button on a ringing alarm)"),
             new(OrdersMarkTest, "Mark test orders & test customers"),
             new(AlarmsSettings, "Change shop alarm settings: quiet hours, test-order alarm mode"),
+        }),
+        new("Rewards", "🎁", new List<Capability> {
+            new(RewardsConvertCoins, "Convert all customers' coins to Pezvo Cash", Danger: true),
         }),
         new("Settings", "⚙️", new List<Capability> {
             new("settings.manage", "Manage"),
@@ -171,6 +175,10 @@ public static class Permissions
             || path.Contains("/admin/expense") || path.Contains("/admin/payout")
             || path.Contains("/admin/earnings"))
             return "finance.view";
+        // Coins → Pezvo Cash: preview with settings access, the run itself
+        // needs its own permission (the Admin role's "*" includes it).
+        if (path.Contains("/admin/rewards/convert-coins"))
+            return isGet ? "settings.manage" : RewardsConvertCoins;
         if (path.Contains("/admin/settings") || path.Contains("/admin/config"))
             return "settings.manage";
         if (path.Contains("/admin/roles") || path.Contains("/admin/permissions"))

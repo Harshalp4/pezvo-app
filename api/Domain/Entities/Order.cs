@@ -156,6 +156,13 @@ public class Order
     public bool IsGoldenHour { get; set; }
     public int GoldenHourCoins { get; set; }
     public bool GoldenHourAwarded { get; set; }
+    // Golden-hour bonus in whole rupees (Pezvo Cash), decided at booking from
+    // golden_hour_rupees. GoldenHourCoins is legacy (orders booked before
+    // rewards moved to rupees).
+    public decimal GoldenHourRupees { get; set; }
+    // Pezvo Cash cashback credited on delivery (cashback_percent of TotalAmount,
+    // rounded down to whole rupees). 0 = none.
+    public decimal CashbackAmount { get; set; }
     public Guid? AssignedStoreId { get; set; }
     public DateTime? PickedUpAt { get; set; }
     public DateTime? PickupCompletedAt { get; set; }

@@ -34,7 +34,7 @@ public record CareLevelDto(
     string? Benefits,            // "Steam press, crisp collar & cuffs, …"
     decimal PriceMultiplier,     // × the plain item price (before rounding / overrides)
     int? TurnaroundHours,        // promised turnaround, e.g. 48 / 24
-    decimal CoinMultiplier,      // coins on delivery, e.g. 2 = double coins
+    decimal CoinMultiplier,      // cashback multiplier on delivery, e.g. 2 = double cashback (name kept for old apps)
     bool IsDefault,              // pre-selected level
     string? BadgeText,           // "Most chosen"; null = no badge
     int SortOrder,

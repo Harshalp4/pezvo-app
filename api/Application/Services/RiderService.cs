@@ -379,6 +379,7 @@ public class RiderService : IRiderService
                 WalletDiscount: order.WalletDiscount,
                 IsGoldenHour: order.IsGoldenHour,
                 GoldenHourCoins: order.GoldenHourCoins,
+                GoldenHourRupees: order.GoldenHourRupees,
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),

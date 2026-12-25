@@ -11,7 +11,9 @@ public record CustomerListDto(
     Guid Id, string? Name, string Phone, string? Email,
     bool IsStudentVerified, int CoinBalance, int OrderCount,
     decimal TotalSpent, DateTime? LastOrderAt, DateTime CreatedAt,
-    bool IsActive, bool IsDeleted);
+    bool IsActive, bool IsDeleted,
+    // Pezvo Cash balance (₹). CoinBalance is legacy (0 after the conversion).
+    decimal WalletBalance = 0);
 
 public record CustomerRecentOrderDto(
     Guid Id, string OrderNumber, string Status, decimal TotalAmount,

@@ -67,6 +67,10 @@ public static class AdminEndpoints
 
         // Disable a customer — blocks login on EVERY path (OTP / Google / Apple)
         // via the existing !IsActive guard in AuthService.
+        // Pezvo Cash balance and the last 50 movements (credits and spends).
+        group.MapGet("/customers/{id:guid}/wallet", async (Guid id, IWalletService wallet) =>
+            (await wallet.GetWalletAsync(id)).ToResult());
+
         group.MapPatch("/customers/{id:guid}/disable", async (Guid id, AppDbContext db) =>
         {
             var u = await db.Users.FindAsync(id);

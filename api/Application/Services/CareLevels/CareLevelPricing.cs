@@ -45,10 +45,11 @@ public static class CareLevelPricing
         overridePrice is decimal o && o >= 0 ? o : RoundRupees(basePrice * multiplier);
 
     /// <summary>
-    /// Coins multiplier for a whole order. Lines are weighted by their money,
+    /// Cashback multiplier for a whole order. Lines are weighted by their money,
     /// so a ₹100 Premium (2×) line plus a ₹100 plain line earns 1.5×. With no
     /// lines (rider still to count) the order's own level decides. Lines and
-    /// orders without a level earn 1× — exactly today's coins.
+    /// orders without a level earn 1× cashback. (CoinMultiplier is the care level's
+    /// cashback multiplier; the column keeps its old name.)
     /// </summary>
     public static decimal OrderCoinMultiplier(
         IEnumerable<(decimal Subtotal, decimal CoinMultiplier)> lines, decimal? orderMultiplier)
@@ -59,10 +60,6 @@ public static class CareLevelPricing
         var weighted = list.Sum(l => l.Subtotal * (l.CoinMultiplier > 0 ? l.CoinMultiplier : 1m));
         return total > 0 ? weighted / total : 1m;
     }
-
-    /// <summary>Coins earned on delivery. Multiplier 1 gives exactly the old formula.</summary>
-    public static int CoinsEarned(decimal totalAmount, decimal coinEarnPercent, int coinsPerRupee, decimal coinMultiplier = 1m) =>
-        (int)(totalAmount * (coinEarnPercent / 100m) * coinsPerRupee * coinMultiplier);
 
     /// <summary>
     /// Part of the subtotal the express surcharge applies to. Care level lines

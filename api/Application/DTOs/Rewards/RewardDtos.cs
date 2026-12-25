@@ -49,20 +49,28 @@ public record ScratchRevealDto(
 
 // ── Streak ───────────────────────────────────────────────────────────────────
 
+// TodayReward is now whole rupees (same as TodayRewardRupees).
+// TotalCoinsEarned is legacy (coins from before rewards moved to rupees).
 public record StreakDto(
     int CurrentStreak,
     int LongestStreak,
     int TotalCoinsEarned,
     bool CheckedInToday,
     int TodayReward,
-    DateTime? LastCheckIn
+    DateTime? LastCheckIn,
+    int TodayRewardRupees = 0,
+    decimal TotalRupeesEarned = 0,
+    int[]? RewardsRupees = null
 );
 
+// CoinsEarned is always 0 now (legacy); RupeesEarned is what was credited.
 public record CheckInResultDto(
     int CoinsEarned,
     int NewStreak,
     int TotalCoinsEarned,
-    string Message
+    string Message,
+    int RupeesEarned = 0,
+    decimal TotalRupeesEarned = 0
 );
 
 // ── Coupons ──────────────────────────────────────────────────────────────────
@@ -100,22 +108,33 @@ public record CouponDto(
 
 // ── Games ──────────────────────────────────────────────────────────────────
 
+// CoinsEarnedToday is always 0 now (legacy).
 public record GameStatusDto(
     string GameType,
     int PlaysToday,
     int MaxPlaysPerDay,
     bool CanPlay,
     int CoinsEarnedToday,
-    DateTime? NextAvailableAt
+    DateTime? NextAvailableAt,
+    bool GamesEnabled = true,
+    decimal RupeesEarnedToday = 0,
+    decimal RupeesLeftToday = 0,
+    int MaxRupeesPerPlay = 0,
+    int MaxRupeesPerDay = 0
 );
 
+// CoinsAwarded is always 0 now (legacy); NewCoinBalance is the leftover coin balance.
 public record GamePlayResultDto(
     int CoinsAwarded,
     int NewCoinBalance,
     int PlaysToday,
     int MaxPlaysPerDay,
     bool CanPlayAgain,
-    string Message
+    string Message,
+    decimal RupeesAwarded = 0,
+    decimal NewWalletBalance = 0,
+    decimal RupeesEarnedToday = 0,
+    decimal RupeesLeftToday = 0
 );
 
 public record GameScoreRequest(int Score);

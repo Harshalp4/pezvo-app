@@ -112,7 +112,7 @@ public record RiderAssignmentOrderDto(
     // it, so TotalAmount is what the rider collects; the app shows this as
     // "Paid from Pezvo Wallet".
     decimal WalletDiscount = 0,
-    // Golden-hour pickup: the customer earns GoldenHourCoins on delivery.
+    // Golden-hour pickup: the customer earns GoldenHourRupees (Pezvo Cash) on delivery.
     bool IsGoldenHour = false,
     int GoldenHourCoins = 0,
     // When the customer booked (UTC), and the pickup slot as plain local
@@ -145,7 +145,9 @@ public record RiderAssignmentOrderDto(
     string AlarmMode = "Normal",
     string? AlarmChangedBy = null,
     DateTime? AlarmChangedAt = null,
-    string? AlarmReason = null);
+    string? AlarmReason = null,
+    // Golden-hour bonus in Pezvo Cash (GoldenHourCoins is legacy, 0 for new orders).
+    decimal GoldenHourRupees = 0);
 
 // Body for POST /me/job/{id}/collect-payment — rider records how the
 // customer paid (manual, pre-Razorpay). Method is "Cash" or "Upi".

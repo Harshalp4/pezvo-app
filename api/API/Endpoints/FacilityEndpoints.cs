@@ -214,6 +214,7 @@ public static class FacilityEndpoints
                 isUrgent = o.IsUrgent,
                 isGoldenHour = o.IsGoldenHour,
                 goldenHourCoins = o.GoldenHourCoins,
+                goldenHourRupees = o.GoldenHourRupees,
             };
             }).ToList();
 
@@ -1297,6 +1298,7 @@ public static class FacilityEndpoints
             paymentStatus = order.PaymentStatus.ToString(),
             isGoldenHour = order.IsGoldenHour,
             goldenHourCoins = order.GoldenHourCoins,
+            goldenHourRupees = order.GoldenHourRupees,
             // Delivery time (plain local values, like pickupDate/Start/End).
             pickupDate = order.PickupDate,
             pickupStart = order.PickupSlot?.StartTime.ToString("HH:mm"),

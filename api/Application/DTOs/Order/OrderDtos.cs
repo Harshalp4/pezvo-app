@@ -139,10 +139,12 @@ public record OrderDetailDto(
     decimal UrgentFee = 0,
     // Amount paid from the rewards wallet (already deducted from TotalAmount).
     decimal WalletDiscount = 0,
-    // Golden-hour pickup (decided server-side) and the bonus coins it earns on delivery.
+    // Golden-hour pickup (decided server-side). GoldenHourCoins is legacy
+    // (orders booked before rewards moved to rupees); GoldenHourRupees is the
+    // Pezvo Cash bonus paid on delivery.
     bool IsGoldenHour = false,
     int GoldenHourCoins = 0,
-    // What the customer asked for on a skip-count order (applied at count).
+    // Legacy: coins asked for on a skip-count order. Always 0 for new orders.
     int CoinsRequested = 0,
     bool WalletRequested = false,
     string? AcceptedTermsVersion = null,
@@ -169,7 +171,11 @@ public record OrderDetailDto(
     // Tagged garments with signed photos (empty until the shop tags them).
     List<CustomerGarmentDto>? Garments = null,
     // Admin only: per-order alarm + test flags. Null in the customer app.
-    OrderAlarmDto? Alarm = null);
+    OrderAlarmDto? Alarm = null,
+    // ── Pezvo Cash rewards ──
+    decimal GoldenHourRupees = 0,
+    // Cashback credited on delivery (0 until then, or when cashback is off).
+    decimal CashbackAmount = 0);
 
 /// <summary>Per-order alarm and test flags (admin order page, ops job detail).</summary>
 public record OrderAlarmDto(
@@ -203,7 +209,9 @@ public record OrderItemDto(
 // date-less — see AdminSlotDto for the raw template view.
 public record SlotDto(Guid Id, DateOnly? Date, TimeOnly StartTime, TimeOnly EndTime, int Available,
     // Golden hour: the one slot per day that earns bonus coins on delivery.
-    bool IsGoldenHour = false, int GoldenHourCoins = 0);
+    bool IsGoldenHour = false, int GoldenHourCoins = 0,
+    // Pezvo Cash bonus for a golden-hour pickup (GoldenHourCoins is legacy, 0).
+    decimal GoldenHourRupees = 0);
 
 public record AssignmentDto(Guid RiderId, string? RiderName, string Type, string Status, DateTime AssignedAt);
 
@@ -251,7 +259,13 @@ public record OrderPreviewDto(
     string? CareLevelCode,
     string? CareLevelName,
     int? CareTurnaroundHours,
-    List<OrderPreviewLineDto> Lines);
+    List<OrderPreviewLineDto> Lines,
+    // Pezvo Cash: golden-hour bonus and the cashback this bill earns on
+    // delivery (cashback_percent of TotalAmount × care multiplier, whole ₹).
+    // CoinDiscount / CoinsRedeemed / GoldenHourCoins / CoinsToEarn are legacy (0).
+    decimal GoldenHourRupees = 0,
+    decimal CashbackToEarn = 0,
+    decimal CashbackPercent = 0);
 
 public record OrderPreviewLineDto(
     Guid ServiceId, Guid? GarmentTypeId, string ServiceName, string? GarmentTypeName,

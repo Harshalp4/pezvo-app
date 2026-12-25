@@ -116,5 +116,44 @@ public static class PublicConfigPolicy
         "wallet_max_percent_per_order",
         "welcome_wallet_expiry_days",
         "welcome_wallet_amount",
+        // Rewards in rupees (Pezvo Cash) — admin Settings → Rewards (₹).
+        // Also read by the website (pezvo.in).
+        "cashback_percent",
+        "referral_reward_rupees",
+        "referral_friend_reward_rupees",
+        "referral_min_order_rupees",
+        "referral_credit_on",
+        "golden_hour_enabled",
+        "golden_hour_rupees",
+        "streak_rewards_rupees",
+        "games_enabled",
+        "game_max_rupees_per_play",
+        "game_max_rupees_per_day",
+        "game_max_plays_per_day",
     ];
+
+    /// <summary>
+    /// Defaults served when a public reward key was never saved, so the apps
+    /// and website always see the same numbers the server uses.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> RewardDefaults = new Dictionary<string, string>
+    {
+        ["cashback_percent"] = "1",
+        ["referral_reward_rupees"] = "100",
+        ["referral_friend_reward_rupees"] = "0",
+        ["referral_min_order_rupees"] = "299",
+        ["referral_credit_on"] = "delivered",
+        ["golden_hour_enabled"] = "true",
+        ["golden_hour_rupees"] = "10",
+        ["streak_rewards_rupees"] = "[1,1,2,2,3,5,10]",
+        ["games_enabled"] = "true",
+        ["game_max_rupees_per_play"] = "2",
+        ["game_max_rupees_per_day"] = "5",
+        ["game_max_plays_per_day"] = "3",
+        ["wallet_max_rupees_per_order"] = "75",
+        ["wallet_max_percent_per_order"] = "0",
+        ["wallet_coupon_exclusive"] = "true",
+        ["welcome_wallet_amount"] = "300",
+        ["welcome_wallet_expiry_days"] = "90",
+    };
 }

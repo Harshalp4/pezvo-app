@@ -27,6 +27,13 @@ public static class ReferralEndpoints
             return result.ToResult();
         }).WithValidation<ApplyReferralRequest>();
 
+        // Friends with the status of the ₹ reward (Pezvo Cash), totals earned / on hold.
+        group.MapGet("/friends", async (ClaimsPrincipal user, IReferralService referralService) =>
+        {
+            var result = await referralService.GetFriendsAsync(user.GetUserId());
+            return result.ToResult();
+        });
+
         group.MapGet("/history", async (ClaimsPrincipal user, IReferralService referralService) =>
         {
             var result = await referralService.GetReferralHistoryAsync(user.GetUserId());

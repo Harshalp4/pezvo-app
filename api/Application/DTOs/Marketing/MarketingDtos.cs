@@ -138,7 +138,14 @@ public record ReferralInsightsDto(
     int Rewarded,
     int AwaitingCheck,
     int Rejected,
-    List<TopReferrerDto> TopReferrers);
+    List<TopReferrerDto> TopReferrers,
+    // Pezvo Cash (₹): credited to referrers / friends, and still on hold
+    // (friend joined, no qualifying order yet, or waiting for a check).
+    // CoinsToReferrers / CoinsToFriends are historic coin referrals.
+    decimal RupeesToReferrers = 0,
+    decimal RupeesToFriends = 0,
+    decimal RupeesOnHold = 0,
+    int Pending = 0);
 
 public record TopReferrerDto(
     Guid CustomerId,
@@ -148,4 +155,5 @@ public record TopReferrerDto(
     int Signups,
     int FirstOrders,
     decimal Revenue,
-    int CoinsEarned);
+    int CoinsEarned,
+    decimal RupeesEarned = 0);

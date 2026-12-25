@@ -41,17 +41,10 @@ public class CareLevelPricingTests
     }
 
     [Fact]
-    public void Coins_multiplier_one_gives_exactly_the_old_formula()
+    public void Premium_orders_earn_double_cashback()
     {
-        foreach (var total in new[] { 0m, 49m, 149.5m, 999.99m, 2500m })
-            Assert.Equal((int)(total * (1m / 100m) * 10), CareLevelPricing.CoinsEarned(total, 1m, 10));
-    }
-
-    [Fact]
-    public void Premium_orders_earn_double_coins()
-    {
-        Assert.Equal(20, CareLevelPricing.CoinsEarned(200m, 1m, 10, 1m));
-        Assert.Equal(40, CareLevelPricing.CoinsEarned(200m, 1m, 10, 2m));
+        Assert.Equal(2m, Pezvo.API.Application.Services.Rewards.RewardConfig.Cashback(200m, 1m, 1m));
+        Assert.Equal(4m, Pezvo.API.Application.Services.Rewards.RewardConfig.Cashback(200m, 1m, 2m));
     }
 
     [Fact]
@@ -581,32 +574,6 @@ public class CareLevelDbTests
     }
 
     [Fact]
-    public async Task Delivery_awards_level_coins()
-    {
-        await using var db = _pg.NewContext();
-        var cfg = await db.AppConfigs.AsNoTracking().ToDictionaryAsync(c => c.Key, c => c.Value);
-        var pct = decimal.Parse(cfg.GetValueOrDefault("coin_earn_percent", "1"), System.Globalization.CultureInfo.InvariantCulture);
-        var cpr = int.Parse(cfg.GetValueOrDefault("coins_per_rupee", "10"));
-
-        async Task<int> DeliverAsync(decimal coinMultiplier)
-        {
-            var s = await _pg.SeedOrderAsync(OrderStatus.OutForDelivery, ("Steam Press", "clothes", "Shirt", 4));
-            await using var d = _pg.NewContext();
-            var o = await d.Orders.Include(x => x.Items).FirstAsync(x => x.Id == s.OrderId);
-            foreach (var i in o.Items) { i.CoinMultiplier = coinMultiplier; i.CareLevelCode = coinMultiplier > 1 ? "premium" : null; }
-            o.TotalAmount = 400m;
-            await d.SaveChangesAsync();
-            var r = await NewOrderService(d).UpdateOrderStatusAsync(s.OrderId, "Delivered");
-            Assert.True(r.IsSuccess, r.Error);
-            return r.Value!.CoinsEarned;
-        }
-
-        Assert.Equal(CareLevelPricing.CoinsEarned(400m, pct, cpr), await DeliverAsync(1m));
-        Assert.Equal(CareLevelPricing.CoinsEarned(400m, pct, cpr, 2m), await DeliverAsync(2m));
-        Assert.Equal(2 * CareLevelPricing.CoinsEarned(400m, pct, cpr), CareLevelPricing.CoinsEarned(400m, pct, cpr, 2m));
-    }
-
-    [Fact]
     public async Task Preview_matches_the_placed_bill_including_minimum_order_top_up()
     {
         await SetConfigAsync("min_order_value", "299");
@@ -635,7 +602,9 @@ public class CareLevelDbTests
         Assert.Equal(299m, p.SubTotal);             // discounts run on the raised amount
         Assert.Equal(4, p.Lines.Sum(l => l.Quantity));
 
-        // Nothing saved or redeemed by the preview.
+        // Nothing saved by the preview; coins sent by an old app are ignored.
+        Assert.Equal(0m, p.CoinDiscount);
+        Assert.Equal(0, p.CoinsRedeemed);
         await using (var check = _pg.NewContext())
         {
             Assert.Equal(ordersBefore, await check.Orders.CountAsync(o => o.UserId == userId));
@@ -649,7 +618,9 @@ public class CareLevelDbTests
         Assert.Equal(p.SubTotal, placed.Value!.SubTotal);
         Assert.Equal(p.CoinDiscount, placed.Value.CoinDiscount);
         Assert.Equal(p.TotalAmount, placed.Value.TotalAmount);
-        Assert.True(p.CoinDiscount > 0);
+        Assert.Equal(0m, placed.Value.CoinDiscount);
+        await using (var check = _pg.NewContext())
+            Assert.Equal(1000, (await check.Users.FirstAsync(x => x.Id == userId)).CoinBalance);
 
         await SetConfigAsync("min_order_value", "0");
     }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Application.DTOs.Common;
 using Pezvo.API.Application.DTOs.Rewards;
 using Pezvo.API.Application.Interfaces;
+using Pezvo.API.Application.Services.Rewards;
 using Pezvo.API.Domain.Entities;
 using Pezvo.API.Domain.Enums;
 using Pezvo.API.Infrastructure.Data;
@@ -42,8 +43,6 @@ public class RewardsService : IRewardsService
         (RewardType.BetterLuck,       0,  18, "Better luck next time!"),
     ];
 
-    // Streak daily rewards (day 1-7, then repeats)
-    private static readonly int[] _streakRewards = [5, 5, 10, 10, 15, 20, 50];
 
     public RewardsService(AppDbContext db, IWalletService wallet, ILogger<RewardsService> logger, IReferralService referrals)
     {
@@ -89,27 +88,11 @@ public class RewardsService : IRewardsService
             if (roll < cumulative) { reward = r; break; }
         }
 
-        // Create coupon / award coins / or nothing for BetterLuck
+        // Create coupon, or nothing for BetterLuck (the wheel has no coin prizes).
         Coupon? coupon = null;
         if (reward.type == RewardType.BetterLuck)
         {
             // No reward — just record the spin
-        }
-        else if (reward.type == RewardType.BonusCoins)
-        {
-            var user = await _db.Users.FindAsync(userId);
-            if (user != null)
-            {
-                user.CoinBalance += (int)reward.value;
-                _db.CoinsLedgers.Add(new CoinsLedger
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = userId,
-                    Amount = (int)reward.value,
-                    Type = CoinsType.Bonus,
-                    Description = $"Spin wheel reward: {(int)reward.value} coins",
-                });
-            }
         }
         else
         {
@@ -192,7 +175,7 @@ public class RewardsService : IRewardsService
         card.IsRevealed = true;
         card.RevealedAt = DateTime.UtcNow;
 
-        // Create coupon / award coins / or nothing for BetterLuck
+        // Create coupon / credit Pezvo Cash / or nothing for BetterLuck
         Coupon? coupon = null;
         string message;
 
@@ -202,20 +185,23 @@ public class RewardsService : IRewardsService
         }
         else if (card.RewardType == RewardType.BonusCoins)
         {
-            var user = await _db.Users.FindAsync(userId);
-            if (user != null)
+            // Legacy coin prize (cards dealt before rewards moved to rupees):
+            // pays Pezvo Cash at the conversion rate, rounded down.
+            var rules = await RewardConfig.LoadAsync(_db);
+            var rupees = RewardConfig.CoinsToRupees((int)card.RewardValue, rules.CoinConversionRate);
+            card.RewardType = rupees > 0 ? RewardType.WalletCredit : RewardType.BetterLuck;
+            card.RewardValue = rupees;
+            if (rupees > 0)
             {
-                user.CoinBalance += (int)card.RewardValue;
-                _db.CoinsLedgers.Add(new CoinsLedger
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = userId,
-                    Amount = (int)card.RewardValue,
-                    Type = CoinsType.Bonus,
-                    Description = $"Scratch card reward: {(int)card.RewardValue} coins",
-                });
+                var orderNumber = card.OrderId.HasValue
+                    ? await _db.Orders.Where(o => o.Id == card.OrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync()
+                    : null;
+                await _wallet.AddTransactionAsync(userId, rupees, WalletTxnType.ScratchWin,
+                    orderNumber != null ? $"Scratch card win · {orderNumber}" : "Scratch card win",
+                    card.OrderId);
+                message = $"₹{rupees:0} added to your Pezvo Cash";
             }
-            message = $"You won {(int)card.RewardValue} bonus coins!";
+            else message = "Better luck next time!";
         }
         else if (card.RewardType == RewardType.WalletCredit)
         {
@@ -225,7 +211,7 @@ public class RewardsService : IRewardsService
             await _wallet.AddTransactionAsync(userId, card.RewardValue, WalletTxnType.ScratchWin,
                 orderNumber != null ? $"Scratch card win · {orderNumber}" : "Scratch card win",
                 card.OrderId);
-            message = $"₹{card.RewardValue:0.##} added to your wallet";
+            message = $"₹{card.RewardValue:0.##} added to your Pezvo Cash";
         }
         else
         {
@@ -253,32 +239,22 @@ public class RewardsService : IRewardsService
             card.RewardType, card.RewardValue, coupon?.Code, coupon?.ExpiresAt, message, coupon?.MinOrderAmount));
     }
 
-    // Delivery scratch card reward table (weighted, total 100).
-    private static readonly (RewardType type, decimal value, int weight)[] _deliveryScratchRewards =
-    [
-        (RewardType.WalletCredit,    10, 30),
-        (RewardType.WalletCredit,    20, 20),
-        (RewardType.WalletCredit,    50,  8),
-        (RewardType.BonusCoins,      20, 20),
-        (RewardType.PercentDiscount, 10, 12),
-        (RewardType.BetterLuck,       0, 10),
-    ];
-
     public async Task CreateScratchCardForOrderAsync(Guid userId, Guid orderId)
     {
         // Exactly one card per order.
         if (await _db.ScratchCards.AnyAsync(s => s.OrderId == orderId))
             return;
 
-        // Pre-determine the reward (hidden until revealed)
-        var rewards = _deliveryScratchRewards;
-        var totalWeight = rewards.Sum(r => r.weight);
+        // Pre-determine the reward (hidden until revealed). Prize table is
+        // admin-editable (scratch_prizes); coin prizes are never dealt.
+        var rewards = (await RewardConfig.LoadAsync(_db)).ScratchPrizes;
+        var totalWeight = rewards.Sum(r => r.Weight);
         var roll = _rng.Next(totalWeight);
         var cumulative = 0;
         var reward = rewards[0];
         foreach (var r in rewards)
         {
-            cumulative += r.weight;
+            cumulative += r.Weight;
             if (roll < cumulative) { reward = r; break; }
         }
 
@@ -287,8 +263,8 @@ public class RewardsService : IRewardsService
             Id = Guid.NewGuid(),
             UserId = userId,
             OrderId = orderId,
-            RewardType = reward.type,
-            RewardValue = reward.value,
+            RewardType = reward.Type,
+            RewardValue = reward.Value,
         });
 
         await _db.SaveChangesAsync();
@@ -328,24 +304,34 @@ public class RewardsService : IRewardsService
             _logger.LogError(ex, "Delivery rewards: scratch card failed for order {OrderNumber}", order.OrderNumber);
         }
 
-        // 2. Golden-hour bonus coins (once per order)
+        RewardRules? rules = null;
+        try { rules = await RewardConfig.LoadAsync(_db); }
+        catch (Exception ex) { _logger.LogError(ex, "Delivery rewards: could not read reward settings"); }
+
+        // 2. Cashback in Pezvo Cash (once per order)
         try
         {
-            if (order.IsGoldenHour && order.GoldenHourCoins > 0 && !order.GoldenHourAwarded)
+            if (rules != null) await CreditCashbackAsync(order, rules);
+        }
+        catch (Exception ex)
+        {
+            DiscardPendingChanges();
+            _logger.LogError(ex, "Delivery rewards: cashback failed for order {OrderNumber}", order.OrderNumber);
+        }
+
+        // 3. Golden-hour bonus in Pezvo Cash (once per order)
+        try
+        {
+            if (rules != null && order.IsGoldenHour && !order.GoldenHourAwarded)
             {
-                var user = await _db.Users.FindAsync(order.UserId);
-                if (user != null)
+                // Orders booked before rewards moved to rupees carry coins.
+                var rupees = order.GoldenHourRupees > 0
+                    ? Math.Floor(order.GoldenHourRupees)
+                    : RewardConfig.CoinsToRupees(order.GoldenHourCoins, rules.CoinConversionRate);
+                if (rupees > 0)
                 {
-                    user.CoinBalance += order.GoldenHourCoins;
-                    _db.CoinsLedgers.Add(new CoinsLedger
-                    {
-                        Id = Guid.NewGuid(),
-                        UserId = order.UserId,
-                        OrderId = order.Id,
-                        Amount = order.GoldenHourCoins,
-                        Type = CoinsType.Bonus,
-                        Description = $"Golden hour bonus · {order.OrderNumber}",
-                    });
+                    await _wallet.AddTransactionAsync(order.UserId, rupees, WalletTxnType.GoldenHour,
+                        $"Golden hour bonus · {order.OrderNumber}", order.Id);
                     order.GoldenHourAwarded = true;
                     await _db.SaveChangesAsync();
                 }
@@ -354,7 +340,7 @@ public class RewardsService : IRewardsService
         catch (Exception ex)
         {
             DiscardPendingChanges();
-            _logger.LogError(ex, "Delivery rewards: golden-hour coins failed for order {OrderNumber}", order.OrderNumber);
+            _logger.LogError(ex, "Delivery rewards: golden-hour bonus failed for order {OrderNumber}", order.OrderNumber);
         }
 
         // 3. Loyalty stamp card: every Nth order free
@@ -368,10 +354,10 @@ public class RewardsService : IRewardsService
             _logger.LogError(ex, "Delivery rewards: loyalty card failed for order {OrderNumber}", order.OrderNumber);
         }
 
-        // 4. Share & earn: when the friend's first order is delivered a pending
-        //    referral either waits for an admin check (referral_requires_review,
-        //    default) or pays both sides. Only Pending referrals move, so this
-        //    runs at most once per friend.
+        // 4. Refer & earn: a delivered order of at least referral_min_order_rupees
+        //    releases the referrer's held reward (or sends it for an admin check,
+        //    referral_requires_review). Only Pending referrals move, so this runs
+        //    at most once per friend.
         try
         {
             await _referrals.RewardReferralAsync(order.UserId, order.Id);
@@ -392,6 +378,33 @@ public class RewardsService : IRewardsService
             DiscardPendingChanges();
             _logger.LogError(ex, "Delivery rewards: passport check failed for order {OrderNumber}", order.OrderNumber);
         }
+    }
+
+    /// <summary>
+    /// cashback_percent of what the customer paid (TotalAmount, after every
+    /// discount and Pezvo Cash), times the care level's cashback multiplier,
+    /// rounded down to whole rupees. Credited once per order.
+    /// </summary>
+    private async Task CreditCashbackAsync(Order order, RewardRules rules)
+    {
+        if (order.IsTest || order.Status != OrderStatus.Delivered || rules.CashbackPercent <= 0) return;
+        if (order.CashbackAmount > 0) return;
+        if (await _db.WalletTransactions.AnyAsync(w => w.OrderId == order.Id && w.Type == WalletTxnType.Cashback)) return;
+
+        var lines = await _db.OrderItems.AsNoTracking()
+            .Where(i => i.OrderId == order.Id)
+            .Select(i => new { i.Subtotal, i.CoinMultiplier })
+            .ToListAsync();
+        var multiplier = CareLevels.CareLevelPricing.OrderCoinMultiplier(
+            lines.Select(l => (l.Subtotal, l.CoinMultiplier)), order.CareCoinMultiplier);
+        var cashback = RewardConfig.Cashback(order.TotalAmount, rules.CashbackPercent, multiplier);
+        if (cashback <= 0) return;
+
+        await _wallet.AddTransactionAsync(order.UserId, cashback, WalletTxnType.Cashback,
+            $"{rules.CashbackPercent:0.##}% cashback · {order.OrderNumber}", order.Id);
+        order.CashbackAmount = cashback;
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Cashback ₹{Amount} for order {OrderNumber}", cashback, order.OrderNumber);
     }
 
     // A failed SaveChanges leaves its entities tracked; drop them so the next
@@ -575,8 +588,8 @@ public class RewardsService : IRewardsService
 
         var delivered = _db.Orders.Where(o => o.UserId == userId && o.Status == OrderStatus.Delivered);
         var deliveredCount = await delivered.CountAsync();
-        // Savings from discounts (coupon/promo, coins, student, admin). The
-        // wallet is the customer's own reward money, so it isn't counted.
+        // Savings from discounts (coupon/promo, old coin discounts, student,
+        // admin). Pezvo Cash is the customer's own reward money, so it isn't counted.
         var savedTotal = await delivered
             .SumAsync(o => (decimal?)(o.CouponDiscount + o.CoinDiscount + o.StudentDiscount + o.AdminDiscount)) ?? 0m;
 
@@ -594,22 +607,34 @@ public class RewardsService : IRewardsService
     }
 
     // ── Streak ───────────────────────────────────────────────────────────────
+    // Daily check-in pays whole rupees of Pezvo Cash: streak_rewards_rupees
+    // (day 1..N, the last day repeats).
+
+    private static int StreakReward(int[] table, int day) =>
+        table.Length == 0 ? 0 : table[Math.Clamp(day - 1, 0, table.Length - 1)];
 
     public async Task<Result<StreakDto>> GetStreakAsync(Guid userId)
     {
-        var streak = await _db.UserStreaks
+        var rules = await RewardConfig.LoadAsync(_db);
+        var table = rules.StreakRewardsRupees;
+        var streak = await _db.UserStreaks.AsNoTracking()
             .FirstOrDefaultAsync(s => s.UserId == userId);
 
         if (streak == null)
         {
-            return Result<StreakDto>.Success(new StreakDto(0, 0, 0, false, _streakRewards[0], null));
+            var first = StreakReward(table, 1);
+            return Result<StreakDto>.Success(new StreakDto(0, 0, 0, false, first, null, first, 0m, table));
         }
 
-        var checkedInToday = streak.LastCheckIn?.Date == DateTime.UtcNow.Date;
-        var dayIndex = Math.Min(streak.CurrentStreak, _streakRewards.Length - 1);
-        var todayReward = checkedInToday
-            ? _streakRewards[Math.Max(0, dayIndex - 1)]
-            : _streakRewards[dayIndex];
+        var today = DateTime.UtcNow.Date;
+        var checkedInToday = streak.LastCheckIn?.Date == today;
+        // Today's reward: what today's check-in pays (or paid). Missing a day
+        // starts again from day 1.
+        int day;
+        if (checkedInToday) day = streak.CurrentStreak;
+        else if (streak.LastCheckIn?.Date == today.AddDays(-1)) day = streak.CurrentStreak + 1;
+        else day = 1;
+        var todayReward = StreakReward(table, day);
 
         return Result<StreakDto>.Success(new StreakDto(
             streak.CurrentStreak,
@@ -617,8 +642,10 @@ public class RewardsService : IRewardsService
             streak.TotalCoinsEarned,
             checkedInToday,
             todayReward,
-            streak.LastCheckIn
-        ));
+            streak.LastCheckIn,
+            todayReward,
+            streak.TotalRupeesEarned,
+            table));
     }
 
     public async Task<Result<CheckInResultDto>> CheckInAsync(Guid userId)
@@ -643,52 +670,33 @@ public class RewardsService : IRewardsService
 
         // Check if streak continues (yesterday) or resets
         var isConsecutive = streak.LastCheckIn?.Date == todayUtc.AddDays(-1);
-        if (isConsecutive)
-        {
-            streak.CurrentStreak++;
-        }
-        else
-        {
-            streak.CurrentStreak = 1;
-        }
-
+        streak.CurrentStreak = isConsecutive ? streak.CurrentStreak + 1 : 1;
         if (streak.CurrentStreak > streak.LongestStreak)
             streak.LongestStreak = streak.CurrentStreak;
-
         streak.LastCheckIn = DateTime.UtcNow;
+        streak.UpdatedAt = DateTime.UtcNow;
 
-        // Calculate reward
-        var dayIndex = Math.Min(streak.CurrentStreak - 1, _streakRewards.Length - 1);
-        var coinsReward = _streakRewards[dayIndex];
+        var rules = await RewardConfig.LoadAsync(_db);
+        var rupees = StreakReward(rules.StreakRewardsRupees, streak.CurrentStreak);
+        streak.TotalRupeesEarned += rupees;
 
-        streak.TotalCoinsEarned += coinsReward;
-
-        // Award coins
-        var user = await _db.Users.FindAsync(userId);
-        if (user != null)
-        {
-            user.CoinBalance += coinsReward;
-            _db.CoinsLedgers.Add(new CoinsLedger
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                Amount = coinsReward,
-                Type = CoinsType.Bonus,
-                Description = $"Day {streak.CurrentStreak} streak bonus: {coinsReward} coins",
-            });
-        }
+        if (rupees > 0)
+            await _wallet.AddTransactionAsync(userId, rupees, WalletTxnType.Streak,
+                $"Day {streak.CurrentStreak} check-in bonus");
 
         await _db.SaveChangesAsync();
 
+        var msg = rupees > 0
+            ? $"Day {streak.CurrentStreak}! ₹{rupees} added to your Pezvo Cash."
+            : $"Day {streak.CurrentStreak}! See you tomorrow.";
         return Result<CheckInResultDto>.Success(new CheckInResultDto(
-            coinsReward, streak.CurrentStreak, streak.TotalCoinsEarned,
-            $"Day {streak.CurrentStreak}! You earned {coinsReward} coins."));
+            0, streak.CurrentStreak, streak.TotalCoinsEarned, msg, rupees, streak.TotalRupeesEarned));
     }
 
     // ── Games ──────────────────────────────────────────────────────────────
-
-    // Per-game config: max plays/day and how a raw score maps to coins.
-    private const int MaxPlaysPerDay = 3;
+    // Each play pays whole rupees from the score (server-side), capped per play
+    // (game_max_rupees_per_play) and per day across all games
+    // (game_max_rupees_per_day). games_enabled switches games off.
 
     private static readonly HashSet<string> _validGames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -696,28 +704,36 @@ public class RewardsService : IRewardsService
         "sock_match",
     };
 
+    private async Task<decimal> GameRupeesTodayAsync(Guid userId, DateTime todayUtc) =>
+        await _db.GamePlays
+            .Where(g => g.UserId == userId && g.PlayedAt >= todayUtc)
+            .SumAsync(g => (decimal?)g.RupeesAwarded) ?? 0m;
+
     public async Task<Result<GameStatusDto>> GetGameStatusAsync(Guid userId, string gameType)
     {
         gameType = gameType.ToLowerInvariant();
         if (!_validGames.Contains(gameType))
             return Result<GameStatusDto>.Failure("Unknown game");
 
+        var rules = await RewardConfig.LoadAsync(_db);
         var todayUtc = DateTime.UtcNow.Date;
-        var todays = await _db.GamePlays
-            .Where(g => g.UserId == userId && g.GameType == gameType && g.PlayedAt >= todayUtc)
-            .ToListAsync();
-
-        var playsToday = todays.Count;
-        var coinsToday = todays.Sum(g => g.CoinsAwarded);
-        var canPlay = playsToday < MaxPlaysPerDay;
+        var playsToday = await _db.GamePlays
+            .CountAsync(g => g.UserId == userId && g.GameType == gameType && g.PlayedAt >= todayUtc);
+        var rupeesToday = await GameRupeesTodayAsync(userId, todayUtc);
+        var canPlay = rules.GamesEnabled && playsToday < rules.GameMaxPlaysPerDay;
 
         return Result<GameStatusDto>.Success(new GameStatusDto(
             gameType,
             playsToday,
-            MaxPlaysPerDay,
+            rules.GameMaxPlaysPerDay,
             canPlay,
-            coinsToday,
-            canPlay ? null : todayUtc.AddDays(1)));
+            0,
+            canPlay ? null : todayUtc.AddDays(1),
+            rules.GamesEnabled,
+            rupeesToday,
+            Math.Max(0m, rules.GameMaxRupeesPerDay - rupeesToday),
+            rules.GameMaxRupeesPerPlay,
+            rules.GameMaxRupeesPerDay));
     }
 
     public async Task<Result<GamePlayResultDto>> SubmitGameScoreAsync(Guid userId, string gameType, int score)
@@ -727,31 +743,27 @@ public class RewardsService : IRewardsService
             return Result<GamePlayResultDto>.Failure("Unknown game");
         if (score < 0) score = 0;
 
+        var rules = await RewardConfig.LoadAsync(_db);
+        if (!rules.GamesEnabled)
+            return Result<GamePlayResultDto>.Failure("Games are taking a break. Check back soon!");
+
         var todayUtc = DateTime.UtcNow.Date;
         var playsToday = await _db.GamePlays
             .CountAsync(g => g.UserId == userId && g.GameType == gameType && g.PlayedAt >= todayUtc);
-
-        if (playsToday >= MaxPlaysPerDay)
+        if (playsToday >= rules.GameMaxPlaysPerDay)
             return Result<GamePlayResultDto>.Failure("Daily play limit reached. Come back tomorrow!");
-
-        var coins = ScoreToCoins(gameType, score);
 
         var user = await _db.Users.FindAsync(userId);
         if (user == null)
             return Result<GamePlayResultDto>.NotFound("User not found");
 
-        if (coins > 0)
-        {
-            user.CoinBalance += coins;
-            _db.CoinsLedgers.Add(new CoinsLedger
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                Amount = coins,
-                Type = CoinsType.Bonus,
-                Description = $"{GameLabel(gameType)} game reward: {coins} coins",
-            });
-        }
+        var rupeesToday = await GameRupeesTodayAsync(userId, todayUtc);
+        var leftToday = (int)Math.Max(0m, rules.GameMaxRupeesPerDay - rupeesToday);
+        var rupees = RewardConfig.GameRupees(gameType, score, rules.GameMaxRupeesPerPlay, leftToday);
+
+        if (rupees > 0)
+            await _wallet.AddTransactionAsync(userId, rupees, WalletTxnType.Game,
+                $"{GameLabel(gameType)} game reward");
 
         _db.GamePlays.Add(new GamePlay
         {
@@ -759,32 +771,22 @@ public class RewardsService : IRewardsService
             UserId = userId,
             GameType = gameType,
             Score = score,
-            CoinsAwarded = coins,
+            CoinsAwarded = 0,
+            RupeesAwarded = rupees,
         });
 
         await _db.SaveChangesAsync();
 
         var newPlaysToday = playsToday + 1;
-        var canPlayAgain = newPlaysToday < MaxPlaysPerDay;
-        var msg = coins > 0
-            ? $"You earned {coins} coins!"
-            : "No coins this time — try again!";
+        var canPlayAgain = newPlaysToday < rules.GameMaxPlaysPerDay;
+        var msg = rupees > 0
+            ? $"You won ₹{rupees} in Pezvo Cash!"
+            : leftToday <= 0 ? "You've won today's maximum. Play again tomorrow!" : "No win this time. Try again!";
 
         return Result<GamePlayResultDto>.Success(new GamePlayResultDto(
-            coins, user.CoinBalance, newPlaysToday, MaxPlaysPerDay, canPlayAgain, msg));
-    }
-
-    // Maps a raw game score to coins (server-authoritative, capped to limit abuse).
-    private static int ScoreToCoins(string gameType, int score)
-    {
-        return gameType switch
-        {
-            // Bubble Pop: ~1 coin per 3 bubbles, capped at 15
-            "bubble_pop" => Math.Clamp(score / 3, 0, 15),
-            // Sock Match: score is 0-100 (based on speed/moves), 1 coin per 10, capped at 12
-            "sock_match" => Math.Clamp(score / 10, 0, 12),
-            _ => 0,
-        };
+            0, user.CoinBalance, newPlaysToday, rules.GameMaxPlaysPerDay, canPlayAgain, msg,
+            rupees, user.WalletBalance, rupeesToday + rupees,
+            Math.Max(0m, rules.GameMaxRupeesPerDay - rupeesToday - rupees)));
     }
 
     private static string GameLabel(string gameType) => gameType switch

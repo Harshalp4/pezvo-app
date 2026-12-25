@@ -494,7 +494,7 @@ public class MarketingService
                 && !r.ReferrerUser.IsTestCustomer)
             .Select(r => new
             {
-                r.ReferrerUserId, r.ReferredUserId, r.Status, r.CoinsEarned,
+                r.ReferrerUserId, r.ReferredUserId, r.Status, r.CoinsEarned, r.RewardRupees, r.FriendRewardRupees,
                 ReferrerName = r.ReferrerUser.Name, ReferrerPhone = r.ReferrerUser.Phone,
                 ReferrerCode = r.ReferrerUser.ReferralCode, r.ReferralCode,
             })
@@ -511,8 +511,7 @@ public class MarketingService
 
         (int Count, decimal Revenue) Stats(Guid friend) => perFriend.TryGetValue(friend, out var s) ? s : (0, 0m);
 
-        // Both sides get the same reward when it's paid (ReferralService.PayAsync);
-        // CoinsEarned holds one side's amount.
+        // Old coin referrals paid both sides the same coins (CoinsEarned = one side).
         var paidCoins = referrals.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.CoinsEarned);
 
         var top = referrals.GroupBy(r => r.ReferrerUserId).Select(g =>
@@ -525,7 +524,8 @@ public class MarketingService
                 g.Count(),
                 g.Count(r => Stats(r.ReferredUserId).Count >= 1),
                 g.Sum(r => Stats(r.ReferredUserId).Revenue),
-                g.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.CoinsEarned));
+                g.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.CoinsEarned),
+                g.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.RewardRupees));
         })
         .OrderByDescending(t => t.FirstOrders).ThenByDescending(t => t.Signups).ThenBy(t => t.Name)
         .Take(20).ToList();
@@ -539,6 +539,10 @@ public class MarketingService
             referrals.Count(r => r.Status == ReferralStatus.Completed),
             referrals.Count(r => r.Status == ReferralStatus.AwaitingCheck),
             referrals.Count(r => r.Status == ReferralStatus.Rejected),
-            top);
+            top,
+            referrals.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.RewardRupees),
+            referrals.Where(r => r.Status == ReferralStatus.Completed).Sum(r => r.FriendRewardRupees),
+            referrals.Where(r => r.Status is ReferralStatus.Pending or ReferralStatus.AwaitingCheck).Sum(r => r.RewardRupees),
+            referrals.Count(r => r.Status == ReferralStatus.Pending));
     }
 }

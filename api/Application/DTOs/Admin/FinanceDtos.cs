@@ -18,7 +18,16 @@ public record PnlDto(
     decimal TotalExpenses,
     decimal TotalRiderPayouts,
     decimal NetEarnings,
-    List<DailyRevenueDto> DailyRevenue);
+    List<DailyRevenueDto> DailyRevenue,
+    // Pezvo Cash: used on paid orders, and credited to customers by source.
+    // TotalCoinDiscount is historic (coins are no longer spent).
+    decimal TotalWalletDiscount = 0,
+    decimal TotalCashbackCredited = 0,
+    decimal TotalRewardsCredited = 0,
+    List<RewardSourceTotalDto>? RewardsBySource = null);
+
+/// <summary>Pezvo Cash credited from one source (Cashback, Referral, GoldenHour, Streak, Game, ScratchWin, CoinsConverted, WelcomeBonus…).</summary>
+public record RewardSourceTotalDto(string Source, decimal Amount, int Count);
 
 public record DailyRevenueDto(DateOnly Date, decimal Revenue, int OrderCount);
 

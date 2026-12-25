@@ -12,5 +12,9 @@ public enum WalletTxnType
     AdminAdjustment = 6,
     GiftCard = 7,
     WelcomeBonus = 8,
-    WelcomeExpired = 9
+    WelcomeExpired = 9,
+    Cashback = 10,
+    GoldenHour = 11,
+    Streak = 12,
+    Game = 13
 }

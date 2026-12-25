@@ -58,6 +58,7 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IDailyMessageService, DailyMessageService>();
         services.AddScoped<IRewardsService, RewardsService>();
         services.AddScoped<IWalletService, WalletService>();
+        services.AddScoped<Pezvo.API.Application.Services.Rewards.CoinConversionService>();
         services.AddSingleton<IAzureBlobService, AzureBlobService>();
 
         // SMS / OTP provider — selected via "Sms:Provider" config (Msg91 | JioGateway)

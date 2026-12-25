@@ -50,6 +50,7 @@ public static class EndpointExtensions
         app.MapAdminPromoCodeEndpoints();
         app.MapAdminGiftCardEndpoints();
         app.MapAdminConfigEndpoints();
+        app.MapAdminRewardsEndpoints();
         app.MapPromoEndpoints();
         app.MapAdminNotificationEndpoints();
         app.MapAdminStaffEndpoints();

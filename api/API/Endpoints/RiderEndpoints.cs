@@ -200,6 +200,7 @@ public static class RiderEndpoints
                     WalletDiscount: order.WalletDiscount,
                     IsGoldenHour: order.IsGoldenHour,
                     GoldenHourCoins: order.GoldenHourCoins,
+                    GoldenHourRupees: order.GoldenHourRupees,
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
@@ -466,6 +467,7 @@ public static class RiderEndpoints
                         WalletDiscount: order.WalletDiscount,
                         IsGoldenHour: order.IsGoldenHour,
                         GoldenHourCoins: order.GoldenHourCoins,
+                        GoldenHourRupees: order.GoldenHourRupees,
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
@@ -769,6 +771,7 @@ public static class RiderEndpoints
                         WalletDiscount: order.WalletDiscount,
                         IsGoldenHour: order.IsGoldenHour,
                         GoldenHourCoins: order.GoldenHourCoins,
+                        GoldenHourRupees: order.GoldenHourRupees,
                 BookedAt: order.CreatedAt,
                 PickupDate: order.PickupDate?.ToString("yyyy-MM-dd"),
                 PickupStart: order.PickupSlot?.StartTime.ToString("HH:mm"),
@@ -1438,63 +1441,15 @@ public static class RiderEndpoints
                 order.DeliveryOtpHash = null;
                 order.UpdatedAt = DateTime.UtcNow;
 
-                // Award loyalty coins. The customer-facing
-                // OrderService.UpdateOrderStatusAsync path does this when an
-                // admin flips an order to Delivered, but the rider flow goes
-                // straight through this endpoint and used to skip it, which
-                // is why customer coin balances stayed at 0 after real
-                // deliveries.
-                // Test orders earn no coins.
-                if (order.CoinsEarned == 0 && !order.IsTest)
-                {
-                    // Same admin-editable rates as OrderService (AppConfig in
-                    // the DB), so a change in the admin portal reaches rider
-                    // deliveries too.
-                    var earnCfg = await appConfigRepo.Query()
-                        .Where(c => c.Key == "coin_earn_percent" || c.Key == "coins_per_rupee")
-                        .ToDictionaryAsync(c => c.Key, c => c.Value);
-                    var coinEarnPct = (earnCfg.TryGetValue("coin_earn_percent", out var ep)
-                        && decimal.TryParse(ep, System.Globalization.NumberStyles.Number,
-                            System.Globalization.CultureInfo.InvariantCulture, out var epv) ? epv : 1m) / 100m;
-                    var earnCoinsPerRupee = earnCfg.TryGetValue("coins_per_rupee", out var cr)
-                        && int.TryParse(cr, out var crv) ? crv : 10;
-                    // Care levels: Premium / Premium Express earn more (level
-                    // multiplier, lines weighted by money). No level = 1×.
-                    var careLines = await orderItemRepo.Query().AsNoTracking()
-                        .Where(i => i.OrderId == order.Id)
-                        .Select(i => new { i.Subtotal, i.CoinMultiplier })
-                        .ToListAsync();
-                    var coinMultiplier = Application.Services.CareLevels.CareLevelPricing.OrderCoinMultiplier(
-                        careLines.Select(l => (l.Subtotal, l.CoinMultiplier)), order.CareCoinMultiplier);
-                    var coinsEarned = Application.Services.CareLevels.CareLevelPricing.CoinsEarned(
-                        order.TotalAmount, coinEarnPct * 100m, earnCoinsPerRupee, coinMultiplier);
-                    if (coinsEarned > 0)
-                    {
-                        order.CoinsEarned = coinsEarned;
-                        var customer = await userRepo.GetByIdAsync(order.UserId);
-                        if (customer != null)
-                        {
-                            customer.CoinBalance += coinsEarned;
-                            userRepo.Update(customer);
-                            await coinsRepo.AddAsync(new CoinsLedger
-                            {
-                                Id = Guid.NewGuid(),
-                                UserId = order.UserId,
-                                OrderId = order.Id,
-                                Amount = coinsEarned,
-                                Type = CoinsType.Earned,
-                                Description = $"Earned from order {order.OrderNumber}"
-                            });
-                        }
-                    }
-                }
+                // Cashback (Pezvo Cash), golden hour and referral are credited by
+                // RewardsService.OnOrderDeliveredAsync below.
 
                 orderRepo.Update(order);
             }
 
             await assignmentRepo.SaveChangesAsync();
 
-            // Delivery rewards (scratch card, golden-hour coins, passport).
+            // Delivery rewards (cashback, scratch card, golden hour, referral).
             // Awaited before the notification below; both share this request's
             // DbContext, so they must run sequentially. Never throws.
             await rewardsService.OnOrderDeliveredAsync(order.Id);
