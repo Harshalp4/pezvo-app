@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { permissionGuard } from './core/permission.guard';
+import { settingsLeaveGuard } from './features/settings/settings-leave.guard';
 
 export const routes: Routes = [
   {
@@ -270,16 +271,18 @@ export const routes: Routes = [
             (m) => m.CareTermsPageComponent
           ),
       },
-      {
-        path: 'settings',
+      // Settings home (category tiles + search) and one page per category.
+      // Alarm settings alone (quiet hours, test orders) open them too.
+      ...['settings', 'settings/:category'].map((path) => ({
+        path,
         canActivate: [permissionGuard],
-        // Alarm settings alone (quiet hours, test orders) open the page too.
+        canDeactivate: [settingsLeaveGuard],
         data: { perm: 'settings.manage|alarms.settings' },
         loadComponent: () =>
           import('./features/settings/settings-page.component').then(
             (m) => m.SettingsPageComponent
           ),
-      },
+      })),
       {
         path: 'error-logs',
         canActivate: [permissionGuard],
