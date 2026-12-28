@@ -672,7 +672,7 @@ class _DeliveryOtpScreenState extends ConsumerState<DeliveryOtpScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Coins Awarded!',
+                                'Delivery complete!',
                                 style: TextStyle(
                                   color: AppColors.amber,
                                   fontSize: 16,

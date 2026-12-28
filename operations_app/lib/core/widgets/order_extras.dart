@@ -70,7 +70,7 @@ class SendingServicesCard extends StatelessWidget {
   }
 }
 
-/// "Golden hour pickup · +N coins for customer".
+/// "Golden hour pickup" (+N for old orders that still carry coins).
 class GoldenHourBadge extends StatelessWidget {
   final int coins;
 
@@ -111,7 +111,7 @@ class GoldenHourBadge extends StatelessWidget {
   }
 }
 
-/// "Paid from Pezvo Wallet −₹X" row for bill / collection screens.
+/// "Pezvo Cash used −₹X" row for bill / collection screens.
 class WalletPaidRow extends StatelessWidget {
   final double amount;
 
@@ -126,7 +126,7 @@ class WalletPaidRow extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'Paid from Pezvo Wallet',
+            'Pezvo Cash used',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
         ),

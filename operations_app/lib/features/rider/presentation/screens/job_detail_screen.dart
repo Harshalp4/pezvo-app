@@ -528,7 +528,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                   children: [
                     Text(
                       nothingDue
-                          ? 'Paid from Pezvo Wallet'
+                          ? 'Paid with Pezvo Cash'
                           : (paid ? 'Payment received' : 'Payment due'),
                       style: TextStyle(
                         color: AppColors.textPrimary,
