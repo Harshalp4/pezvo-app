@@ -28,6 +28,7 @@ import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_app/core/router/pending_checkout.dart';
+import 'package:pezvo_app/features/orders/presentation/checkout_nav.dart';
 import 'package:pezvo_app/features/orders/domain/models/address_model.dart';
 import 'package:pezvo_app/features/profile/data/profile_repository.dart'
     show profileRepositoryProvider;
@@ -248,12 +249,52 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     });
   }
 
+  /// A guest's tick is kept with their saved booking (survives login and
+  /// the app closing).
+  void _keepGuestTerms() {
+    if (!ref.read(authProvider).isAuthenticated) {
+      PendingCheckout.termsAccepted = _termsAccepted;
+    }
+  }
+
+  // Just logged in and brought back to this booking: welcome them, save the
+  // address they typed as a guest, and re-check the pickup time once.
+  bool _welcomeBack = false;
+  bool _newCustomer = false;
+  // "{slot} is no longer available…", when the guest's time has gone.
+  String? _slotGone;
+
+  Future<void> _afterLogin() async {
+    if (!mounted || !ref.read(authProvider).isAuthenticated) return;
+    final flow = ref.read(createOrderFlowProvider);
+    final slot = flow.selectedSlot;
+    if (!flow.isUrgent && slot != null) {
+      final gone = await pickupSlotGone(
+        slot,
+        (date) => ref.refresh(slotsProvider(date).future),
+      );
+      if (!mounted) return;
+      if (gone) {
+        ref.read(createOrderFlowProvider.notifier).setSlot(null);
+        setState(() => _slotGone = slotGoneMessage(slot));
+      }
+    }
+    await _saveGuestAddress(quiet: true);
+  }
+
   @override
   void initState() {
     super.initState();
+    if (PendingCheckout.justLoggedIn) {
+      PendingCheckout.justLoggedIn = false;
+      _welcomeBack = true;
+      _newCustomer = PendingCheckout.newCustomer;
+      PendingCheckout.newCustomer = false;
+    }
     // The coupon list may be from before the customer's last order (which
     // used a coupon). Refetch so we never auto-apply a used one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_welcomeBack) unawaited(_afterLogin());
       if (mounted) ref.invalidate(couponsProvider);
       if (!mounted) return;
       final f = ref.read(createOrderFlowProvider);
@@ -291,7 +332,8 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
   /// A guest's typed address is saved to their account before the order
   /// (the order needs a real address id). False if saving failed.
-  Future<bool> _saveGuestAddress() async {
+  /// [quiet]: right after login; a failure is retried on Confirm pickup.
+  Future<bool> _saveGuestAddress({bool quiet = false}) async {
     final a = ref.read(createOrderFlowProvider).selectedAddress;
     if (a == null || !a.id.startsWith(PendingCheckout.guestAddressPrefix)) {
       return true;
@@ -303,11 +345,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final res = await ref.read(profileRepositoryProvider).createAddress(body);
     if (!mounted) return false;
     if (res.success && res.data != null) {
-      ref
-          .read(createOrderFlowProvider.notifier)
-          .setAddress(AddressModel.fromJson(res.data!.toJson()));
+      // Only if the customer hasn't picked another address meanwhile.
+      if (ref.read(createOrderFlowProvider).selectedAddress?.id == a.id) {
+        ref
+            .read(createOrderFlowProvider.notifier)
+            .setAddress(AddressModel.fromJson(res.data!.toJson()));
+      }
       return true;
     }
+    if (quiet) return false;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -626,6 +672,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                 () => setState(() {
                   _termsAccepted = !_termsAccepted;
                   if (_termsAccepted) _termsError = false;
+                  _keepGuestTerms();
                 }),
             child: Container(
               padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
@@ -646,6 +693,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                           (v) => setState(() {
                             _termsAccepted = v ?? false;
                             if (_termsAccepted) _termsError = false;
+                            _keepGuestTerms();
                           }),
                       activeColor: context.colors.primary,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1027,6 +1075,30 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 6),
+
+                    // ── BACK FROM LOGIN: booking kept as they left it ──
+                    if (_welcomeBack && authState.isAuthenticated)
+                      _WelcomeBackBanner(
+                        firstName:
+                            (authState.user?.name ?? '').trim().split(' ').first,
+                        welcomeCash:
+                            _newCustomer
+                                ? (ref
+                                            .watch(walletProvider)
+                                            .valueOrNull
+                                            ?.welcomeRemaining ??
+                                        0)
+                                    .floor()
+                                : 0,
+                      ),
+                    if (_slotGone != null)
+                      _SlotGoneBanner(
+                        message: _slotGone!,
+                        onChooseTime: () {
+                          setState(() => _slotGone = null);
+                          context.push('/order/slots');
+                        },
+                      ),
 
                     // ── OFFER RIBBON (green "You're saving" once applied) ──
                     OfferRibbonBar(
@@ -4066,6 +4138,125 @@ class _IroningNotice extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ─── Back from login ─────────────────────────────────────────────────────────
+
+/// True when the guest's pickup [slot] can no longer be booked: its start
+/// time has passed, or the day's slots (from [fetch]) list it as full or
+/// don't list it. If the slots can't be loaded it's kept (the server checks
+/// again when the order is placed).
+Future<bool> pickupSlotGone(
+  SlotModel slot,
+  Future<List<SlotModel>> Function(String date) fetch, {
+  DateTime? now,
+}) async {
+  if (!slotStillAhead(slot.date, slot.startTime, now: now)) return true;
+  try {
+    final day = await fetch(slot.date);
+    final match = day.where((s) => s.id == slot.id).firstOrNull;
+    return match == null || !match.isSelectable;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// "Sat 10–12 is no longer available. Pick another time, everything else is
+/// kept."
+String slotGoneMessage(SlotModel slot) {
+  final d = DateTime.tryParse(slot.date);
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  final day = d == null ? '' : '${days[d.weekday - 1]} ';
+  return '$day${slot.shortLabel} is no longer available. '
+      'Pick another time, everything else is kept.';
+}
+
+class _WelcomeBackBanner extends StatelessWidget {
+  const _WelcomeBackBanner({required this.firstName, required this.welcomeCash});
+
+  final String firstName;
+
+  /// Welcome Pezvo Cash actually in the wallet (0: don't mention it).
+  final int welcomeCash;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: c.primary,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            firstName.isEmpty
+                ? 'Welcome! Your booking is just as you left it.'
+                : 'Welcome, $firstName! Your booking is just as you left it.',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+            ),
+          ),
+          if (welcomeCash >= 1) ...[
+            const SizedBox(height: 4),
+            Text(
+              '\u{20B9}$welcomeCash Pezvo Cash added',
+              style: const TextStyle(
+                color: Color(0xFFE2B877),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SlotGoneBanner extends StatelessWidget {
+  const _SlotGoneBanner({required this.message, required this.onChooseTime});
+
+  final String message;
+  final VoidCallback onChooseTime;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: c.amber.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.amber.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            message,
+            style: TextStyle(color: c.textPrimary, fontSize: 13, height: 1.4),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: onChooseTime,
+              child: const Text('Choose time'),
+            ),
+          ),
+        ],
       ),
     );
   }

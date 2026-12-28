@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../orders/presentation/providers/saved_booking_provider.dart';
 import '../providers/welcome_popup_provider.dart';
 import 'welcome_popup.dart';
 
@@ -37,6 +39,14 @@ class _WelcomePopupGateState extends ConsumerState<WelcomePopupGate> {
     if (data == null || !mounted) return;
     // Only over Home itself, not over a screen pushed on top meanwhile.
     if (ModalRoute.of(context)?.isCurrent == false) return;
+    // Not while the customer is finishing a booking they started as a guest
+    // (after login it opens on top of Home).
+    if (ref.read(savedBookingProvider)) return;
+    try {
+      final path =
+          GoRouter.of(context).routerDelegate.currentConfiguration.uri.path;
+      if (path != '/home') return;
+    } catch (_) {}
     await showWelcomePopup(context, data);
   }
 

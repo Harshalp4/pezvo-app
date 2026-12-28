@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'core/router/pending_checkout.dart';
+import 'features/orders/presentation/providers/saved_booking_provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'core/services/analytics.dart';
 import 'core/widgets/web_frame.dart';
@@ -78,6 +80,10 @@ void main() {
           systemNavigationBarIconBrightness: Brightness.dark,
         ),
       );
+
+      // A guest's booking saved on this device (kept 7 days), so it's back
+      // after the app closed or the web page reloaded.
+      await PendingCheckout.restore();
 
       runApp(const ProviderScope(child: PezvoApp()));
       unawaited(InstallAttribution.initialize());
@@ -162,6 +168,8 @@ class _PezvoAppState extends ConsumerState<PezvoApp> {
     // Clears the auth state + cached user and lands the user on the login
     // screen with an explanatory message.
     SessionExpiryHandler.instance.register(_handleSessionExpired);
+    // Starts keeping a guest's booking on the device as they book.
+    ref.read(savedBookingProvider);
     // Screen views for analytics, from the router's current location.
     final router = ref.read(appRouterProvider);
     router.routerDelegate.addListener(() {

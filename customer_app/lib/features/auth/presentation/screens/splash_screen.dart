@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/pending_checkout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/saved_booking_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/powered_by_footer.dart';
 
@@ -101,6 +102,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           context.go('/auth/setup');
         } else {
           final next = PendingCheckout.take();
+          // Back to a guest booking after login / profile setup.
+          if (next != null) PendingCheckout.justLoggedIn = true;
           // Debug-only: store screenshots open a chosen screen after sign-in.
           const shot = String.fromEnvironment('AFTER_LOGIN_ROUTE');
           const shotExtra = String.fromEnvironment('AFTER_LOGIN_EXTRA');
@@ -116,7 +119,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // go straight to the primary (email OTP) login.
         final seenOnboarding = await _hasSeenOnboarding();
         if (!mounted) return;
-        context.go(seenOnboarding ? '/auth/email' : '/onboarding');
+        // A guest with a saved booking goes straight to login, where it's
+        // shown as saved.
+        final hasBooking = ref.read(savedBookingProvider);
+        context.go(
+          seenOnboarding || hasBooking ? '/auth/email' : '/onboarding',
+        );
       }
     } catch (_) {
       if (!mounted) return;

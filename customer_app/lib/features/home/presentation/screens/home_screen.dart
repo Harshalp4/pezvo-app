@@ -8,6 +8,7 @@ import '../../../ai_booking/presentation/providers/ai_booking_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../ai_booking/presentation/widgets/ai_chat_panel.dart';
 import '../../../orders/presentation/providers/create_order_provider.dart';
+import '../../../orders/presentation/widgets/saved_booking_widgets.dart';
 import '../providers/home_provider.dart';
 import '../providers/care_preferences_provider.dart';
 import '../widgets/pezvo_home_view.dart';
@@ -81,6 +82,8 @@ class HomeScreen extends ConsumerWidget {
             onAddress: () => context.push('/profile/addresses'),
             onSupport: () => context.push('/profile/support'),
           ),
+          // A booking started (e.g. as a guest) and not confirmed yet.
+          const ContinueBookingCard(margin: EdgeInsets.only(top: 12)),
           // Once, for customers never asked "How did you hear about Pezvo?"
           // (nothing shows otherwise). Also reports install-link signals.
           if (user != null)

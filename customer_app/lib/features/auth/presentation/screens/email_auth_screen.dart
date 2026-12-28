@@ -11,6 +11,8 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:pezvo_app/core/constants/api_constants.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/features/auth/presentation/after_login.dart';
+import 'package:pezvo_app/features/orders/presentation/widgets/saved_booking_widgets.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import '../widgets/concierge_hero.dart';
 import '../widgets/google_web_button.dart';
@@ -394,14 +396,14 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
       context.go('/auth/email');
       return;
     }
+    // A guest who was booking continues from where they were asked to log
+    // in (after the one-time profile step for new customers).
+    prepareBookingAfterLogin(ref);
     if (auth.needsProfileSetup) {
       context.go('/auth/setup');
       return;
     }
-    // A guest who was booking continues from where they were asked to log in.
-    final next = PendingCheckout.take();
-    context.go('/home');
-    if (next != null) context.push(next);
+    goHomeThenBooking(context);
   }
 
   // Web: Google's own button signs in; we listen for the account it returns.
@@ -442,6 +444,8 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // A guest's booking waiting for this login.
+    final savedBooking = watchSavedBooking(ref);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final focused = _emailFocusNode.hasFocus || _otpFocusNode.hasFocus;
     final stage =
@@ -554,8 +558,10 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
                                         ? 'A little care. More free time.'
                                         : _otpSent
                                         ? 'Enter the six-digit code sent to $_email'
-                                        : PendingCheckout.next != null
-                                        ? 'Log in to confirm your pickup. Your items and time are saved.'
+                                        : savedBooking ||
+                                            PendingCheckout.next != null
+                                        ? 'Log in to book this pickup. Takes 30 seconds. '
+                                            'Your booking stays exactly as it is.'
                                         : 'Free pickup and delivery, right at your door.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
@@ -564,6 +570,23 @@ class _EmailAuthScreenState extends ConsumerState<EmailAuthScreen> {
                                       color: colors.textSecondary,
                                     ),
                                   ),
+                                  if (!_success && savedBooking) ...[
+                                    const SizedBox(height: 12),
+                                    const SavedBookingPill(),
+                                    if (_otpSent) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Even if you go to your email app and Pezvo closes, '
+                                        'open it again: your booking is kept.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.4,
+                                          color: colors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                   const SizedBox(height: 24),
                                   if (_success)
                                     _primaryButton('Continue', _continueToApp)

@@ -10,6 +10,7 @@ import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/services/install_attribution.dart';
 import 'package:pezvo_app/features/referral/data/referral_repository.dart';
@@ -28,6 +29,8 @@ class ProfileSetupScreen extends StatefulWidget {
 }
 
 class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
+  // A booking started as a guest opens straight after this step.
+  final bool _backToBooking = PendingCheckout.next != null;
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -229,7 +232,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                       const SizedBox(width: 10),
                     ],
                     Text(
-                      'Your Profile',
+                      _backToBooking ? 'Almost done' : 'Your Profile',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -249,6 +252,20 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     child: Column(
                       children: [
                         const SizedBox(height: 24),
+
+                        // A guest who was booking: one step, then back.
+                        if (_backToBooking) ...[
+                          Text(
+                            'Almost done \u2014 then you\u2019re back to your booking',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: context.colors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                        ],
 
                         // ── Avatar circle (person silhouette) ──
                         Container(
@@ -516,7 +533,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
                         // ── Save Profile button ──
                         _GradientButton(
-                          label: 'Save Profile',
+                          label:
+                              _backToBooking
+                                  ? 'Back to my booking \u2192'
+                                  : 'Save Profile',
                           onPressed: _canContinue ? _saveProfile : null,
                         ),
 

@@ -6,6 +6,8 @@ import 'package:pezvo_app/core/services/analytics.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/widgets/garment_icon.dart';
 import 'package:pezvo_app/features/orders/presentation/providers/create_order_provider.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
+import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/garment_type_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -157,6 +159,11 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
     super.dispose();
   }
 
+  /// A guest heading to login keeps their basket: after login they go
+  /// straight back to their booking.
+  void _rememberBooking() =>
+      PendingCheckout.rememberBooking(ref.read(createOrderFlowProvider));
+
   bool _matches(ServiceModel s) {
     if (_category != 'all' && s.category != _category) return false;
     final q = _query.trim().toLowerCase();
@@ -195,17 +202,22 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
                 ? IconButton(
                   tooltip: 'Close',
                   icon: const Icon(Icons.close_rounded),
-                  onPressed:
-                      () =>
-                          context.canPop()
-                              ? context.pop()
-                              : context.go('/auth/email'),
+                  onPressed: () {
+                    // Login comes next: bring them back to their booking.
+                    _rememberBooking();
+                    context.canPop()
+                        ? context.pop()
+                        : context.go('/auth/email');
+                  },
                 )
                 : null,
         actions: [
           if (widget.guest)
             TextButton(
-              onPressed: () => context.go('/auth/email'),
+              onPressed: () {
+                _rememberBooking();
+                context.go('/auth/email');
+              },
               child: const Text('Log in'),
             ),
           _ViewSwitch(grid: _grid, onChanged: _setGrid),
@@ -1566,6 +1578,12 @@ class _CatalogBasket extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
+                if (!ref.watch(authProvider.select((a) => a.isAuthenticated)))
+                  Text(
+                    '✓ Saved on this phone. You won’t lose it when you log in.',
+                    maxLines: 2,
+                    style: TextStyle(fontSize: 11.5, color: c.green),
+                  ),
               ],
             ),
           ),

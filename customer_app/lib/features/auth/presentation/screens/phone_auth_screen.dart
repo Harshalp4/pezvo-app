@@ -11,6 +11,7 @@ import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/config/env_config.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/features/auth/presentation/after_login.dart';
 import 'package:smart_auth/smart_auth.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
@@ -194,9 +195,10 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
 
       final hasName =
           authState.user?.name != null && authState.user!.name!.isNotEmpty;
-      final destination = hasName ? '/home' : '/auth/setup';
+      prepareBookingAfterLogin(ref);
       Future(() {
-        if (mounted) context.go(destination);
+        if (!mounted) return;
+        hasName ? goHomeThenBooking(context) : context.go('/auth/setup');
       });
     } catch (e) {
       if (!mounted) return;

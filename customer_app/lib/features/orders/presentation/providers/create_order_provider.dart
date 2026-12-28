@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
 import 'package:pezvo_app/core/providers/app_config_provider.dart'
     show CareLevelPrompt;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -470,8 +471,22 @@ class CreateOrderFlowState {
 // ─── Notifier with persistence ──────────────────────────────────────────────
 
 class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
-  CreateOrderFlowNotifier() : super(const CreateOrderFlowState()) {
+  CreateOrderFlowNotifier() : super(_restoredState()) {
     _loadFromDisk();
+  }
+
+  /// The rest of a booking saved on the device (time, address, express,
+  /// coupon), restored at start-up; the items come from [_loadFromDisk].
+  static CreateOrderFlowState _restoredState() {
+    final b = PendingCheckout.restored;
+    if (b == null) return const CreateOrderFlowState();
+    return CreateOrderFlowState(
+      selectedSlot: b.urgent ? null : b.slot,
+      isUrgent: b.urgent,
+      isExpressDelivery: b.express,
+      selectedAddress: b.address,
+      couponCode: b.couponCode,
+    );
   }
 
   // Turned off once the customer changes the basket, so the start-up restore

@@ -9,6 +9,9 @@ import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pezvo_app/core/router/pending_checkout.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/create_order_provider.dart';
+import 'package:pezvo_app/features/orders/presentation/providers/saved_booking_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
 class OtpScreen extends StatefulWidget {
@@ -128,6 +131,12 @@ class _OtpScreenState extends State<OtpScreen> {
       // /home or /auth/setup after Riverpod state has fully settled.
       // This avoids Duplicate GlobalKey errors that happen when
       // StatefulShellRoute is built while auth state is still propagating.
+      // A guest who was booking goes back to it (splash opens it).
+      PendingCheckout.prepareAfterLogin(
+        container.read(createOrderFlowProvider),
+        hadSavedBooking: container.read(savedBookingProvider),
+        needsSetup: authState.needsProfileSetup,
+      );
       router.go('/splash');
     } catch (e) {
       if (!mounted) return;
