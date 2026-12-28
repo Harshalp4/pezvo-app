@@ -42,7 +42,7 @@ export function indianMobile(value: string | null | undefined): string | null {
   return digits;
 }
 
-/** "+918828676480" → "+91 88286 76480" */
+/** "+919185057060" → "+91 91850 57060" */
 export function displayPhone(e164: string): string {
   const d = indianMobile(e164);
   return d ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : e164;

@@ -18,8 +18,8 @@ import type { SiteConfig } from "./site-config";
  */
 export const FALLBACK_SITE_CONFIG: SiteConfig = {
   live: false,
-  phones: ["+918828676480", "+919326954087"],
-  whatsapp: "918828676480",
+  phones: ["+919185057060"],
+  whatsapp: "919185057060",
   email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "",
   hoursOpen: "08:00",
   hoursClose: "21:00",

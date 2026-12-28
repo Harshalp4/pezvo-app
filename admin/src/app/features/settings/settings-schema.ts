@@ -522,7 +522,7 @@ export const SECTIONS: Section[] = [
       {
         fields: [
           { key: 'contact_email', label: 'Support email', type: 'text', wide: true, hint: 'A mailbox someone reads, e.g. pezvo.official@gmail.com.', def: '' },
-          { key: 'contact_phone', label: 'Support phone', type: 'text', hint: 'With country code, e.g. +918828676480 (also used for WhatsApp).', def: '' },
+          { key: 'contact_phone', label: 'Support phone', type: 'text', hint: 'With country code, e.g. +919185057060 (also used for WhatsApp).', def: '' },
         ],
       },
     ],
