@@ -13,7 +13,7 @@ import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/services/callback_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../core/theme/app_color_scheme.dart';
-import '../../../home/presentation/providers/home_provider.dart';
+import '../../../rewards/data/engagement.dart';
 import '../../../home/presentation/providers/rebook_provider.dart';
 import '../../../orders/domain/models/address_model.dart';
 import '../../../orders/domain/models/order_model.dart';
@@ -110,15 +110,13 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
   String? _bkSlotLabel, _bkDate;
   AddressModel? _bkAddress;
   String? _bkCoupon; // applied coupon/promo code (uppercased), null = none
-  int _bkCoins = 0; // coins to redeem on this booking
   String?
-  _editField; // 'service' | 'slot' | 'address' | 'items' | 'coupon' | 'coins' | null
+  _editField; // 'service' | 'slot' | 'address' | 'items' | 'coupon' | null
   bool _loadingOptions = false;
   List<ServiceModel>? _svcOptions;
   List<SlotModel>? _slotOptions;
   List<AddressModel>? _addrOptions;
   List<CouponModel>? _couponOptions;
-  int _coinBalance = 0;
   final _couponController = TextEditingController();
 
   // A booking is placeable with just a slot + address — the rider tags the
@@ -137,29 +135,19 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
 
   String get _couponLabel => _bkCoupon == null ? 'Add a code' : _bkCoupon!;
 
-  String get _coinsLabel =>
-      _bkCoins <= 0
-          ? 'Tap to redeem'
-          : '$_bkCoins coins · −₹${_coinDiscountValue().round()}';
+  // ── Coupon discount math (all client-side, no AI, mirrors server). Pezvo
+  // Cash is used automatically at checkout (server caps it); no coins. ──
 
-  // ── Coupon + coins discount math (all client-side, no AI, mirrors server) ──
-  double _coinDiscountValue() =>
-      _bkCoins * ref.read(appConfigProvider).coinValueRupees;
-
-  /// Coins the customer may redeem here: capped at their balance and — once we
-  /// have an item estimate — at the backend's max-redemption-% of the bill. For
-  /// a rider-counts order (no estimate yet) we allow up to the balance and let
-  /// the server cap it against the final bill at pickup.
-  int _redeemableCoins() {
+  /// "₹120 Pezvo Cash used at checkout (up to ₹75)" or null when none.
+  String? get _pezvoCashLine {
+    final cash = ref.read(rewardsSummaryProvider).valueOrNull?.walletBalance;
+    if (cash == null || cash < 1) return null;
     final cfg = ref.read(appConfigProvider);
-    if (_bkItems.isEmpty) return _coinBalance;
-    final maxByBill =
-        (_itemsEstimate *
-                cfg.maxCoinRedemptionPercent /
-                100 *
-                cfg.coinsPerRupee)
-            .floor();
-    return _coinBalance < maxByBill ? _coinBalance : maxByBill;
+    final cap =
+        cfg.walletMaxRupeesPerOrder > 0
+            ? ' (up to ₹${cfg.walletMaxRupeesPerOrder.round()})'
+            : '';
+    return 'Pezvo Cash ₹${cash.floor()} used at checkout$cap';
   }
 
   static double _couponDiscountFor(CouponModel c, double base) {
@@ -187,20 +175,14 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
             .where((c) => c.code.toUpperCase() == _bkCoupon!.toUpperCase())
             .firstOrNull;
     if (coupon == null) return 0;
-    final base = (_itemsEstimate - _coinDiscountValue()).clamp(
-      0.0,
-      double.infinity,
-    );
+    final base = _itemsEstimate.clamp(0.0, double.infinity);
     if (base < coupon.minOrderAmount) return 0;
     return _couponDiscountFor(coupon, base.toDouble());
   }
 
-  /// Estimated net total (items − coins − coupon), floored at 0.
+  /// Estimated total before Pezvo Cash (items − coupon), floored at 0.
   double _estimatedNet() =>
-      (_itemsEstimate - _coinDiscountValue() - _couponDiscountValue()).clamp(
-        0.0,
-        double.infinity,
-      );
+      (_itemsEstimate - _couponDiscountValue()).clamp(0.0, double.infinity);
 
   @override
   void initState() {
@@ -334,15 +316,11 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
       return;
     }
 
-    // Coupon + coins by voice/text — handled locally (no AI cost) while a
-    // booking card is on screen. "use/redeem coins" opens the coins editor;
-    // "apply DIWALI50" / "use coupon FLASH30" applies the code straight away.
+    // Coupon by voice/text — handled locally (no AI cost) while a booking
+    // card is on screen: "apply DIWALI50" / "use coupon FLASH30" applies the
+    // code straight away.
     if (_bkActive) {
       final low = text.toLowerCase();
-      if (RegExp(r'^(use|redeem|apply)\s+(my\s+)?coins?$').hasMatch(low)) {
-        _openEditor('coins');
-        return;
-      }
       final m = RegExp(
         r'^(?:apply|use|add)\s+(?:coupon\s+|code\s+|promo\s+)?([a-z0-9]{4,20})$',
       ).firstMatch(low);
@@ -603,19 +581,10 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
         _couponOptions = [];
       }
       if (mounted) setState(() => _loadingOptions = false);
-    } else if (field == 'coins') {
-      setState(() => _loadingOptions = true);
-      try {
-        // Refresh so the balance reflects coins spent on earlier orders.
-        ref.invalidate(coinBalanceProvider);
-        _coinBalance = (await ref.read(coinBalanceProvider.future)).balance;
-        if (_bkCoins > _coinBalance) _bkCoins = _redeemableCoins();
-      } catch (_) {}
-      if (mounted) setState(() => _loadingOptions = false);
     }
   }
 
-  // ── coupon + coins pickers ─────────────────────────────────────────────────
+  // ── coupon picker ─────────────────────────────────────────────────
   void _applyCoupon(String code) => setState(() {
     final c = code.trim().toUpperCase();
     _bkCoupon = c.isEmpty ? null : c;
@@ -624,11 +593,6 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
   });
 
   void _clearCoupon() => setState(() => _bkCoupon = null);
-
-  void _setCoins(int coins) => setState(() {
-    final max = _redeemableCoins();
-    _bkCoins = coins.clamp(0, max < 0 ? 0 : max);
-  });
 
   // Toggle a service in/out — the editor stays open so several can be picked.
   void _pickService(ServiceModel s) => setState(() {
@@ -1175,7 +1139,6 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
       }
       flow.setSlot(_bkSlot);
       flow.setAddress(_bkAddress);
-      flow.setCoins(_bkCoins);
       flow.setCouponCode(_bkCoupon);
 
       final config = ref.read(appConfigProvider);
@@ -1226,13 +1189,9 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
           .createOrder(
             request,
             paymentMethod: 'cash',
-            totalAmount: flowState.totalFor(
-              coinValueRupees: config.coinValueRupees,
-              expressCharge: 0,
-            ),
+            totalAmount: flowState.totalFor(expressCharge: 0),
             subtotal: flowState.subtotal,
             expressCharge: 0,
-            coinsRedeemed: flowState.coinsToRedeem,
             selectedServices: flowState.selectedServices,
           );
       if (!mounted) return;
@@ -1241,12 +1200,11 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
             .read(authProvider.notifier)
             .markTermsAccepted(config.careTermsVersion);
         flow.reset();
-        // Refresh coins + coupons + orders so a follow-up booking sees the new
-        // balance, the used coupon disappears, and "track order" finds this one.
-        ref.invalidate(coinBalanceProvider);
+        // Refresh Pezvo Cash + coupons + orders so a follow-up booking sees the
+        // new balance, the used coupon disappears, and "track order" finds it.
+        refreshEngagement(ref);
         ref.invalidate(couponsProvider);
         ref.invalidate(mostRecentOrderProvider);
-        _coinBalance = 0;
         final name = _bkServices.map((s) => s.name).join(', ');
         final slotLabel = _bkSlotLabel, addr = _bkAddress?.label;
         setState(() {
@@ -1258,7 +1216,6 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
           _bkSlot = null;
           _bkAddress = null;
           _bkCoupon = null;
-          _bkCoins = 0;
           _msgs.add(
             _Msg(
               text:
@@ -1566,8 +1523,6 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
           field('Items', _itemsLabel, _bkItems.isNotEmpty, 'items'),
           Divider(height: 1, color: c.border),
           field('Coupon', _couponLabel, _bkCoupon != null, 'coupon'),
-          Divider(height: 1, color: c.border),
-          field('Coins', _coinsLabel, _bkCoins > 0, 'coins'),
           _totalLine(c),
           const SizedBox(height: 8),
           Row(
@@ -1613,14 +1568,14 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
   }
 
   /// A compact total line under the fields. With an item estimate it shows the
-  /// net (items − coins − coupon) and notes the bill is confirmed at pickup;
-  /// with no items it just reassures the customer they pay after pickup, still
-  /// surfacing any coins/coupon that will apply then.
+  /// net (items − coupon) and notes the bill is confirmed at pickup; with no
+  /// items it just reassures the customer they pay after pickup, still
+  /// surfacing the coupon and Pezvo Cash that will apply then.
   Widget _totalLine(AppColorScheme c) {
     final hasItems = _bkItems.isNotEmpty;
-    final coins = _coinDiscountValue();
     final coupon = _couponDiscountValue();
-    final savings = coins + coupon;
+    final savings = coupon;
+    final cashLine = _pezvoCashLine;
     final String right;
     final String sub;
     if (hasItems) {
@@ -1632,10 +1587,11 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
     } else {
       right = 'At pickup';
       sub =
-          (_bkCoins > 0 || _bkCoupon != null)
-              ? '${[if (_bkCoins > 0) 'coins', if (_bkCoupon != null) 'coupon $_bkCoupon'].join(' + ')} applied at checkout'
+          _bkCoupon != null
+              ? 'Coupon $_bkCoupon applied at checkout'
               : 'Rider counts your items — you pay after';
     }
+    final subText = cashLine == null ? sub : '$sub\n$cashLine';
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -1672,7 +1628,7 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
           Padding(
             padding: const EdgeInsets.only(top: 3, left: 2),
             child: Text(
-              sub,
+              subText,
               style: TextStyle(fontSize: 10.5, color: c.textSecondary),
             ),
           ),
@@ -1950,70 +1906,6 @@ class _AiChatPanelState extends ConsumerState<AiChatPanel> {
           ],
         ],
       );
-    } else if (key == 'coins') {
-      final max = _redeemableCoins();
-      if (_coinBalance <= 0) {
-        body = note(
-          'You have no coins to redeem yet — earn them on every order.',
-        );
-      } else if (max <= 0) {
-        body = note('Add a few items first to redeem coins on this order.');
-      } else {
-        Widget stepBtn(String label, VoidCallback onTap) => InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border.all(color: c.brandBlue),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: c.brandBlue,
-              ),
-            ),
-          ),
-        );
-        final step = (max / 5).ceil().clamp(1, 50);
-        body = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                stepBtn('−', () => _setCoins(_bkCoins - step)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    '$_bkCoins coins',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-                stepBtn('+', () => _setCoins(_bkCoins + step)),
-                const Spacer(),
-                chip('None', _bkCoins == 0, () => _setCoins(0)),
-                const SizedBox(width: 6),
-                chip('Max', _bkCoins == max, () => _setCoins(max)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            note(
-              _bkItems.isEmpty
-                  ? 'Balance $_coinBalance · redeemed against the final bill at pickup.'
-                  : 'Balance $_coinBalance · redeem up to $max here (−₹${(max * ref.read(appConfigProvider).coinValueRupees).round()}).',
-            ),
-          ],
-        );
-      }
     } else {
       final opts = _addrOptions ?? [];
       body = Wrap(

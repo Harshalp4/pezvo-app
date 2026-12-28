@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/core/constants/app_text_styles.dart';
 import 'package:pezvo_app/core/widgets/celebration.dart';
+import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:pezvo_app/core/widgets/pezvo_button.dart';
 import 'package:pezvo_app/features/orders/domain/models/order_detail_model.dart';
@@ -51,7 +52,8 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
     final isAwaitingCount = order?.isAwaitingCount ?? false;
     final isUrgent = order?.isUrgent ?? false;
     final totalAmount = (order?.totalAmount ?? 0.0) as double;
-    final coinsEarned = (order?.coinsEarned ?? 0) as int;
+    final walletUsed = ((order?.walletDiscount ?? 0.0) as num).toDouble();
+    final goldenRupees = ((order?.goldenHourRupees ?? 0) as num).toInt();
 
     final config = ref.watch(appConfigProvider);
     // Care level booked (e.g. "Premium") and its promised turnaround.
@@ -215,33 +217,40 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                 const SizedBox(height: 10),
                 const _PrepCard(),
 
-                // ── Coins earned ──
-                if (coinsEarned > 0) ...[
+                // ── Pezvo Cash: used now, and what comes back after delivery ──
+                if (_rewardLine(
+                      walletUsed: walletUsed,
+                      goldenRupees: goldenRupees,
+                      cashbackPercent: config.cashbackPercent,
+                    )
+                    case final line?) ...[
                   const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 12,
+                    ),
                     decoration: BoxDecoration(
-                      color: AppColors.purple.withValues(alpha: 0.14),
+                      color: AppColors.gold.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: AppColors.purpleLight.withValues(alpha: 0.3),
-                        width: 0.5,
+                        color: AppColors.gold.withValues(alpha: 0.5),
+                        width: 0.8,
                       ),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.stars_rounded,
-                          color: AppColors.purpleLight,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'You earned $coinsEarned Pezvo Coins!',
-                          style: AppTextStyles.body.copyWith(
-                            color: AppColors.purpleLight,
-                            fontWeight: FontWeight.w600,
+                        const GoldCoin(size: 20),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            line,
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.body.copyWith(
+                              color: GoldTones.text(context),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -258,6 +267,30 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
       ],
     );
   }
+}
+
+/// "₹40 Pezvo Cash used. 1% cashback + ₹10 golden hour bonus come to your
+/// Pezvo Cash after delivery." Null when there's nothing to say.
+String? _rewardLine({
+  required double walletUsed,
+  required int goldenRupees,
+  required double cashbackPercent,
+}) {
+  final parts = <String>[];
+  if (walletUsed >= 1) {
+    parts.add('₹${walletUsed.toStringAsFixed(0)} Pezvo Cash used.');
+  }
+  final back = <String>[
+    if (cashbackPercent > 0)
+      '${cashbackPercent == cashbackPercent.roundToDouble() ? cashbackPercent.toStringAsFixed(0) : cashbackPercent.toStringAsFixed(1)}% cashback',
+    if (goldenRupees > 0) '₹$goldenRupees golden hour bonus',
+  ];
+  if (back.isNotEmpty) {
+    parts.add(
+      '${back.join(' + ')} ${back.length > 1 ? 'come' : 'comes'} to your Pezvo Cash after delivery.',
+    );
+  }
+  return parts.isEmpty ? null : parts.join(' ');
 }
 
 // ─── Success check: pop-in + pulsing rings ──────────────────────────────────

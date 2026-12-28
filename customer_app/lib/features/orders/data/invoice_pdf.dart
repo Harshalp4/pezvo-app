@@ -390,7 +390,7 @@ Future<Uint8List> buildInvoicePdf({
                                 ),
                               if (order.coinDiscount > 0)
                                 totalRow(
-                                  'Coins redeemed',
+                                  'Coins used',
                                   '- ${money(order.coinDiscount)}',
                                   color: _green,
                                 ),
@@ -411,7 +411,7 @@ Future<Uint8List> buildInvoicePdf({
                                 ),
                               if (order.walletDiscount > 0)
                                 totalRow(
-                                  'Paid from Pezvo Wallet',
+                                  'Pezvo Cash used',
                                   '- ${money(order.walletDiscount)}',
                                   color: _green,
                                 ),

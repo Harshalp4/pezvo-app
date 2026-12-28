@@ -432,7 +432,7 @@ class _OrderDetailContent extends ConsumerWidget {
           (d) => AlertDialog(
             title: const Text('Cancel this order?'),
             content: const Text(
-              'This will cancel your pickup. Any redeemed coins are refunded.',
+              'This will cancel your pickup. Any Pezvo Cash used is refunded.',
             ),
             actions: [
               TextButton(
@@ -554,7 +554,7 @@ class _OrderDetailContent extends ConsumerWidget {
                                             ? 'Ironing · ${order.careLevelName}. '
                                             : '') +
                                         (order.walletRequested
-                                            ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Wallet will be used on that bill, from the balance left then.'
+                                            ? 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done. Your Pezvo Cash will be used on that bill, from the balance left then.'
                                             : 'Rider will count your items at pickup. The final bill will appear here once they\u{2019}re done.'),
                                     style: TextStyle(
                                       fontSize: 12,
@@ -612,8 +612,7 @@ class _OrderDetailContent extends ConsumerWidget {
                                 if (order.coinDiscount > 0) ...[
                                   const SizedBox(height: 8),
                                   _PriceRow(
-                                    label:
-                                        'Coins (${order.coinsRedeemed} coins)',
+                                    label: 'Coins used',
                                     amount: -order.coinDiscount,
                                     valueColor: AppColors.green,
                                   ),
@@ -650,7 +649,7 @@ class _OrderDetailContent extends ConsumerWidget {
                                 if (order.walletDiscount > 0) ...[
                                   const SizedBox(height: 8),
                                   _PriceRow(
-                                    label: 'Paid from Pezvo Wallet',
+                                    label: 'Pezvo Cash used',
                                     amount: -order.walletDiscount,
                                     valueColor: AppColors.green,
                                   ),
@@ -830,7 +829,7 @@ class _OrderDetailContent extends ConsumerWidget {
                                             : null,
                                   ),
                                 if (order.isGoldenHour &&
-                                    order.goldenHourCoins > 0) ...[
+                                    order.goldenHourRupees > 0) ...[
                                   const SizedBox(height: 10),
                                   Row(
                                     children: [
@@ -842,7 +841,7 @@ class _OrderDetailContent extends ConsumerWidget {
                                       const SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
-                                          'Golden hour pickup · +${order.goldenHourCoins} coins on delivery',
+                                          'Golden hour pickup · +₹${order.goldenHourRupees} bonus on delivery',
                                           style: TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w600,
@@ -1746,7 +1745,7 @@ class _RatingSheetState extends ConsumerState<_RatingSheet> {
 }
 
 /// Premium status card at the top of order detail: where the order is,
-/// progress, and anything earned (golden-hour coins, wallet used).
+/// progress, and anything earned (golden hour bonus, cashback, Pezvo Cash used).
 class _OrderStatusHero extends StatelessWidget {
   const _OrderStatusHero({required this.order});
   final OrderDetailModel order;
@@ -1781,10 +1780,12 @@ class _OrderStatusHero extends StatelessWidget {
     final local = (delivered ? order.deliveredAt : order.createdAt)?.toLocal();
     final when = local == null ? '' : DateFormat('d MMM, h:mm a').format(local);
     final extras = [
-      if (delivered && order.isGoldenHour && order.goldenHourCoins > 0)
-        '+${order.goldenHourCoins} golden-hour coins',
+      if (delivered && order.isGoldenHour && order.goldenHourRupees > 0)
+        '+₹${order.goldenHourRupees} golden hour bonus',
+      if (delivered && order.cashbackAmount >= 1)
+        '+₹${order.cashbackAmount.toStringAsFixed(0)} cashback',
       if (order.walletDiscount > 0)
-        '₹${order.walletDiscount.toStringAsFixed(0)} paid from wallet',
+        '₹${order.walletDiscount.toStringAsFixed(0)} Pezvo Cash used',
       if (!delivered && !cancelled && order.pickupSlot != null)
         'Pickup ${order.pickupSlot!.displayFull}',
     ];

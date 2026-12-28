@@ -203,7 +203,12 @@ void main() {
       find.text('\u{20B9}${(subtotal - disc).toStringAsFixed(0)}'),
       findsWidgets,
     );
-    expect(find.textContaining('You save'), findsOneWidget);
+    expect(find.textContaining('on this order'), findsOneWidget);
+    // The bill's own "You save ₹X" line (discounts + Pezvo Cash).
+    expect(
+      find.text('You save \u{20B9}${disc.toStringAsFixed(0)}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('wallet comes off last and shows as To pay', (tester) async {
@@ -222,7 +227,6 @@ void main() {
         rewardsSummaryProvider.overrideWith(
           (ref) async => const RewardsSummaryModel(
             walletBalance: 30,
-            coinBalance: 0,
             savedTotal: 0,
             deliveredOrders: 0,
             passportEarned: 0,
@@ -274,7 +278,7 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     final used = subtotal < 30 ? subtotal : 30.0;
-    expect(find.text('Pezvo Wallet'), findsOneWidget);
+    expect(find.text('Pezvo Cash used'), findsOneWidget);
     expect(find.text('To pay'), findsOneWidget);
     expect(
       find.text('\u{20B9}${(subtotal - used).toStringAsFixed(0)}'),
@@ -313,7 +317,6 @@ void main() {
           rewardsSummaryProvider.overrideWith(
             (ref) async => const RewardsSummaryModel(
               walletBalance: 5000,
-              coinBalance: 0,
               savedTotal: 0,
               deliveredOrders: 0,
               passportEarned: 0,
@@ -369,15 +372,15 @@ void main() {
         find.text('Save \u{20B9}${disc.toStringAsFixed(0)} with PEZVO20'),
         findsOneWidget,
       );
-      expect(find.textContaining('instead of the wallet'), findsOneWidget);
+      expect(find.textContaining('instead of Pezvo Cash'), findsOneWidget);
       await tester.tap(find.text('APPLY').first);
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.text('Coupon (PEZVO20)'), findsOneWidget);
-      expect(find.textContaining('wallet kept for later'), findsOneWidget);
+      expect(find.textContaining('Pezvo Cash saved for later'), findsOneWidget);
       expect(find.textContaining('not used with a coupon'), findsOneWidget);
-      expect(find.text('Pezvo Wallet'), findsNothing); // no wallet line
+      expect(find.text('Pezvo Cash used'), findsNothing); // no wallet line
       expect(c.read(createOrderFlowProvider).useWallet, isFalse);
 
       // Turning the wallet back on takes the coupon off.
@@ -387,7 +390,7 @@ void main() {
       }
       expect(c.read(createOrderFlowProvider).couponCode, isNull);
       expect(c.read(createOrderFlowProvider).useWallet, isTrue);
-      expect(find.text('Pezvo Wallet'), findsOneWidget);
+      expect(find.text('Pezvo Cash used'), findsOneWidget);
       expect(find.textContaining('not both'), findsOneWidget);
     },
   );

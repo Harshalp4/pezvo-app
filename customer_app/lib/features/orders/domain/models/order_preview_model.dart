@@ -1,13 +1,11 @@
 /// The bill exactly as the server would compute it for an order
 /// (POST /api/orders/preview — same body as POST /api/orders, nothing saved):
-/// minimum-order top-up, discounts, wallet and care levels included.
+/// minimum-order top-up, discounts, Pezvo Cash and care levels included.
 class OrderPreview {
   final double itemsSubtotal;
   final double minOrderValue;
   final double minOrderTopUp;
   final double subTotal;
-  final double coinDiscount;
-  final int coinsRedeemed;
   final double studentDiscount;
   final double adminDiscount;
   final double couponDiscount;
@@ -15,13 +13,18 @@ class OrderPreview {
   final double urgentFee;
   final double walletDiscount;
 
-  /// What the customer pays (after the wallet).
+  /// What the customer pays (after Pezvo Cash).
   final double totalAmount;
   final bool isExpressDelivery;
   final bool isAwaitingCount;
   final bool isGoldenHour;
-  final int goldenHourCoins;
-  final int coinsToEarn;
+
+  /// Golden hour bonus (₹) this booking earns on delivery (0 = none).
+  final int goldenHourRupees;
+
+  /// Cashback (whole ₹) this bill earns on delivery, and the current %.
+  final int cashbackToEarn;
+  final double cashbackPercent;
   final String? careLevelCode;
   final String? careLevelName;
   final int? careTurnaroundHours;
@@ -32,8 +35,6 @@ class OrderPreview {
     this.minOrderValue = 0,
     this.minOrderTopUp = 0,
     this.subTotal = 0,
-    this.coinDiscount = 0,
-    this.coinsRedeemed = 0,
     this.studentDiscount = 0,
     this.adminDiscount = 0,
     this.couponDiscount = 0,
@@ -44,8 +45,9 @@ class OrderPreview {
     this.isExpressDelivery = false,
     this.isAwaitingCount = false,
     this.isGoldenHour = false,
-    this.goldenHourCoins = 0,
-    this.coinsToEarn = 0,
+    this.goldenHourRupees = 0,
+    this.cashbackToEarn = 0,
+    this.cashbackPercent = 0,
     this.careLevelCode,
     this.careLevelName,
     this.careTurnaroundHours,
@@ -62,8 +64,6 @@ class OrderPreview {
     minOrderValue: _d(json['minOrderValue']),
     minOrderTopUp: _d(json['minOrderTopUp']),
     subTotal: _d(json['subTotal']),
-    coinDiscount: _d(json['coinDiscount']),
-    coinsRedeemed: (json['coinsRedeemed'] as num?)?.toInt() ?? 0,
     studentDiscount: _d(json['studentDiscount']),
     adminDiscount: _d(json['adminDiscount']),
     couponDiscount: _d(json['couponDiscount']),
@@ -74,8 +74,9 @@ class OrderPreview {
     isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
     isAwaitingCount: json['isAwaitingCount'] as bool? ?? false,
     isGoldenHour: json['isGoldenHour'] as bool? ?? false,
-    goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
-    coinsToEarn: (json['coinsToEarn'] as num?)?.toInt() ?? 0,
+    goldenHourRupees: (json['goldenHourRupees'] as num?)?.floor() ?? 0,
+    cashbackToEarn: (json['cashbackToEarn'] as num?)?.floor() ?? 0,
+    cashbackPercent: _d(json['cashbackPercent']),
     careLevelCode: json['careLevelCode'] as String?,
     careLevelName: json['careLevelName'] as String?,
     careTurnaroundHours: (json['careTurnaroundHours'] as num?)?.toInt(),

@@ -9,7 +9,6 @@ class CreateOrderRequest {
   final List<OrderItemRequest> items;
   final bool isExpressDelivery;
   final String? specialInstructions;
-  final int coinsToRedeem;
   final String? couponCode;
   final bool isUrgent;
   final bool useWallet;
@@ -33,7 +32,6 @@ class CreateOrderRequest {
     required this.items,
     this.isExpressDelivery = false,
     this.specialInstructions,
-    this.coinsToRedeem = 0,
     this.couponCode,
     this.isUrgent = false,
     this.useWallet = false,
@@ -65,7 +63,6 @@ class CreateOrderRequest {
       'isExpressDelivery': isExpressDelivery,
       if (specialInstructions != null && specialInstructions!.isNotEmpty)
         'specialInstructions': specialInstructions,
-      if (coinsToRedeem > 0) 'coinsToRedeem': coinsToRedeem,
       if (couponCode != null && couponCode!.isNotEmpty)
         'couponCode': couponCode,
       if (isUrgent) 'isUrgent': true,

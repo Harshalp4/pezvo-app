@@ -12,9 +12,9 @@ class SlotModel {
   final bool isExpired;
 
   /// The day's "golden hour" slot (decided by the API): booking it earns
-  /// [goldenHourCoins] bonus coins on delivery.
+  /// [goldenHourRupees] bonus Pezvo Cash on delivery (0 = no bonus).
   final bool isGoldenHour;
-  final int goldenHourCoins;
+  final int goldenHourRupees;
 
   const SlotModel({
     required this.id,
@@ -25,7 +25,7 @@ class SlotModel {
     this.remainingCount,
     this.isExpired = false,
     this.isGoldenHour = false,
-    this.goldenHourCoins = 0,
+    this.goldenHourRupees = 0,
   });
 
   factory SlotModel.fromJson(Map<String, dynamic> json) {
@@ -47,7 +47,7 @@ class SlotModel {
               : (remaining != null && remaining > 0),
       remainingCount: remaining,
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
-      goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
+      goldenHourRupees: (json['goldenHourRupees'] as num?)?.floor() ?? 0,
     );
   }
 
@@ -101,7 +101,7 @@ class SlotModel {
       remainingCount: remainingCount ?? this.remainingCount,
       isExpired: isExpired ?? this.isExpired,
       isGoldenHour: isGoldenHour,
-      goldenHourCoins: goldenHourCoins,
+      goldenHourRupees: goldenHourRupees,
     );
   }
 

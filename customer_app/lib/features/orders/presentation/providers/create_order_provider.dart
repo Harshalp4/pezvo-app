@@ -33,12 +33,11 @@ class CreateOrderFlowState {
   final Map<String, int> garmentCounts;
   final SlotModel? selectedSlot;
   final AddressModel? selectedAddress;
-  final int coinsToRedeem;
   final bool isExpressDelivery;
   // Customer chose "As soon as possible" instead of a scheduled slot. When true
   // no slot is required — the order is placed for immediate pickup.
   final bool isUrgent;
-  // Spend Pezvo Wallet balance on this order's bill (on by default).
+  // Spend Pezvo Cash on this order's bill (on by default).
   final bool useWallet;
   final String? specialInstructions;
   final String? paymentMethod; // 'online' | 'cash'
@@ -96,7 +95,6 @@ class CreateOrderFlowState {
     this.garmentCounts = const {},
     this.selectedSlot,
     this.selectedAddress,
-    this.coinsToRedeem = 0,
     this.isExpressDelivery = false,
     this.isUrgent = false,
     this.useWallet = true,
@@ -121,7 +119,6 @@ class CreateOrderFlowState {
     Map<String, int>? garmentCounts,
     SlotModel? selectedSlot,
     AddressModel? selectedAddress,
-    int? coinsToRedeem,
     bool? isExpressDelivery,
     bool? isUrgent,
     bool? useWallet,
@@ -150,7 +147,6 @@ class CreateOrderFlowState {
       selectedSlot: clearSlot ? null : (selectedSlot ?? this.selectedSlot),
       selectedAddress:
           clearAddress ? null : (selectedAddress ?? this.selectedAddress),
-      coinsToRedeem: coinsToRedeem ?? this.coinsToRedeem,
       isExpressDelivery: isExpressDelivery ?? this.isExpressDelivery,
       isUrgent: isUrgent ?? this.isUrgent,
       useWallet: useWallet ?? this.useWallet,
@@ -372,8 +368,9 @@ class CreateOrderFlowState {
     return hours;
   }
 
-  /// Coin multiplier for the basket: each line's level multiplier weighted
-  /// by the line's money (lines without a level count as 1×). Same as the API.
+  /// Cashback multiplier for the basket (care levels, e.g. Premium 2× =
+  /// double cashback): each line's level multiplier weighted by the line's
+  /// money (lines without a level count as 1×). Same as the API.
   double get coinMultiplier {
     double weighted = 0, total = 0;
     for (final l in _lines) {
@@ -417,15 +414,6 @@ class CreateOrderFlowState {
   /// line has a care level (Premium Express carries its own speed).
   bool get effectiveExpress => isExpressDelivery && !allCareLines;
 
-  /// Compute coin discount using the coin-to-rupee rate from AppConfig.
-  /// Default: 0.1 (i.e. 10 coins = ₹1).
-  double coinDiscountFor({double coinValueRupees = 0.1}) {
-    return coinsToRedeem * coinValueRupees;
-  }
-
-  /// Kept for backward compat — uses default rate.
-  double get coinDiscountAmount => coinDiscountFor();
-
   /// Express charge in ₹ — pass AppConfigState.expressChargeFor(subtotal)
   /// (admin express_charge_percent). No made-up default.
   double expressChargeFor({double expressCharge = 0}) {
@@ -435,13 +423,8 @@ class CreateOrderFlowState {
   double get expressDeliveryCharge => expressChargeFor();
 
   /// Total using config values. Screens should prefer [totalFor].
-  double totalFor({
-    double coinValueRupees = 0.1,
-    double expressCharge = 0,
-    double minOrderValue = 0,
-  }) {
-    return (billSubtotal(minOrderValue: minOrderValue) -
-            coinDiscountFor(coinValueRupees: coinValueRupees) +
+  double totalFor({double expressCharge = 0, double minOrderValue = 0}) {
+    return (billSubtotal(minOrderValue: minOrderValue) +
             expressChargeFor(expressCharge: expressCharge))
         .clamp(0.0, double.infinity);
   }
@@ -764,10 +747,6 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
     state = state.copyWith(isExpressDelivery: value);
   }
 
-  void setCoins(int coins) {
-    state = state.copyWith(coinsToRedeem: coins.clamp(0, 9999));
-  }
-
   void setSpecialInstructions(String? instructions) {
     state = state.copyWith(specialInstructions: instructions);
   }
@@ -911,12 +890,9 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
       isUrgent: state.isUrgent,
       useWallet: state.useWallet,
       specialInstructions: state.specialInstructions,
-      // Coupon + coin *intent* is sent for both exact-estimate and skip-count
-      // orders. For skip-count bookings the bill is unknown at checkout, so
-      // the UI sets `coinsToRedeem` to the customer's current coin balance
-      // ("redeem up to my balance") and the backend caps it to the max-
-      // redemption-% of the final bill once the rider counts the items.
-      coinsToRedeem: state.coinsToRedeem,
+      // Coupon + Pezvo Cash *intent* is sent for both exact-estimate and
+      // skip-count orders; the server caps Pezvo Cash to the per-order limit
+      // once the bill is known. Coins are never sent any more.
       couponCode:
           !studentVerified || (couponOverStudent ?? state.couponOverStudent)
               ? state.couponCode
@@ -969,7 +945,7 @@ class CreateOrderFlowNotifier extends StateNotifier<CreateOrderFlowState> {
   /// Pre-fills the basket (services + garment counts) from a past order so the
   /// customer can "reorder" / "book my usual". [OrderItemModel] only carries
   /// names, so we match them against the live [catalog] by name (exact first,
-  /// then a loose contains). Starts from a clean flow — slot, address, coins,
+  /// then a loose contains). Starts from a clean flow — slot, address,
   /// coupon and express are intentionally reset, since a reorder always needs a
   /// fresh pickup and the old discounts may no longer apply. Returns how many
   /// item lines were matched (0 → nothing recognised, caller can fall back to a

@@ -11,6 +11,8 @@ class OrderDetailModel {
   final String status;
   final String paymentStatus;
   final double subTotal;
+  // Legacy: coins taken off an OLD order (before Pezvo Cash). Show
+  // "Coins used" only when > 0; new orders always send 0.
   final double coinDiscount;
   final double studentDiscount;
   final double adminDiscount;
@@ -18,21 +20,21 @@ class OrderDetailModel {
   // used. The backend resolves a single CouponCode to either a reward Coupon
   // or an admin PromoCode and returns the resulting discount here.
   final double couponDiscount;
-  // Paid from Pezvo Wallet (already deducted from totalAmount by the API).
+  // "Pezvo Cash used" (already deducted from totalAmount by the API).
   final double walletDiscount;
-  // Customer chose "Use Pezvo Wallet" at booking. For a rider-counts order
+  // Customer chose "Use Pezvo Cash" at booking. For a rider-counts order
   // nothing is taken until the final bill exists.
   final bool walletRequested;
-  // Booked in the day's golden-hour slot: bonus coins credited on delivery.
+  // Booked in the day's golden-hour slot: bonus ₹ credited on delivery.
   final bool isGoldenHour;
-  final int goldenHourCoins;
+  final int goldenHourRupees;
+  // Cashback credited to Pezvo Cash on delivery (0 before delivery).
+  final double cashbackAmount;
   final String? appliedCouponCode;
   final double expressCharge;
   final double totalAmount;
   final bool isExpressDelivery;
   final String? specialInstructions;
-  final int coinsEarned;
-  final int coinsRedeemed;
   final List<String> pickupPhotoUrls;
   final String? razorpayOrderId;
   final DateTime? pickedUpAt;
@@ -101,14 +103,13 @@ class OrderDetailModel {
     this.walletDiscount = 0.0,
     this.walletRequested = false,
     this.isGoldenHour = false,
-    this.goldenHourCoins = 0,
+    this.goldenHourRupees = 0,
+    this.cashbackAmount = 0,
     this.appliedCouponCode,
     this.expressCharge = 0.0,
     required this.totalAmount,
     this.isExpressDelivery = false,
     this.specialInstructions,
-    this.coinsEarned = 0,
-    this.coinsRedeemed = 0,
     this.pickupPhotoUrls = const [],
     this.razorpayOrderId,
     this.pickedUpAt,
@@ -188,14 +189,13 @@ class OrderDetailModel {
       walletDiscount: (json['walletDiscount'] as num?)?.toDouble() ?? 0.0,
       walletRequested: json['walletRequested'] as bool? ?? false,
       isGoldenHour: json['isGoldenHour'] as bool? ?? false,
-      goldenHourCoins: (json['goldenHourCoins'] as num?)?.toInt() ?? 0,
+      goldenHourRupees: (json['goldenHourRupees'] as num?)?.floor() ?? 0,
+      cashbackAmount: (json['cashbackAmount'] as num?)?.toDouble() ?? 0.0,
       appliedCouponCode: json['appliedCouponCode'] as String?,
       expressCharge: (json['expressCharge'] as num?)?.toDouble() ?? 0.0,
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
       isExpressDelivery: json['isExpressDelivery'] as bool? ?? false,
       specialInstructions: json['specialInstructions'] as String?,
-      coinsEarned: json['coinsEarned'] as int? ?? 0,
-      coinsRedeemed: json['coinsRedeemed'] as int? ?? 0,
       pickupPhotoUrls: photos.map((e) => e.toString()).toList(),
       razorpayOrderId: json['razorpayOrderId'] as String?,
       pickedUpAt:

@@ -389,10 +389,7 @@ void main() {
           theme: AppTheme.lightTheme,
           routerConfig: GoRouter(
             routes: [
-              GoRoute(
-                path: '/',
-                builder: (_, _) => const OrderSummaryScreen(),
-              ),
+              GoRoute(path: '/', builder: (_, _) => const OrderSummaryScreen()),
               // A guest who has ticked everything is sent to sign in.
               GoRoute(
                 path: '/auth/email',
@@ -420,7 +417,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Ironing (Steam Press) · Regular'), findsOneWidget);
     expect(find.text('Make it Premium for ₹28 more'), findsOneWidget);
-    expect(find.textContaining('Earn 2× coins'), findsOneWidget);
+    expect(find.textContaining('Double cashback'), findsOneWidget);
     expect(find.textContaining('Regular · Ready in 48 hrs'), findsOneWidget);
     await tester.tap(find.text('Upgrade all to Premium'));
     for (var i = 0; i < 6; i++) {
@@ -856,7 +853,8 @@ void main() {
         subTotal: 299,
         walletDiscount: 59,
         totalAmount: 240,
-        coinsToEarn: 48,
+        cashbackToEarn: 2,
+        cashbackPercent: 1,
       ),
     );
     expect(tester.takeException(), isNull);
@@ -865,7 +863,8 @@ void main() {
     expect(find.text('-₹59'), findsOneWidget);
     expect(find.text('To pay'), findsOneWidget);
     expect(find.text('₹240'), findsWidgets);
-    expect(find.text('+48 coins earned!'), findsOneWidget);
+    expect(find.text("You'll get ₹2 back after delivery"), findsOneWidget);
+    expect(find.text('Pezvo Cash used'), findsOneWidget);
   });
 
   testWidgets('home selector stores the level for the booking', (tester) async {

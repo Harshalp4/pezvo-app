@@ -139,8 +139,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
     final totalPcs = flowState.totalItemCount;
     final subtotal = flowState.subtotal;
     final hasMinItems = flowState.hasEnoughItems;
-    // Coin redemption is opt-in and chosen on the order summary screen, so the
-    // cart no longer applies coins here.
+    // Pezvo Cash is chosen on the order summary screen, not in the cart.
 
     return Scaffold(
       backgroundColor: context.colors.background,
@@ -331,12 +330,7 @@ class _GarmentCountScreenState extends ConsumerState<GarmentCountScreen> {
                   // Summary card
                   if (totalPcs > 0) ...[
                     const SizedBox(height: 8),
-                    _SummaryCard(
-                      totalPcs: totalPcs,
-                      subtotal: subtotal,
-                      coinsRedeemed: 0,
-                      coinValue: 0,
-                    ),
+                    _SummaryCard(totalPcs: totalPcs, subtotal: subtotal),
                   ],
 
                   const SizedBox(height: 100),
@@ -550,19 +544,12 @@ class _ServiceTabBarState extends State<_ServiceTabBar> {
 class _SummaryCard extends StatelessWidget {
   final int totalPcs;
   final double subtotal;
-  final int coinsRedeemed;
-  final double coinValue;
 
-  const _SummaryCard({
-    required this.totalPcs,
-    required this.subtotal,
-    required this.coinsRedeemed,
-    required this.coinValue,
-  });
+  const _SummaryCard({required this.totalPcs, required this.subtotal});
 
   @override
   Widget build(BuildContext context) {
-    final total = subtotal - coinValue;
+    final total = subtotal;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14),
       padding: const EdgeInsets.all(14),
@@ -579,14 +566,6 @@ class _SummaryCard extends StatelessWidget {
             context.colors.textPrimary,
           ),
           const SizedBox(height: 6),
-          if (coinsRedeemed > 0) ...[
-            _row(
-              'Coins redeemed (-$coinsRedeemed)',
-              '-\u{20B9}${coinValue.toStringAsFixed(0)}',
-              AppColors.green,
-            ),
-            const SizedBox(height: 6),
-          ],
           _row('Delivery', 'FREE', AppColors.green),
           const SizedBox(height: 8),
           Container(

@@ -780,7 +780,7 @@ class _SlotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDisabled = slot.isExpired || slot.isFull;
-    final gold = slot.isGoldenHour && slot.goldenHourCoins > 0 && !isDisabled;
+    final gold = slot.isGoldenHour && slot.goldenHourRupees > 0 && !isDisabled;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -831,7 +831,7 @@ class _SlotCard extends StatelessWidget {
             const SizedBox(height: 4),
             if (gold)
               Text(
-                '☀ Golden hour · +${slot.goldenHourCoins}',
+                '☀ Golden hour · +₹${slot.goldenHourRupees} bonus',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 10.5,

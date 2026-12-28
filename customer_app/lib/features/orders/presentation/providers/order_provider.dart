@@ -238,7 +238,6 @@ class CreateOrderNotifier extends StateNotifier<CreateOrderState> {
     double totalAmount = 0,
     double subtotal = 0,
     double expressCharge = 0,
-    int coinsRedeemed = 0,
     List<ServiceModel> selectedServices = const [],
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);

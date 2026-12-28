@@ -141,7 +141,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
   }
 
   /// Asks the server for the bill whenever the order's inputs change
-  /// (items, levels, coins, coupon, wallet, express, urgent, slot), debounced.
+  /// (items, levels, coupon, Pezvo Cash, express, urgent, slot), debounced.
   void _schedulePreview(
     CreateOrderFlowState flow,
     ServiceModel? careService, {
@@ -350,13 +350,11 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
       request,
       paymentMethod: 'cash',
       totalAmount: flowState.totalFor(
-        coinValueRupees: config.coinValueRupees,
         expressCharge: expressAmount,
         minOrderValue: config.minOrderValue,
       ),
       subtotal: flowState.billSubtotal(minOrderValue: config.minOrderValue),
       expressCharge: flowState.chargesExpress ? expressAmount : 0,
-      coinsRedeemed: flowState.coinsToRedeem,
       selectedServices: flowState.selectedServices,
     );
     if (!mounted) return;
@@ -374,7 +372,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         if (flowState.couponCode != null &&
             (ref.read(authProvider).user?.isStudentVerified ?? false))
           'offer_choice': request.couponCode != null ? 'coupon' : 'student',
-        'coins': flowState.coinsToRedeem > 0,
         'wallet': flowState.useWallet,
         'skip_items': flowState.isSkippingItems,
         if (request.careLevel != null) 'care_level': request.careLevel,
@@ -802,7 +799,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
     final config = ref.watch(appConfigProvider);
     final studentDiscountPct = config.studentDiscountPercent / 100.0;
-    final coinEarnPct = config.coinEarnPercent;
 
     // Care & Service Terms consent. The user must (re)accept whenever their
     // last-accepted version differs from the current remote-config version.
@@ -832,22 +828,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
             : null;
     final studentFull = isStudentVerified ? subtotal * studentDiscountPct : 0.0;
     var studentDiscount = appliedCouponCode == null ? studentFull : 0.0;
-    // Opt-in coin redemption: how many coins the user *could* redeem on this
-    // bill (min of balance and the backend's 10%-of-bill cap, in coins).
-    final coinBalance =
-        ref.watch(coinBalanceProvider).valueOrNull?.balance ?? 0;
-    final maxRedeemableCoins =
-        (subtotal *
-                config.maxCoinRedemptionPercent /
-                100 *
-                config.coinsPerRupee)
-            .floor();
-    final redeemableCoins =
-        coinBalance < maxRedeemableCoins ? coinBalance : maxRedeemableCoins;
-    final coinsApplied = flowState.coinsToRedeem > 0;
-    var coinDiscount = flowState.coinDiscountFor(
-      coinValueRupees: config.coinValueRupees,
-    );
     // Express: % of the items total from admin Settings (express_charge_percent),
     // same rule as OrderService. 0 = free. Lines with a care level are not
     // charged it (Premium Express has its speed in the price), and the option
@@ -903,12 +883,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
           ref.watch(couponsProvider).isLoading
               ? null
               : ref.watch(couponsProvider).valueOrNull,
-      base:
-          flowState.isSkippingItems
-              ? null
-              : (subtotal - coinDiscount)
-                  .clamp(0.0, double.infinity)
-                  .toDouble(),
+      base: flowState.isSkippingItems ? null : subtotal.toDouble(),
       itemsTotal: subtotal,
       beats: studentFull,
     );
@@ -920,10 +895,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         ref.watch(activePromosProvider).valueOrNull ?? const <ActivePromo>[],
       );
       if (offer != null) {
-        final base = (subtotal - studentDiscount - coinDiscount).clamp(
-          0.0,
-          double.infinity,
-        );
+        final base = (subtotal - studentDiscount).clamp(0.0, double.infinity);
         couponDiscount = offer.discountFor(base.toDouble(), subtotal);
       }
     }
@@ -933,7 +905,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     if (serverBill) {
       minOrderTopUp = preview.minOrderTopUp;
       studentDiscount = preview.studentDiscount;
-      coinDiscount = preview.coinDiscount;
       couponDiscount = preview.couponDiscount;
       adminDiscount = preview.adminDiscount;
       urgentFee = preview.urgentFee;
@@ -962,12 +933,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
         if (couponError == null) {
           couponSaves =
               couponPv?.couponDiscount ??
-              choiceOffer?.discountFor(
-                (subtotal - coinDiscount)
-                    .clamp(0.0, double.infinity)
-                    .toDouble(),
-                subtotal,
-              );
+              choiceOffer?.discountFor(subtotal.toDouble(), subtotal);
         }
       }
     }
@@ -975,19 +941,15 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final total =
         serverBill
             ? preview.totalBeforeWallet
-            : (subtotal -
-                    studentDiscount -
-                    coinDiscount -
-                    couponDiscount +
-                    expressCharge)
+            : (subtotal - studentDiscount - couponDiscount + expressCharge)
                 .clamp(0.0, double.infinity);
 
-    // Pezvo Wallet goes last, after every other discount, same as the API
+    // Pezvo Cash goes last, after every other discount, same as the API
     // (WalletService.ApplyToOrderAsync): min(balance, bill, per-order limit),
     // rounded down to whole rupees.
     final walletBalance =
         ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance ?? 0.0;
-    // Coupon OR wallet (admin setting): a coupon on the order parks the wallet.
+    // Coupon OR Pezvo Cash (admin setting): a coupon parks Pezvo Cash.
     final exclusive = config.walletCouponExclusive;
     final walletBlocked = exclusive && appliedCouponCode != null;
     final walletActive = flowState.useWallet && !walletBlocked;
@@ -1010,20 +972,29 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     final isReady = flowState.isReadyToOrder;
     final isBusy = createState.isLoading || _submitting;
 
-    // Coins earned — identical formula to the backend (OrderService) so the
-    // number shown equals what actually gets credited: floor(total × earn% × coinsPerRupee).
-    // Care levels multiply the coins (lines weighted by money), same as the API.
-    final coinMultiplier = flowState.coinMultiplier;
-    final coinsEarned =
+    // Cashback after delivery: cashback_percent of what is paid, care level
+    // multiplier applied, rounded down to whole rupees (same as the API).
+    // The server preview is authoritative once it has loaded.
+    final cashbackPct =
+        serverBill && preview.cashbackPercent > 0
+            ? preview.cashbackPercent
+            : config.cashbackPercent;
+    final cashbackMultiplier = flowState.coinMultiplier;
+    final cashbackToEarn =
         serverBill
-            ? preview.coinsToEarn
-            : (toPay *
-                    coinEarnPct /
-                    100 *
-                    config.coinsPerRupee *
-                    coinMultiplier)
-                .floor();
-    final coinsValue = coinsEarned * config.coinValueRupees;
+            ? preview.cashbackToEarn
+            : cashbackPct <= 0
+            ? 0
+            : (toPay * cashbackPct / 100 * cashbackMultiplier).floor();
+    final goldenHourRupees =
+        serverBill
+            ? preview.goldenHourRupees
+            : (slot != null && slot.isGoldenHour && !flowState.isUrgent
+                ? slot.goldenHourRupees
+                : 0);
+    // What this order saves in total (discounts + Pezvo Cash).
+    final youSave =
+        studentDiscount + couponDiscount + adminDiscount + walletUsed;
 
     // What's missing?
     final missingSlot = slot == null;
@@ -1369,6 +1340,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                   if (flowState.upgradeTargetFor(service)
                                       case final target?)
                                     _UpgradeCard(
+                                      cashbackOn: config.cashbackPercent > 0,
                                       target: target,
                                       extra: flowState.upgradeDifference(
                                         service,
@@ -1523,16 +1495,6 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                         : context.colors.textSecondary,
                               ),
                             ],
-                            if (flowState.coinsToRedeem > 0) ...[
-                              const SizedBox(height: 6),
-                              _PriceRow(
-                                label:
-                                    'Coins redeemed (${flowState.coinsToRedeem})',
-                                value:
-                                    '-\u{20B9}${coinDiscount.toStringAsFixed(0)}',
-                                valueColor: context.colors.green,
-                              ),
-                            ],
                             if (adminDiscount > 0) ...[
                               const SizedBox(height: 6),
                               _PriceRow(
@@ -1554,7 +1516,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                             if (walletUsed > 0) ...[
                               const SizedBox(height: 6),
                               _PriceRow(
-                                label: 'Pezvo Wallet',
+                                label: 'Pezvo Cash used',
                                 value:
                                     '-\u{20B9}${walletUsed.toStringAsFixed(0)}',
                                 valueColor: context.colors.green,
@@ -1616,6 +1578,17 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                                 ],
                               ),
                             ),
+                            if (youSave >= 1) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'You save \u{20B9}${youSave.toStringAsFixed(0)}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.colors.green,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1667,78 +1640,7 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                       ),
                     const SizedBox(height: 12),
 
-                    // ── USE PEZVO COINS (opt-in) ──
-                    // On skip-count orders the bill is unknown until the rider
-                    // counts the items. Turning this ON records the intent
-                    // "redeem up to my balance"; the backend caps redemption to
-                    // the max-redemption-% of the final bill once counted.
-                    if ((flowState.isSkippingItems && coinBalance > 0) ||
-                        redeemableCoins > 0) ...[
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 14),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.colors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: context.colors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            const Text(
-                              '\u{1FA99}',
-                              style: TextStyle(fontSize: 18),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Use Pezvo coins',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: context.colors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    flowState.isSkippingItems
-                                        ? 'Redeemed once items are counted · you have $coinBalance coins'
-                                        : 'Redeem $redeemableCoins coins · save \u{20B9}${(redeemableCoins * config.coinValueRupees).toStringAsFixed(0)}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: context.colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              value: coinsApplied,
-                              onChanged: (v) {
-                                final notifier = ref.read(
-                                  createOrderFlowProvider.notifier,
-                                );
-                                Analytics().track(
-                                  v ? 'coins_applied' : 'coins_removed',
-                                );
-                                if (flowState.isSkippingItems) {
-                                  // Redeem-up-to-balance intent; backend caps it.
-                                  notifier.setCoins(v ? coinBalance : 0);
-                                } else {
-                                  notifier.setCoins(v ? redeemableCoins : 0);
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    // ── PEZVO WALLET ──
+                    // ── PEZVO CASH (on by default) ──
                     _WalletRow(
                       used: walletUsed,
                       cap: walletCap,
@@ -1760,42 +1662,43 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
                     const SizedBox(height: 14),
 
-                    // ── COINS EARNED ──
-                    if (coinsEarned > 0) ...[
-                      const _SectionTitle(title: 'COINS EARNED'),
+                    // ── BACK AFTER DELIVERY: cashback + golden hour (₹) ──
+                    if (cashbackToEarn > 0 || goldenHourRupees > 0) ...[
                       Container(
                         margin: const EdgeInsets.symmetric(horizontal: 14),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFEF9C3).withOpacity(0.3),
+                          color: AppColors.gold.withValues(alpha: .08),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: context.colors.amber.withOpacity(0.3),
-                            width: 1,
+                            color: AppColors.gold.withValues(alpha: .4),
                           ),
                         ),
                         child: Row(
                           children: [
-                            const Text(
-                              '\u{1FA99}',
-                              style: TextStyle(fontSize: 22),
-                            ),
+                            const GoldCoin(size: 26),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '+$coinsEarned coins earned!',
+                                    "You'll get \u{20B9}${cashbackToEarn + goldenHourRupees} back after delivery",
                                     style: TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w700,
                                       color: context.colors.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$coinEarnPct% back on \u{20B9}${toPay.toStringAsFixed(0)}${coinMultiplier > 1.001 ? ' × ${_multLabel(coinMultiplier)} care bonus' : ''} = $coinsEarned coins (\u{20B9}${coinsValue.toStringAsFixed(2)} value)',
+                                    [
+                                          if (cashbackToEarn > 0)
+                                            '${_pctLabel(cashbackPct)} cashback${cashbackMultiplier > 1.001 ? ' × ${_multLabel(cashbackMultiplier)} care bonus' : ''}: \u{20B9}$cashbackToEarn',
+                                          if (goldenHourRupees > 0)
+                                            'Golden hour bonus: \u{20B9}$goldenHourRupees',
+                                        ].join(' · ') +
+                                        '. Added to your Pezvo Cash.',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: context.colors.textSecondary,
@@ -2435,14 +2338,14 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(
-            '$code applied. Your wallet ${rupees(widget.walletBalance)} is '
-            'kept for your next order.',
+            '$code applied. Your Pezvo Cash ${rupees(widget.walletBalance)} '
+            'is saved for your next order.',
           ),
         ),
       );
   }
 
-  /// Bill the coupon is taken from (after student + coins), or null when
+  /// Bill the coupon is taken from (before student), or null when
   /// the bill isn't known yet (count at pickup).
   double? _base() {
     final flowState = ref.watch(createOrderFlowProvider);
@@ -2451,12 +2354,8 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
     final subtotal = flowState.billSubtotal(
       minOrderValue: config.minOrderValue,
     );
-    // Bill a coupon works on: coins off, no student discount (a coupon
-    // replaces it).
-    final coinDisc = flowState.coinDiscountFor(
-      coinValueRupees: config.coinValueRupees,
-    );
-    return (subtotal - coinDisc).clamp(0.0, double.infinity).toDouble();
+    // Bill a coupon works on: no student discount (a coupon replaces it).
+    return subtotal.clamp(0.0, double.infinity).toDouble();
   }
 
   /// How much of a saving stays in the wallet instead of coming off cash.
@@ -2510,19 +2409,16 @@ class _CouponAccordionState extends ConsumerState<_CouponAccordion> {
           minOrderValue: config.minOrderValue,
         );
         // A coupon replaces the student discount (one offer per order).
-        final coinDisc = flowState.coinDiscountFor(
-          coinValueRupees: config.coinValueRupees,
-        );
-        final base = (subtotal - coinDisc).clamp(0.0, double.infinity);
+        final base = subtotal.clamp(0.0, double.infinity);
         if (subtotal >= applied.min) {
           final disc = applied.discountFor(base.toDouble(), subtotal);
           if (disc > 0) {
             final kept = _keptInWallet(base.toDouble(), disc);
             subtitle =
                 kept >= disc - 0.01 && kept > 0
-                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · it stays in your wallet'
+                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · it stays in your Pezvo Cash'
                     : widget.exclusive && widget.walletBalance > 0
-                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · wallet kept for later'
+                    ? 'You save \u{20B9}${disc.toStringAsFixed(0)} · Pezvo Cash saved for later'
                     : 'You save \u{20B9}${disc.toStringAsFixed(0)} on this order';
             subtitleColor = context.colors.green;
           } else {
@@ -2920,10 +2816,10 @@ class _CouponNudge extends StatelessWidget {
         !walletOn
             ? 'Tap apply to take it off your bill'
             : exclusive
-            ? 'Use it instead of the wallet. Your wallet is kept for later'
+            ? 'Use it instead of Pezvo Cash. Your Pezvo Cash is saved for later'
             : keptInWallet
-            ? 'Works with your wallet. $amount stays in your wallet'
-            : 'Works with your wallet. The wallet pays the rest';
+            ? 'Works with Pezvo Cash. $amount stays in your Pezvo Cash'
+            : 'Works with Pezvo Cash. Pezvo Cash pays the rest';
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
@@ -3650,7 +3546,8 @@ class _PickupRow extends StatelessWidget {
   }
 }
 
-/// "Use wallet balance" on the summary. Shown only when there's a balance.
+/// "Use Pezvo Cash" on the summary (on by default; switch it off to save
+/// it). Shown only when there's a balance.
 /// For count-at-pickup orders the amount used is decided once the bill is
 /// known (up to the balance), so we say "up to".
 class _WalletRow extends ConsumerWidget {
@@ -3665,17 +3562,19 @@ class _WalletRow extends ConsumerWidget {
   /// Rupees taken from the wallet on this bill (0 on count-at-pickup).
   final double used;
 
-  /// Count-at-pickup: the bill is unknown, so only the ₹ limit applies.
-  /// "up to 20%, max ₹75" from the admin limits; empty when there's no limit.
-  String _limitText(WidgetRef ref) {
-    final cfg = ref.read(appConfigProvider);
+  /// The per-order limit from admin (Settings → Rewards (₹)), e.g.
+  /// "Up to ₹75 per order" or "Up to 20% of the bill, max ₹75 per order".
+  /// Null when there's no limit.
+  static String? limitText(AppConfigState cfg) {
     final pct = cfg.walletMaxPercentPerOrder;
     final max = cfg.walletMaxRupeesPerOrder;
-    final parts = <String>[
-      if (pct > 0) 'up to ${pct.toStringAsFixed(0)}%',
-      if (max > 0) 'max ${rupees(max)}',
-    ];
-    return parts.isEmpty ? '' : ' (${parts.join(', ')})';
+    if (pct <= 0 && max <= 0) return null;
+    if (pct > 0 && max > 0) {
+      return 'Up to ${pct.toStringAsFixed(0)}% of the bill, max ${rupees(max)} per order';
+    }
+    if (pct > 0)
+      return 'Up to ${pct.toStringAsFixed(0)}% of the bill per order';
+    return 'Up to ${rupees(max)} per order';
   }
 
   @override
@@ -3690,6 +3589,7 @@ class _WalletRow extends ConsumerWidget {
     final skip = ref.watch(
       createOrderFlowProvider.select((s) => s.isSkippingItems),
     );
+    final limit = limitText(ref.watch(appConfigProvider));
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: Container(
@@ -3711,7 +3611,7 @@ class _WalletRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Use Pezvo Wallet',
+                    'Use Pezvo Cash',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -3723,21 +3623,21 @@ class _WalletRow extends ConsumerWidget {
                         ? (skip
                             // Nothing is held now: the wallet is used on the
                             // final bill at pickup, from whatever is left then.
-                            ? '${rupees(balance)} available · used on your final bill after the rider counts${_limitText(ref)}'
+                            ? 'You have ${rupees(balance)} · used on your final bill after the rider counts'
                             : used > 0
                             ? '${rupees(used)} used on this bill · ${rupees(balance - used)} left for next orders'
-                            : '${rupees(balance)} available')
+                            : 'You have ${rupees(balance)}')
                         : blockedBy != null
-                        ? '${rupees(balance)} kept for later · not used with a coupon'
-                        : '${rupees(balance)} available',
+                        ? '${rupees(balance)} saved for later · not used with a coupon'
+                        : '${rupees(balance)} saved for later',
                     style: TextStyle(
                       fontSize: 12,
                       color: on ? GoldTones.text(context) : c.textSecondary,
                     ),
                   ),
-                  if (on && cap != null && !skip && balance > used)
+                  if (on && limit != null && (skip || balance > used))
                     Text(
-                      'Up to ${rupees(cap!)} of wallet money per order',
+                      limit,
                       style: TextStyle(fontSize: 11, color: c.textSecondary),
                     ),
                 ],
@@ -3764,8 +3664,8 @@ class _WalletRow extends ConsumerWidget {
                       SnackBar(
                         behavior: SnackBarBehavior.floating,
                         content: Text(
-                          'Wallet on, $code removed. One order can use a '
-                          'coupon or the wallet, not both.',
+                          'Pezvo Cash on, $code removed. One order can use '
+                          'a coupon or Pezvo Cash, not both.',
                         ),
                         action: SnackBarAction(
                           label: 'UNDO',
@@ -3917,6 +3817,12 @@ _Offer? _resolveOffer(
 
 // ─── Care levels ─────────────────────────────────────────────────────────────
 
+/// "1%" or "1.5%".
+String _pctLabel(double p) =>
+    p == p.roundToDouble()
+        ? '${p.toStringAsFixed(0)}%'
+        : '${p.toStringAsFixed(1)}%';
+
 String _multLabel(double m) =>
     m == m.roundToDouble()
         ? '${m.toStringAsFixed(0)}×'
@@ -3929,16 +3835,20 @@ class _UpgradeCard extends StatelessWidget {
     required this.target,
     required this.extra,
     required this.onUpgrade,
+    this.cashbackOn = true,
   });
 
   final CareLevelModel target;
   final double extra;
   final VoidCallback onUpgrade;
+  final bool cashbackOn;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final coins = target.coinMultiplierLabel;
+    // Care level multiplier = more cashback; only worth saying when
+    // cashback is on.
+    final cashback = cashbackOn ? target.cashbackText : null;
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -3958,12 +3868,12 @@ class _UpgradeCard extends StatelessWidget {
               color: GoldTones.deep,
             ),
           ),
-          if (target.benefits.isNotEmpty || coins != null) ...[
+          if (target.benefits.isNotEmpty || cashback != null) ...[
             const SizedBox(height: 3),
             Text(
               [
                 if (target.benefits.isNotEmpty) target.benefits,
-                if (coins != null) 'Earn $coins coins.',
+                if (cashback != null) '$cashback.',
               ].join(target.benefits.endsWith('.') ? ' ' : '. '),
               style: TextStyle(
                 fontSize: 12,
