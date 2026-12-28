@@ -16,6 +16,18 @@ export const routes: Routes = [
       import('./features/shell/shell.component').then((m) => m.ShellComponent),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      // Hub pages: a front door for each menu area (tiles + live counts).
+      ...([
+        ['hub/customers', 'customers', 'customers.view'],
+        ['hub/marketing', 'marketing', 'marketing.view|coupons.view|banners.view|marketing.manage|settings.manage'],
+        ['hub/services', 'catalog', 'settings.manage|slots.view|zones.view|marketing.manage'],
+      ] as const).map(([path, hub, perm]) => ({
+        path,
+        canActivate: [permissionGuard],
+        data: { hub, perm },
+        loadComponent: () =>
+          import('./features/hubs/hub-page.component').then((m) => m.HubPageComponent),
+      })),
       {
         path: 'dashboard',
         canActivate: [permissionGuard],

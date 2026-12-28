@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { BrowserQRCodeReader, IScannerControls } from '@zxing/browser';
+import { ActivatedRoute } from '@angular/router';
 import { LookupResult, LookupService } from './lookup.service';
 import { LookupResultComponent } from './lookup-result.component';
 
@@ -35,6 +36,7 @@ interface RecentScan {
 })
 export class LookupPageComponent implements AfterViewInit {
   private api = inject(LookupService);
+  private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
 
   @ViewChild('box') private box?: ElementRef<HTMLInputElement>;
@@ -61,7 +63,9 @@ export class LookupPageComponent implements AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.focus(), 0);
+    // ?code=PZV-… (e.g. from the Customers home search) looks it up straight away.
+    const code = this.route.snapshot.queryParamMap.get('code')?.trim();
+    setTimeout(() => (code ? this.submit(code) : this.focus()), 0);
   }
 
   focus(select = false) {

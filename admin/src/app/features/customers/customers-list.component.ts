@@ -1,7 +1,7 @@
 import { Component, effect, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CustomersService,
   CustomerListItem,
@@ -28,7 +28,10 @@ export class CustomersListComponent {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  constructor(private customersService: CustomersService) {
+  constructor(private customersService: CustomersService, route: ActivatedRoute) {
+    // ?search= (e.g. from the Customers home search box) starts the list filtered.
+    const q = route.snapshot.queryParamMap.get('search')?.trim();
+    if (q) this.search.set(q);
     effect(
       () => {
         this.page();
