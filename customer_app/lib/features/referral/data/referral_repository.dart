@@ -21,10 +21,42 @@ String? referralErrorMessage(Object? body) {
   return body['message'] as String?;
 }
 
+/// The referrer's name when the apply response carries one (newer servers
+/// may send `data.referrerName`). Null otherwise.
+String? referrerNameFrom(Object? body) {
+  if (body is! Map) return null;
+  final data = body['data'];
+  if (data is Map) {
+    final n = (data['referrerName'] as String?)?.trim();
+    if (n != null && n.isNotEmpty) return n.split(RegExp(r'\s+')).first;
+  }
+  return null;
+}
+
 class ReferralRepository {
   final Dio _dio;
 
   ReferralRepository(this._dio);
+
+  /// Referrer's first name from the last successful [applyCode], if the
+  /// server sent it.
+  String? lastReferrerName;
+
+  /// GET /api/referrals/friends. Null when the server doesn't have it (older
+  /// API) or on error: callers fall back to /history.
+  Future<ReferralFriendsModel?> getFriends() async {
+    try {
+      final response = await _dio.get(ApiConstants.referralFriends);
+      final body = response.data;
+      if (response.statusCode == 200 && body is Map<String, dynamic>) {
+        final data = body['data'];
+        if (data is Map<String, dynamic>) {
+          return ReferralFriendsModel.fromJson(data);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
 
   Future<ApiResponse<ReferralStats>> getMyCode() async {
     try {
@@ -61,6 +93,7 @@ class ReferralRepository {
 
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data as Map<String, dynamic>;
+        lastReferrerName = referrerNameFrom(data);
         final message =
             data['message'] as String? ?? 'Referral code applied successfully';
         return ApiResponse(success: true, data: message);

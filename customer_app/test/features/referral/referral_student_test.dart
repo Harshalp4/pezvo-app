@@ -58,10 +58,60 @@ void main() {
         'totalReferrals': 4,
         'completedReferrals': 3,
         'totalCoinsEarned': 1500,
+        'totalEarnedRupees': 100.0,
+        'onHoldRupees': 200,
+        'rewardRupees': 100,
+        'minOrderRupees': 299,
+        'creditOn': 'delivered',
       });
       expect(stats.code, 'TE8U87YG');
       expect(stats.referredCount, 4);
-      expect(stats.coinsEarned, 1500);
+      expect(stats.totalEarnedRupees, 100);
+      expect(stats.onHoldRupees, 200);
+      expect(stats.minOrderRupees, 299);
+    });
+
+    test('my-code from an older server: no rupee fields, no crash', () {
+      final stats = ReferralStats.fromJson({'referralCode': 'AB12CD34'});
+      expect(stats.totalEarnedRupees, 0);
+      expect(stats.rewardRupees, isNull);
+      expect(stats.creditOn, isNull);
+    });
+
+    test('friends response parses every status', () {
+      final m = ReferralFriendsModel.fromJson({
+        'referralCode': 'AB12CD34',
+        'rewardRupees': 100,
+        'friendRewardRupees': 0,
+        'minOrderRupees': 299,
+        'creditOn': 'delivered',
+        'totalEarnedRupees': 100,
+        'onHoldRupees': 200,
+        'friends': [
+          {
+            'friendName': 'Riya Shah',
+            'status': 'joined_no_order',
+            'rewardRupees': 100,
+          },
+          {
+            'friendName': null,
+            'status': 'ordered_below_min',
+            'orderAmount': 240,
+          },
+          {
+            'friendName': 'Om',
+            'status': 'credited',
+            'creditedAt': '2026-12-10T10:00:00Z',
+          },
+          {'friendName': 'X', 'status': 'something_new', 'statusText': 'Hi'},
+        ],
+      });
+      expect(m.onHoldRupees, 200);
+      expect(m.friends.length, 4);
+      expect(m.friends[0].firstName, 'Riya');
+      expect(m.friends[1].name, 'A friend');
+      expect(m.friends[1].orderAmount, 240);
+      expect(m.friends[2].isCredited, isTrue);
     });
 
     test('history: Completed is paid, a missing name reads "A friend"', () {
@@ -97,75 +147,150 @@ void main() {
     });
   });
 
-  group('referral status on Refer & Earn', () {
-    ReferralHistory entry(String status, {int coins = 0, String? reason}) =>
-        ReferralHistory.fromJson({
-          'referredUserName': 'Esha Test',
-          'status': status,
-          'coinsEarned': coins,
-          'createdAt': '2026-12-10T16:24:10Z',
-          'rejectionReason': reason,
-        });
+  group('friend status lines on My friends', () {
+    ReferralFriend friend(
+      String status, {
+      int? amount,
+      String? reason,
+      String? credited,
+    }) => ReferralFriend.fromJson({
+      'friendName': 'Riya Shah',
+      'status': status,
+      'rewardRupees': 100,
+      'orderAmount': amount,
+      'rejectionReason': reason,
+      'creditedAt': credited,
+    });
 
-    Future<void> pumpRow(WidgetTester tester, ReferralHistory e) async {
-      await tester.pumpWidget(_host(ReferralRow(entry: e), const []));
+    String line(ReferralFriend f, {String creditOn = 'delivered'}) =>
+        friendStatusLine(
+          f,
+          minOrderRupees: 299,
+          creditOn: creditOn,
+          formatDate: (d) => '${d.day} Dec',
+        );
+
+    test('joined, no order yet: says when the reward comes', () {
+      expect(
+        line(friend('joined_no_order'), creditOn: 'placed'),
+        "No order placed yet. You'll get ₹100 when Riya places an order of "
+        '₹299 or more.',
+      );
+      expect(
+        line(friend('joined_no_order')),
+        contains("once Riya's order of ₹299 or more is delivered"),
+      );
+    });
+
+    test('below minimum, in progress, checking, credited, rejected', () {
+      expect(
+        line(friend('ordered_below_min', amount: 240)),
+        'Ordered ₹240, below ₹299. Their next order of ₹299+ unlocks your ₹100.',
+      );
+      expect(
+        line(friend('order_in_progress', amount: 480)),
+        "Ordered ₹480. ₹100 comes to you when it's delivered.",
+      );
+      expect(line(friend('waiting_check')), "We're checking this referral.");
+      expect(
+        line(friend('credited', credited: '2026-12-10T10:00:00Z')),
+        '+₹100 credited on 10 Dec',
+      );
+      expect(
+        line(friend('rejected', reason: 'Same mobile number as yours')),
+        'Same mobile number as yours',
+      );
+    });
+
+    test('old history without rewardStatus maps to the new statuses', () {
+      ReferralHistory h(String status) => ReferralHistory.fromJson({
+        'referredUserName': 'Esha',
+        'status': status,
+        'createdAt': '2026-12-10T16:24:10Z',
+      });
+      expect(h('Completed').toFriend().status, FriendStatus.credited);
+      expect(h('AwaitingCheck').toFriend().status, FriendStatus.waitingCheck);
+      expect(h('Pending').toFriend().status, FriendStatus.joinedNoOrder);
+      expect(h('Expired').toFriend().rejectionReason, 'Expired');
+    });
+
+    testWidgets('a friend with no order can be reminded on WhatsApp', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          FriendCard(
+            friend: friend('joined_no_order'),
+            rules: const ReferralRules(
+              rewardRupees: 100,
+              friendRewardRupees: 0,
+              minOrderRupees: 299,
+              creditOn: 'placed',
+              welcomeRupees: 300,
+            ),
+          ),
+          const [],
+        ),
+      );
       await tester.pump();
-    }
+      expect(find.text('Remind Riya on WhatsApp'), findsOneWidget);
+      expect(find.text('On hold ₹100'), findsOneWidget);
+      await _unmount(tester);
+    });
+  });
 
-    testWidgets('delivered first order waits for the review', (tester) async {
-      await pumpRow(tester, entry('AwaitingCheck'));
+  group('refer texts', () {
+    const rules = ReferralRules(
+      rewardRupees: 100,
+      friendRewardRupees: 0,
+      minOrderRupees: 299,
+      creditOn: 'delivered',
+      welcomeRupees: 300,
+    );
+
+    test('headline and subline use the configured amounts', () {
+      expect(rules.headline, 'Get ₹100 for every friend who orders');
       expect(
-        find.text('Order delivered \u2014 reward under review'),
-        findsOneWidget,
+        rules.subline,
+        'Your friend gets ₹300 welcome money. You get ₹100 once their order '
+        'of ₹299+ is delivered.',
       );
-      expect(find.text('Under review'), findsOneWidget);
-      await _unmount(tester);
     });
 
-    testWidgets('a paid referral shows the coins', (tester) async {
-      await pumpRow(tester, entry('Completed', coins: 500));
-      expect(find.text('Rewarded +500'), findsOneWidget);
-      expect(find.text('Joined 10 Dec'), findsOneWidget);
-      await _unmount(tester);
-    });
-
-    testWidgets('a rejected referral shows the reason', (tester) async {
-      await pumpRow(
-        tester,
-        entry('Rejected', reason: 'Same mobile number as yours'),
+    test('welcome after signing up with a code', () {
+      expect(
+        referralWelcomeText(welcomeRupees: 300, referrerFirstName: 'Riya'),
+        'Welcome! ₹300 is in your Pezvo Cash. Riya invited you.',
       );
       expect(
-        find.text('Not rewarded: Same mobile number as yours'),
-        findsOneWidget,
+        referralWelcomeText(welcomeRupees: 300),
+        'Welcome! ₹300 is in your Pezvo Cash.',
       );
-      expect(find.text('Not rewarded'), findsOneWidget);
-      await _unmount(tester);
-    });
-
-    testWidgets('before the first delivery it is pending', (tester) async {
-      await pumpRow(tester, entry('Pending'));
-      expect(find.text('Waiting for their first delivery'), findsOneWidget);
-      expect(find.text('Pending'), findsOneWidget);
-      await _unmount(tester);
-    });
-
-    test('reason is only kept when there is one', () {
-      expect(entry('Rejected', reason: '  ').rejectionReason, isNull);
-      expect(entry('Rejected').detail(''), 'Not rewarded');
-      expect(entry('AwaitingCheck').isPaid, isFalse);
     });
   });
 
   group('sharing', () {
     test('share text uses the configured reward and store links', () {
-      final text = referralShareText(
-        code: 'TE8U87YG',
-        bonusCoins: 1000,
-        coinValueRupees: 0.1,
+      const rules = ReferralRules(
+        rewardRupees: 100,
+        friendRewardRupees: 0,
+        minOrderRupees: 299,
+        creditOn: 'delivered',
+        welcomeRupees: 300,
       );
+      final text = referralShareText(code: 'TE8U87YG', rules: rules);
       expect(text, contains('TE8U87YG'));
-      expect(text, contains('1000 Pezvo coins'));
-      expect(text, contains('₹100'));
+      expect(text, contains('₹300 welcome money'));
+      expect(text, isNot(contains('coin')));
+      // Admin text (refer_share_text) wins when it has {code}.
+      expect(
+        referralShareText(
+          code: 'TE8U87YG',
+          rules: rules,
+          template: 'Use {code} on Pezvo',
+        ),
+        startsWith('Use TE8U87YG on Pezvo'),
+      );
       expect(text, contains('play.google.com'));
       expect(text, contains('apps.apple.com'));
     });
@@ -189,7 +314,7 @@ void main() {
         ApiResponse(success: true, data: 'ok'),
       );
       await tester.pumpWidget(
-        _host(const ApplyFriendCodeCard(bonusCoins: 500, ownCode: 'MYCODE12'), [
+        _host(const ApplyFriendCodeCard(ownCode: 'MYCODE12'), [
           referralRepositoryProvider.overrideWithValue(repo),
         ]),
       );
@@ -202,7 +327,7 @@ void main() {
       await tester.tap(find.byKey(const Key('friend-code-apply')));
       await tester.pumpAndSettle();
       expect(repo.sent, ['TE8U87YG']);
-      expect(find.textContaining('You both get 500 coins'), findsOneWidget);
+      expect(find.textContaining('is in your Pezvo Cash'), findsOneWidget);
     });
 
     testWidgets('own or short codes are stopped before the server', (
@@ -212,7 +337,7 @@ void main() {
         ApiResponse(success: true, data: 'ok'),
       );
       await tester.pumpWidget(
-        _host(const ApplyFriendCodeCard(bonusCoins: 500, ownCode: 'MYCODE12'), [
+        _host(const ApplyFriendCodeCard(ownCode: 'MYCODE12'), [
           referralRepositoryProvider.overrideWithValue(repo),
         ]),
       );
@@ -240,7 +365,7 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        _host(const ApplyFriendCodeCard(bonusCoins: 500), [
+        _host(const ApplyFriendCodeCard(), [
           referralRepositoryProvider.overrideWithValue(repo),
         ]),
       );
