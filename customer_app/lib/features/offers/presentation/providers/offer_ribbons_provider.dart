@@ -121,7 +121,7 @@ final offerBookCardSashProvider = Provider<OfferRibbon?>((ref) {
   return null;
 });
 
-/// First ribbon with a sash on the coins / wallet card.
+/// First ribbon with a sash on the Pezvo Cash card.
 final offerRewardsCardSashProvider = Provider<OfferRibbon?>((ref) {
   final feed = ref.watch(offerFeedProvider);
   final now = feed.now();

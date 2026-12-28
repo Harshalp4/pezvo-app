@@ -26,7 +26,7 @@ class AppStrings {
   // Navigation
   static const String home = 'Home';
   static const String orders = 'Orders';
-  static const String wallet = 'Wallet';
+  static const String wallet = 'Pezvo Cash';
   static const String profile = 'Profile';
 
   // Home
@@ -92,8 +92,8 @@ class AppStrings {
   static const String deliveryFee = 'Delivery Fee';
   static const String discount = 'Discount';
   static const String total = 'Total';
-  static const String applyCoins = 'Apply Pezvo Coins';
-  static const String coinsApplied = 'Coins Applied';
+  static const String usePezvoCash = 'Use Pezvo Cash';
+  static const String pezvoCashUsed = 'Pezvo Cash used';
   static const String placeOrder = 'Place Order';
 
   // Address
@@ -120,16 +120,14 @@ class AppStrings {
   static const String locationPermissionDenied = 'Location permission denied';
   static const String enableLocation = 'Please enable location services';
 
-  // Wallet & Coins
-  static const String wallet2 = 'Pezvo Wallet';
-  static const String pezvoCoins = 'Pezvo Coins';
-  static const String coinBalance = 'Coin Balance';
+  // Pezvo Cash (every reward is rupees; no coins)
+  static const String wallet2 = 'Pezvo Cash';
+  static const String pezvoCash = 'Pezvo Cash';
+  static const String onHold = 'On hold';
   static const String totalSavings = 'Total Savings';
-  static const String coinsHistory = 'Coins History';
+  static const String cashHistory = 'History';
   static const String earned = 'Earned';
-  static const String redeemed = 'Redeemed';
-  static const String coinEarned = 'Coins earned';
-  static const String coinRedeemed = 'Coins redeemed';
+  static const String redeemed = 'Used';
   static const String referAndEarn = 'Refer & Earn';
   static const String yourReferralCode = 'Your Referral Code';
   static const String shareCode = 'Share Code';
@@ -137,9 +135,9 @@ class AppStrings {
   static const String enterReferralCode = 'Enter referral code';
   static const String referralApplied = 'Referral code applied successfully!';
   static const String invalidReferralCode = 'Invalid referral code';
-  static const String howCoinsWork = 'How Pezvo Coins Work';
-  static const String redeemCoinsDesc =
-      'Use coins to get discounts on future orders';
+  static const String howPezvoCashWorks = 'How Pezvo Cash works';
+  static const String pezvoCashDesc =
+      'Rewards come as rupees in your Pezvo Cash. Use it on your next order.';
 
   // Profile
   static const String myProfile = 'My Profile';

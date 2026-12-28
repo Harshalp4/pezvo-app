@@ -263,7 +263,7 @@ class _PreviewShellState extends State<_PreviewShell> {
                   onTap:
                       () => _info(
                         'Rewards & savings',
-                        'Your existing coins, rewards, and referral flows are included in the Pezvo app copy. Connect its backend to use them.',
+                        'Your Pezvo Cash, rewards, and referral flows are included in the Pezvo app copy. Connect its backend to use them.',
                       ),
                 ),
                 ListTile(

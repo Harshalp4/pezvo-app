@@ -432,7 +432,7 @@ class _QuickBookCardState extends ConsumerState<QuickBookCard> {
             if (repeat) plan.address.label,
             if (picked != null) 'Back by ${_backBy(picked, hours)}',
             if (repeat && wallet > 0)
-              '${rupees(wallet)} wallet applies'
+              '${rupees(wallet)} Pezvo Cash applies'
             else
               'Free pickup · Pay after',
           ].join(' · '),
@@ -589,7 +589,7 @@ class _SlotChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final gold = slot.isGoldenHour && slot.goldenHourCoins > 0;
+    final gold = slot.isGoldenHour && slot.goldenHourRupees > 0;
     final fg =
         onTeal
             ? (selected ? AppColors.primary : Colors.white)
@@ -613,7 +613,7 @@ class _SlotChip extends StatelessWidget {
       button: true,
       label:
           '${_dayLabel(slot.date)}, ${slot.shortLabel}'
-          '${gold ? ', golden hour, plus ${slot.goldenHourCoins} coins' : ''}',
+          '${gold ? ', golden hour, plus ₹${slot.goldenHourRupees} bonus' : ''}',
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(
@@ -648,7 +648,7 @@ class _SlotChip extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   gold
-                      ? '${slot.shortLabel} ☀ +${slot.goldenHourCoins}'
+                      ? '${slot.shortLabel} ☀ +₹${slot.goldenHourRupees}'
                       : slot.shortLabel,
                   style: TextStyle(
                     fontSize: 12.5,

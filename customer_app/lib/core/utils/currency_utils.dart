@@ -50,30 +50,6 @@ class CurrencyUtils {
   }
 
   // -------------------------------------------------------------------------
-  // Coin formatting
-  // -------------------------------------------------------------------------
-
-  /// Formats a coin count. e.g. "250 coins", "1,500 coins"
-  static String formatCoins(int coins) {
-    final formatted = NumberFormat('#,##,###', 'en_IN').format(coins);
-    return '$formatted ${coins == 1 ? 'coin' : 'coins'}';
-  }
-
-  /// Formats coins as a short label. e.g. "250 PC" (Pezvo Coins)
-  static String formatCoinsShort(int coins) {
-    if (coins >= 1000) {
-      return '${(coins / 1000).toStringAsFixed(1)}K PC';
-    }
-    return '$coins PC';
-  }
-
-  /// Converts coins to equivalent rupee value (1 coin = ₹0.10 by default).
-  static String coinsToRupees(int coins, {double conversionRate = 0.10}) {
-    final amount = coins * conversionRate;
-    return formatCurrency(amount);
-  }
-
-  // -------------------------------------------------------------------------
   // Discount helpers
   // -------------------------------------------------------------------------
 

@@ -16,6 +16,8 @@ import 'package:pezvo_app/features/rewards/domain/models/rewards_models.dart';
 import 'package:pezvo_app/features/rewards/presentation/providers/rewards_provider.dart';
 import 'package:pezvo_app/features/rewards/presentation/screens/passport_screen.dart';
 import 'package:pezvo_app/features/rewards/presentation/screens/wallet_screen.dart';
+import 'package:pezvo_app/features/referral/domain/models/referral_model.dart';
+import 'package:pezvo_app/features/referral/presentation/providers/referral_provider.dart';
 
 // Sample data shaped like GET /api/wallet, /api/rewards/summary, /passport.
 final _wallet = WalletModel.fromJson({
@@ -39,7 +41,6 @@ final _wallet = WalletModel.fromJson({
 });
 final _summary = RewardsSummaryModel.fromJson({
   'walletBalance': 320,
-  'coinBalance': 120,
   'savedTotal': 1240,
   'deliveredOrders': 9,
   'passportEarned': 3,
@@ -119,10 +120,12 @@ void main() {
         'endTime': '16:00:00',
         'available': 6,
         'isGoldenHour': true,
+        'goldenHourRupees': 10,
+        // Legacy coin field from old servers is ignored.
         'goldenHourCoins': 20,
       });
       expect(s.isGoldenHour, isTrue);
-      expect(s.goldenHourCoins, 20);
+      expect(s.goldenHourRupees, 10);
       expect(s.copyWith(isExpired: true).isGoldenHour, isTrue);
     });
 
@@ -143,6 +146,9 @@ void main() {
       walletProvider.overrideWith((ref) async => _wallet),
       rewardsSummaryProvider.overrideWith((ref) async => _summary),
       passportProvider.overrideWith((ref) async => _passport),
+      referralFriendsProvider.overrideWith(
+        (ref) async => const ReferralFriendsModel(onHoldRupees: 200),
+      ),
       ...overrides,
     ],
     child: MaterialApp(
@@ -176,7 +182,9 @@ void main() {
       expect(find.text('₹320'), findsOneWidget);
       expect(find.text('+₹50'), findsOneWidget);
       expect(find.text('−₹80'), findsOneWidget);
-      expect(find.text('120 coins'), findsOneWidget);
+      expect(find.text('Pezvo Cash'), findsOneWidget);
+      expect(find.text('On hold (referrals) ₹200'), findsOneWidget);
+      expect(find.textContaining('coin'), findsNothing);
       expect(find.byType(GoldEdge), findsOneWidget);
     });
   }

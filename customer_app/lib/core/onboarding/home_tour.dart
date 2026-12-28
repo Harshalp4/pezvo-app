@@ -30,9 +30,9 @@ class HomeTour {
           'from your door.',
     ),
     HomeTourStep(
-      'Earn Pezvo coins',
-      'You collect coins on every order. Tap to open Rewards and play games to '
-          'win even more!',
+      'Earn Pezvo Cash',
+      'Rewards come as rupees in your Pezvo Cash. Tap to open Rewards and '
+          'play games to win more!',
     ),
   ];
 
@@ -63,7 +63,7 @@ class HomeTourScope extends StatelessWidget {
   }
 
   /// Celebratory finale: drops the user into the Rewards hub to claim their
-  /// welcome coins through the real spin/scratch mechanic.
+  /// welcome rewards through the real spin/scratch mechanic.
   static void _showFinale(BuildContext context) {
     if (!context.mounted) return;
     HapticFeedback.mediumImpact();
@@ -101,8 +101,8 @@ class HomeTourScope extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Spin the wheel in Rewards to claim your welcome coins — then '
-                'book your first pickup.',
+                'Spin the wheel in Rewards for a welcome reward — then book '
+                'your first pickup.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -127,7 +127,7 @@ class HomeTourScope extends StatelessWidget {
                     ),
                   ),
                   child: const Text(
-                    'Win bonus coins  \u{2192}',
+                    'Open Rewards  \u{2192}',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                 ),

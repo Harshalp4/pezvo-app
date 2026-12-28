@@ -138,12 +138,6 @@ extension NullableDateTimeExtensions on DateTime? {
 // =============================================================================
 
 extension IntExtensions on int {
-  /// Formats as Pezvo coins label. e.g. 250 → "250 coins"
-  String get coinsLabel => CurrencyUtils.formatCoins(this);
-
-  /// Formats as compact Pezvo coins. e.g. 1500 → "1.5K PC"
-  String get coinsShort => CurrencyUtils.formatCoinsShort(this);
-
   /// Formats as Indian rupees. e.g. 1250 → "₹1,250"
   String get rupees => CurrencyUtils.formatCurrency(this);
 

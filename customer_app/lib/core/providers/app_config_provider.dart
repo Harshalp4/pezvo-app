@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/reverse_geocode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,13 +99,16 @@ class AppConfigState {
   String get homeRibbonText {
     var t =
         getString('home_ribbon_text') ??
-        'Games, coins and your free {free_order} order';
-    // Older saved default had the number typed in.
-    if (t.trim() == 'Games, coins and your free 6th order') {
-      t = 'Games, coins and your free {free_order} order';
+        'Games, Pezvo Cash and your free {free_order} order';
+    // Older saved defaults talked about coins: there are no coins any more.
+    final lower = t.trim().toLowerCase();
+    if (lower == 'games, coins and your free 6th order' ||
+        lower == 'games, coins and your free {free_order} order') {
+      t = 'Games, Pezvo Cash and your free {free_order} order';
     }
+    t = t.replaceAll(RegExp(r'\bcoins\b', caseSensitive: false), 'Pezvo Cash');
     if (!t.contains('{free_order}')) return t;
-    if (!loyaltyFreeOrderEnabled) return 'Games, coins and rewards';
+    if (!loyaltyFreeOrderEnabled) return 'Games, Pezvo Cash and rewards';
     return t.replaceAll('{free_order}', _ordinal(loyaltyOrdersNeeded + 1));
   }
 
@@ -143,10 +147,10 @@ class AppConfigState {
   bool get walletCouponExclusive =>
       getBool('wallet_coupon_exclusive', fallback: true);
 
-  /// Most wallet money one order may use (admin Settings): % of the items
-  /// total and a ₹ cap. 0 = no limit. Same rule as WalletService.
+  /// Most Pezvo Cash one order may use (admin Settings → Rewards (₹)): % of
+  /// the items total and a ₹ cap. 0 = no limit. Same rule as WalletService.
   double get walletMaxPercentPerOrder =>
-      getDouble('wallet_max_percent_per_order', fallback: 20);
+      getDouble('wallet_max_percent_per_order', fallback: 0);
   double get walletMaxRupeesPerOrder =>
       getDouble('wallet_max_rupees_per_order', fallback: 75);
 
@@ -193,13 +197,73 @@ class AppConfigState {
     return v.isEmpty ? fallback : v;
   }
 
-  double get coinValueRupees => getDouble('coin_value_rupees', fallback: 0.1);
-  // Coin math — single source of truth from backend OrderSettings (served by
-  // /api/config). Keep these in lockstep with how OrderService earns/redeems.
-  int get coinsPerRupee => getInt('coins_per_rupee', fallback: 10);
-  int get coinEarnPercent => getInt('coin_earn_percent', fallback: 1);
-  int get maxCoinRedemptionPercent =>
-      getInt('max_coin_redemption_percent', fallback: 10);
+  // ── Rewards (₹), admin Settings → Rewards (₹). Every reward is Pezvo Cash
+  // in rupees; there are no coins and no tiers. Defaults match the API.
+
+  /// Cashback % of what the customer paid, credited after delivery. 0 = off.
+  double get cashbackPercent => getDouble('cashback_percent', fallback: 1);
+
+  /// Welcome money at sign-up, ₹.
+  int get welcomeWalletAmount =>
+      getDouble('welcome_wallet_amount', fallback: 300).floor();
+  int get welcomeWalletExpiryDays =>
+      getInt('welcome_wallet_expiry_days', fallback: 90);
+
+  /// Refer & earn: ₹ for the person who shared the code.
+  int get referralRewardRupees =>
+      getDouble('referral_reward_rupees', fallback: 100).floor();
+  int get referralFriendRewardRupees =>
+      getDouble('referral_friend_reward_rupees', fallback: 0).floor();
+
+  /// The friend's order must be at least this (₹) to unlock the reward.
+  int get referralMinOrderRupees =>
+      getDouble('referral_min_order_rupees', fallback: 299).floor();
+
+  /// "delivered" (default) or "placed".
+  String get referralCreditOn =>
+      (getString('referral_credit_on') ?? 'delivered').trim().toLowerCase() ==
+              'placed'
+          ? 'placed'
+          : 'delivered';
+
+  bool get goldenHourEnabled => getBool('golden_hour_enabled', fallback: true);
+  int get goldenHourRupees =>
+      goldenHourEnabled
+          ? getDouble('golden_hour_rupees', fallback: 10).floor()
+          : 0;
+
+  /// Daily check-in ₹ for day 1..N. After the last day the last amount repeats.
+  List<int> get streakRewardsRupees {
+    final raw = _values['streak_rewards_rupees'];
+    if (raw != null) {
+      try {
+        final list =
+            (jsonDecode(raw) as List<dynamic>)
+                .map((e) => num.tryParse(e.toString())?.floor() ?? 0)
+                .toList();
+        if (list.isNotEmpty) return list;
+      } catch (_) {}
+    }
+    return const [1, 1, 2, 2, 3, 5, 10];
+  }
+
+  bool get gamesEnabled => getBool('games_enabled', fallback: true);
+  int get gameMaxRupeesPerPlay =>
+      getDouble('game_max_rupees_per_play', fallback: 2).floor();
+  int get gameMaxRupeesPerDay =>
+      getDouble('game_max_rupees_per_day', fallback: 5).floor();
+  int get gameMaxPlaysPerDay => getInt('game_max_plays_per_day', fallback: 3);
+
+  /// Refer & earn texts (admin-editable). Null when never set.
+  String? get referTitle => _opt('refer_title');
+  String? get referSubtitle => _opt('refer_subtitle');
+  String? get referShareText => _opt('refer_share_text');
+
+  String? _opt(String key) {
+    final v = (_values[key] ?? '').trim();
+    return v.isEmpty ? null : v;
+  }
+
   int get studentDiscountPercent =>
       getInt('student_discount_percent', fallback: 20);
 
@@ -221,7 +285,6 @@ class AppConfigState {
       getInt('delivery_hours_specialty', fallback: 72);
   int get deliveryHoursExpress =>
       getInt('delivery_hours_express', fallback: 24);
-  int get referralBonusCoins => getInt('referral_bonus_coins', fallback: 500);
   int get minOrderItems => getInt('min_order_items', fallback: 3);
   // Minimum order value (rupees) surfaced at booking for skip-count orders.
   // Nullable-by-convention: returns 0 when the backend hasn't set it, and
@@ -246,12 +309,6 @@ class AppConfigState {
   double get urgentPickupFee => getDouble('urgent_pickup_fee', fallback: 0);
   int get urgentHoursOpen => getInt('urgent_hours_open', fallback: 8);
   int get urgentHoursClose => getInt('urgent_hours_close', fallback: 21);
-  int get loyaltyGoldThreshold =>
-      getInt('loyalty_gold_threshold', fallback: 500);
-  int get loyaltyPlatinumThreshold =>
-      getInt('loyalty_platinum_threshold', fallback: 1500);
-  int get loyaltyDiamondThreshold =>
-      getInt('loyalty_diamond_threshold', fallback: 3000);
   List<String> get serviceAreas => getStringList('service_areas');
 
   String getAiTip(String timeContext) {
@@ -287,6 +344,7 @@ class AppConfigState {
   String get contactPhone =>
       getString('contact_phone') ??
       const String.fromEnvironment('SUPPORT_PHONE');
+
   /// Logo uploaded in admin (Settings → Brand logo), as a full URL. Null when
   /// none is uploaded: show the logo built into the app.
   String? get brandLogoUrl {
@@ -409,6 +467,20 @@ class AppConfigNotifier extends StateNotifier<AppConfigState> {
     } catch (_) {
       // Use cached/default values
     }
+  }
+}
+
+/// Cashback is on (admin cashback_percent > 0). For plain widgets that have
+/// no WidgetRef; true when there's no ProviderScope (default is 1%).
+bool cashbackOnIn(BuildContext context) {
+  try {
+    return ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(appConfigProvider).cashbackPercent >
+        0;
+  } catch (_) {
+    return true;
   }
 }
 

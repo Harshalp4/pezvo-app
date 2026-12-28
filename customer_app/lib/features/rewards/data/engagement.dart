@@ -47,10 +47,26 @@ class WalletTxnModel {
   );
 }
 
+/// Pezvo Cash (GET /api/wallet). Every reward lands here in rupees.
 class WalletModel {
-  const WalletModel({required this.balance, required this.transactions});
+  const WalletModel({
+    required this.balance,
+    required this.transactions,
+    this.welcomeRemaining = 0,
+    this.welcomeExpiresAt,
+    this.maxPercentPerOrder,
+    this.maxRupeesPerOrder,
+  });
   final double balance;
   final List<WalletTxnModel> transactions;
+
+  /// Welcome money still unused, and when it expires (null = never/none).
+  final double welcomeRemaining;
+  final DateTime? welcomeExpiresAt;
+
+  /// Per-order limits as the server sees them (null when not sent).
+  final double? maxPercentPerOrder;
+  final double? maxRupeesPerOrder;
 
   factory WalletModel.fromJson(Map<String, dynamic> j) => WalletModel(
     balance: _num(j['balance']),
@@ -58,13 +74,19 @@ class WalletModel {
       for (final t in (j['transactions'] as List? ?? const []))
         if (t is Map<String, dynamic>) WalletTxnModel.fromJson(t),
     ],
+    welcomeRemaining: _num(j['welcomeRemaining']),
+    welcomeExpiresAt:
+        j['welcomeExpiresAt'] is String
+            ? DateTime.tryParse(j['welcomeExpiresAt'] as String)?.toLocal()
+            : null,
+    maxPercentPerOrder: (j['maxPercentPerOrder'] as num?)?.toDouble(),
+    maxRupeesPerOrder: (j['maxRupeesPerOrder'] as num?)?.toDouble(),
   );
 }
 
 class RewardsSummaryModel {
   const RewardsSummaryModel({
     required this.walletBalance,
-    required this.coinBalance,
     required this.savedTotal,
     required this.deliveredOrders,
     required this.passportEarned,
@@ -72,7 +94,6 @@ class RewardsSummaryModel {
     required this.unrevealedScratchCards,
   });
   final double walletBalance;
-  final int coinBalance;
   final double savedTotal;
   final int deliveredOrders;
   final int passportEarned;
@@ -82,7 +103,6 @@ class RewardsSummaryModel {
   factory RewardsSummaryModel.fromJson(Map<String, dynamic> j) =>
       RewardsSummaryModel(
         walletBalance: _num(j['walletBalance']),
-        coinBalance: (j['coinBalance'] as num?)?.toInt() ?? 0,
         savedTotal: _num(j['savedTotal']),
         deliveredOrders: (j['deliveredOrders'] as num?)?.toInt() ?? 0,
         passportEarned: (j['passportEarned'] as num?)?.toInt() ?? 0,
@@ -248,15 +268,6 @@ final loyaltyCardProvider = FutureProvider<LoyaltyCardModel?>((ref) async {
     return null;
   }
 });
-
-/// Converts coins to wallet rupees. Returns the updated wallet, or throws
-/// with the server's message.
-Future<WalletModel> convertCoinsToWallet(WidgetRef ref, int coins) async {
-  final res = await ref
-      .read(dioProvider)
-      .post(ApiConstants.walletConvertCoins, data: {'coins': coins});
-  return WalletModel.fromJson(_data(res.data));
-}
 
 /// Refresh everything reward-related after an order or a reveal.
 void refreshEngagement(WidgetRef ref) {

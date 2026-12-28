@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
@@ -265,7 +266,7 @@ class _CareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final coins = level.coinMultiplierLabel;
+    final cashback = cashbackOnIn(context) ? level.cashbackText : null;
     final badge = badgeStyle == CareBadgeStyle.none ? null : level.badgeText;
     final ribbon = badgeStyle == CareBadgeStyle.ribbon ? badge : null;
     final chip = badgeStyle == CareBadgeStyle.label ? badge : null;
@@ -366,7 +367,7 @@ class _CareCard extends StatelessWidget {
                       ],
                       const SizedBox(height: 4),
                       Text(
-                        coins == null ? readyIn : '$readyIn · $coins coins',
+                        cashback == null ? readyIn : '$readyIn · $cashback',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

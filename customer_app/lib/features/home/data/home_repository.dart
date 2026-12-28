@@ -183,31 +183,6 @@ class HomeRepository {
     }
   }
 
-  Future<ApiResponse<int>> getCoinBalance() async {
-    try {
-      final response = await _dio.get(ApiConstants.coinsBalance);
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-        final balance =
-            data['balance'] as int? ??
-            (data['data'] as Map<String, dynamic>?)?['balance'] as int? ??
-            0;
-        return ApiResponse.success(balance);
-      }
-      return ApiResponse.error(
-        'Failed to fetch coin balance',
-        statusCode: response.statusCode,
-      );
-    } on DioException catch (e) {
-      return ApiResponse.error(
-        e.message ?? 'Network error',
-        statusCode: e.response?.statusCode,
-      );
-    } catch (e) {
-      return ApiResponse.error('Unexpected error: $e');
-    }
-  }
-
   Future<ApiResponse<List<Map<String, dynamic>>>> getBanners() async {
     try {
       final response = await _dio.get(ApiConstants.banners);

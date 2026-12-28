@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/gold.dart';
+import '../../../../core/providers/app_config_provider.dart';
 import '../../data/engagement.dart';
 import '../../../home/presentation/widgets/home_engagement.dart'
     show DeliveredScratchCard;
@@ -129,8 +130,8 @@ class RewardsHubScreen extends ConsumerWidget {
   }
 }
 
-/// Wallet leads as the premium card; coins and passport sit under it as two
-/// premium tiles.
+/// Pezvo Cash leads as the premium card; Refer & Earn and passport sit under
+/// it as two premium tiles.
 class _WalletAndProgress extends ConsumerWidget {
   const _WalletAndProgress();
 
@@ -138,7 +139,9 @@ class _WalletAndProgress extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(rewardsSummaryProvider).valueOrNull;
     final balance = summary?.walletBalance ?? 0;
-    final coins = summary?.coinBalance ?? 0;
+    final config = ref.watch(appConfigProvider);
+    final refer = config.referralRewardRupees;
+    final perOrder = config.walletMaxRupeesPerOrder;
     final need = summary?.passportRequired ?? 5;
     final have = (summary?.passportEarned ?? 0).clamp(0, need);
     return Column(
@@ -146,7 +149,7 @@ class _WalletAndProgress extends ConsumerWidget {
         PremiumCard(
           onTap: () => context.push('/wallet'),
           padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
-          semanticLabel: 'Pezvo wallet, ${rupees(balance)}. Open wallet',
+          semanticLabel: 'Pezvo Cash, ${rupees(balance)}. Open Pezvo Cash',
           child: Row(
             children: [
               Expanded(
@@ -154,7 +157,7 @@ class _WalletAndProgress extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Pezvo Wallet',
+                      'Pezvo Cash',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -169,9 +172,14 @@ class _WalletAndProgress extends ConsumerWidget {
                         letterSpacing: -.5,
                       ),
                     ),
-                    const Text(
-                      'Applied at your next checkout',
-                      style: TextStyle(fontSize: 12.5, color: premiumSoft),
+                    Text(
+                      perOrder > 0
+                          ? 'Use up to ${rupees(perOrder)} on each order'
+                          : 'Used at your next checkout',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: premiumSoft,
+                      ),
                     ),
                   ],
                 ),
@@ -193,21 +201,23 @@ class _WalletAndProgress extends ConsumerWidget {
             children: [
               Expanded(
                 child: PremiumCard(
-                  onTap: () => context.push('/wallet'),
+                  onTap: () => context.push('/referral'),
                   padding: const EdgeInsets.all(12),
-                  semanticLabel: '$coins coins. Convert in wallet',
+                  semanticLabel: 'Refer and earn ₹$refer per friend',
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          const GoldCoin(size: 20, symbol: 'C'),
+                          const GoldCoin(size: 20),
                           const SizedBox(width: 7),
-                          Text(
-                            '$coins coins',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                          const Flexible(
+                            child: Text(
+                              'Refer & Earn',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -215,9 +225,9 @@ class _WalletAndProgress extends ConsumerWidget {
                       const Spacer(),
                       const SizedBox(height: 6),
                       Text(
-                        coins >= 100
-                            ? 'Convert to wallet ›'
-                            : '${100 - coins} more to convert',
+                        refer > 0
+                            ? 'Get ₹$refer per friend ›'
+                            : 'Invite friends ›',
                         style: const TextStyle(
                           fontSize: 12,
                           color: premiumSoft,

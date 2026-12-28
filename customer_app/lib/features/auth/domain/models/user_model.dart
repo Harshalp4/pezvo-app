@@ -6,7 +6,6 @@ class UserModel {
   final String role;
   final bool isStudentVerified;
   final String referralCode;
-  final int coinBalance;
   final String? profilePhotoUrl;
   final String? gender;
   // Stored as the raw wire format ("yyyy-MM-dd") the API sends/accepts for the
@@ -25,7 +24,6 @@ class UserModel {
     required this.role,
     this.isStudentVerified = false,
     required this.referralCode,
-    this.coinBalance = 0,
     this.profilePhotoUrl,
     this.gender,
     this.dateOfBirth,
@@ -41,7 +39,6 @@ class UserModel {
       role: json['role'] as String? ?? 'customer',
       isStudentVerified: json['isStudentVerified'] as bool? ?? false,
       referralCode: json['referralCode'] as String? ?? '',
-      coinBalance: json['coinBalance'] as int? ?? 0,
       profilePhotoUrl: json['profilePhotoUrl'] as String?,
       gender: json['gender'] as String?,
       dateOfBirth: json['dateOfBirth'] as String?,
@@ -58,7 +55,6 @@ class UserModel {
       'role': role,
       'isStudentVerified': isStudentVerified,
       'referralCode': referralCode,
-      'coinBalance': coinBalance,
       if (profilePhotoUrl != null) 'profilePhotoUrl': profilePhotoUrl,
       if (gender != null) 'gender': gender,
       if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
@@ -75,7 +71,6 @@ class UserModel {
     String? role,
     bool? isStudentVerified,
     String? referralCode,
-    int? coinBalance,
     String? profilePhotoUrl,
     String? gender,
     String? dateOfBirth,
@@ -89,7 +84,6 @@ class UserModel {
       role: role ?? this.role,
       isStudentVerified: isStudentVerified ?? this.isStudentVerified,
       referralCode: referralCode ?? this.referralCode,
-      coinBalance: coinBalance ?? this.coinBalance,
       profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
       gender: gender ?? this.gender,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,

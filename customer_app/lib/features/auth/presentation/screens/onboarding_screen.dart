@@ -36,9 +36,9 @@ const _slides = [
   ),
   _OnboardingSlide(
     icon: Icons.auto_awesome_outlined,
-    title: 'Fresh delivery + earn coins',
+    title: 'Fresh delivery + Pezvo Cash',
     body:
-        'Back within {hours} hours. Every order earns Pezvo Coins you can redeem later.',
+        'Back within {hours} hours. Rewards come as rupees in your Pezvo Cash, ready for your next order.',
   ),
 ];
 

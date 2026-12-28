@@ -26,12 +26,21 @@ class SpinStatusModel {
   }
 }
 
+int _int(Object? v, [int fallback = 0]) => (v as num?)?.floor() ?? fallback;
+
+/// GET /api/rewards/games/{type}/status. Every win is Pezvo Cash (₹).
 class GameStatusModel {
   final String gameType;
   final int playsToday;
   final int maxPlaysPerDay;
   final bool canPlay;
-  final int coinsEarnedToday;
+  final bool gamesEnabled;
+  final int rupeesEarnedToday;
+
+  /// What games can still win today (null when the server didn't say).
+  final int? rupeesLeftToday;
+  final int? maxRupeesPerPlay;
+  final int? maxRupeesPerDay;
   final DateTime? nextAvailableAt;
 
   const GameStatusModel({
@@ -39,17 +48,25 @@ class GameStatusModel {
     required this.playsToday,
     required this.maxPlaysPerDay,
     required this.canPlay,
-    required this.coinsEarnedToday,
+    this.gamesEnabled = true,
+    this.rupeesEarnedToday = 0,
+    this.rupeesLeftToday,
+    this.maxRupeesPerPlay,
+    this.maxRupeesPerDay,
     this.nextAvailableAt,
   });
 
   factory GameStatusModel.fromJson(Map<String, dynamic> json) {
     return GameStatusModel(
       gameType: json['gameType'] as String? ?? '',
-      playsToday: json['playsToday'] as int? ?? 0,
-      maxPlaysPerDay: json['maxPlaysPerDay'] as int? ?? 0,
+      playsToday: _int(json['playsToday']),
+      maxPlaysPerDay: _int(json['maxPlaysPerDay']),
       canPlay: json['canPlay'] as bool? ?? false,
-      coinsEarnedToday: json['coinsEarnedToday'] as int? ?? 0,
+      gamesEnabled: json['gamesEnabled'] as bool? ?? true,
+      rupeesEarnedToday: _int(json['rupeesEarnedToday']),
+      rupeesLeftToday: (json['rupeesLeftToday'] as num?)?.floor(),
+      maxRupeesPerPlay: (json['maxRupeesPerPlay'] as num?)?.floor(),
+      maxRupeesPerDay: (json['maxRupeesPerDay'] as num?)?.floor(),
       nextAvailableAt:
           json['nextAvailableAt'] != null
               ? DateTime.tryParse(json['nextAvailableAt'] as String)
@@ -58,17 +75,21 @@ class GameStatusModel {
   }
 }
 
+/// POST /api/rewards/games/{type}/play.
 class GamePlayResultModel {
-  final int coinsAwarded;
-  final int newCoinBalance;
+  /// ₹ added to Pezvo Cash by this play.
+  final int rupeesAwarded;
+  final double? newWalletBalance;
+  final int? rupeesLeftToday;
   final int playsToday;
   final int maxPlaysPerDay;
   final bool canPlayAgain;
   final String message;
 
   const GamePlayResultModel({
-    required this.coinsAwarded,
-    required this.newCoinBalance,
+    required this.rupeesAwarded,
+    this.newWalletBalance,
+    this.rupeesLeftToday,
     required this.playsToday,
     required this.maxPlaysPerDay,
     required this.canPlayAgain,
@@ -77,10 +98,11 @@ class GamePlayResultModel {
 
   factory GamePlayResultModel.fromJson(Map<String, dynamic> json) {
     return GamePlayResultModel(
-      coinsAwarded: json['coinsAwarded'] as int? ?? 0,
-      newCoinBalance: json['newCoinBalance'] as int? ?? 0,
-      playsToday: json['playsToday'] as int? ?? 0,
-      maxPlaysPerDay: json['maxPlaysPerDay'] as int? ?? 0,
+      rupeesAwarded: _int(json['rupeesAwarded']),
+      newWalletBalance: (json['newWalletBalance'] as num?)?.toDouble(),
+      rupeesLeftToday: (json['rupeesLeftToday'] as num?)?.floor(),
+      playsToday: _int(json['playsToday']),
+      maxPlaysPerDay: _int(json['maxPlaysPerDay']),
       canPlayAgain: json['canPlayAgain'] as bool? ?? false,
       message: json['message'] as String? ?? '',
     );
@@ -208,30 +230,43 @@ class ScratchRevealModel {
       couponValidityText(couponCode, couponExpiresAt, couponMinOrderAmount);
 }
 
+/// Daily check-in streak (GET /api/rewards/streak). Rewards are ₹.
 class StreakModel {
   final int currentStreak;
   final int longestStreak;
-  final int totalCoinsEarned;
+
+  /// ₹ earned from check-ins in total.
+  final int totalRupeesEarned;
   final bool checkedInToday;
+
+  /// ₹ today's check-in gives.
   final int todayReward;
+
+  /// ₹ for day 1..N (empty when the server didn't send it: use config).
+  final List<int> rewardsRupees;
   final DateTime? lastCheckIn;
 
   const StreakModel({
     required this.currentStreak,
     required this.longestStreak,
-    required this.totalCoinsEarned,
+    this.totalRupeesEarned = 0,
     required this.checkedInToday,
     required this.todayReward,
+    this.rewardsRupees = const [],
     this.lastCheckIn,
   });
 
   factory StreakModel.fromJson(Map<String, dynamic> json) {
     return StreakModel(
-      currentStreak: json['currentStreak'] as int? ?? 0,
-      longestStreak: json['longestStreak'] as int? ?? 0,
-      totalCoinsEarned: json['totalCoinsEarned'] as int? ?? 0,
+      currentStreak: _int(json['currentStreak']),
+      longestStreak: _int(json['longestStreak']),
+      totalRupeesEarned: _int(json['totalRupeesEarned']),
       checkedInToday: json['checkedInToday'] as bool? ?? false,
-      todayReward: json['todayReward'] as int? ?? 5,
+      todayReward: _int(json['todayRewardRupees'] ?? json['todayReward'], 1),
+      rewardsRupees: [
+        for (final v in (json['rewardsRupees'] as List? ?? const []))
+          if (v is num) v.floor(),
+      ],
       lastCheckIn:
           json['lastCheckIn'] != null
               ? DateTime.tryParse(json['lastCheckIn'] as String)
@@ -241,23 +276,24 @@ class StreakModel {
 }
 
 class CheckInResultModel {
-  final int coinsEarned;
+  /// ₹ added to Pezvo Cash by today's check-in.
+  final int rupeesEarned;
   final int currentStreak;
-  final int totalCoinsEarned;
+  final int totalRupeesEarned;
   final String message;
 
   const CheckInResultModel({
-    required this.coinsEarned,
+    required this.rupeesEarned,
     required this.currentStreak,
-    required this.totalCoinsEarned,
+    required this.totalRupeesEarned,
     required this.message,
   });
 
   factory CheckInResultModel.fromJson(Map<String, dynamic> json) {
     return CheckInResultModel(
-      coinsEarned: json['coinsEarned'] as int? ?? 0,
-      currentStreak: json['currentStreak'] as int? ?? 0,
-      totalCoinsEarned: json['totalCoinsEarned'] as int? ?? 0,
+      rupeesEarned: _int(json['rupeesEarned']),
+      currentStreak: _int(json['newStreak'] ?? json['currentStreak']),
+      totalRupeesEarned: _int(json['totalRupeesEarned']),
       message: json['message'] as String? ?? '',
     );
   }

@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../providers/rewards_provider.dart';
+import '../../data/engagement.dart';
+import '../../domain/reward_texts.dart';
 
 const _gameType = 'sock_match';
 const _gameDuration = 30; // seconds
@@ -48,7 +50,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
   int _secondsLeft = _gameDuration;
   Timer? _timer;
 
-  int _coinsWon = 0;
+  int _rupeesWon = 0;
   String? _resultMessage;
   bool _canPlayAgain = false;
 
@@ -123,7 +125,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
 
   int _computeScore() {
     // Reward scales with pairs matched within the time limit.
-    // All 8 pairs = 100 (=> ~10 coins). Each pair ~= 1.25 coins.
+    // All 8 pairs = 100 = the most one play can win (server decides the ₹).
     return ((_matchedPairs / _pairs) * 100).round().clamp(0, 100);
   }
 
@@ -138,13 +140,15 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
 
     if (!mounted) return;
     if (res.isSuccess && res.data != null) {
-      _coinsWon = res.data!.coinsAwarded;
+      _rupeesWon = res.data!.rupeesAwarded;
       _resultMessage = res.data!.message;
       _canPlayAgain = res.data!.canPlayAgain;
       ref.invalidate(gameStatusProvider(_gameType));
       ref.invalidate(rewardsHubProvider);
+      ref.invalidate(walletProvider);
+      ref.invalidate(rewardsSummaryProvider);
     } else {
-      _coinsWon = 0;
+      _rupeesWon = 0;
       _resultMessage = res.errorMessage;
       _canPlayAgain = false;
     }
@@ -226,7 +230,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Match as many laundry pairs as you can\nin ${_gameDuration} seconds. More pairs = more coins!',
+            'Match as many laundry pairs as you can\nin ${_gameDuration} seconds. More pairs = more Pezvo Cash!\n${winTextFor(ref)}',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withOpacity(0.75),
@@ -393,7 +397,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _coinsWon > 0 ? '\u{1F389}' : '\u{1F9E6}',
+              _rupeesWon > 0 ? '\u{1F389}' : '\u{1F9E6}',
               style: const TextStyle(fontSize: 64),
             ),
             const SizedBox(height: 8),
@@ -406,7 +410,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_coinsWon > 0)
+            if (_rupeesWon > 0)
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -417,7 +421,7 @@ class _SockMatchScreenState extends ConsumerState<SockMatchScreen> {
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Text(
-                  '+$_coinsWon coins',
+                  '+₹$_rupeesWon Pezvo Cash',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,

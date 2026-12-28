@@ -13,12 +13,6 @@ class HomeDataModel {
   final double savingsTotal;
   final int totalOrderCount;
 
-  // Coin balance
-  final int coinBalance;
-  final String coinTier;
-  final int coinsToNextTier;
-  final String nextTierName;
-
   const HomeDataModel({
     required this.userId,
     required this.userName,
@@ -28,16 +22,11 @@ class HomeDataModel {
     this.activeOrder,
     this.savingsTotal = 0.0,
     this.totalOrderCount = 0,
-    this.coinBalance = 0,
-    this.coinTier = 'Silver',
-    this.coinsToNextTier = 500,
-    this.nextTierName = 'Gold',
   });
 
   factory HomeDataModel.fromJson(Map<String, dynamic> json) {
     final userJson = json['user'] as Map<String, dynamic>? ?? {};
     final savingsJson = json['savings'] as Map<String, dynamic>? ?? {};
-    final coinsJson = json['coins'] as Map<String, dynamic>? ?? {};
     final activeOrderJson = json['activeOrder'] as Map<String, dynamic>?;
 
     return HomeDataModel(
@@ -55,10 +44,6 @@ class HomeDataModel {
           (savingsJson['total'] as num?)?.toDouble() ??
           0.0,
       totalOrderCount: savingsJson['orderCount'] as int? ?? 0,
-      coinBalance: coinsJson['balance'] as int? ?? 0,
-      coinTier: coinsJson['tier'] as String? ?? 'Silver',
-      coinsToNextTier: coinsJson['coinsToNextTier'] as int? ?? 500,
-      nextTierName: coinsJson['nextTierName'] as String? ?? 'Gold',
     );
   }
 
@@ -71,10 +56,6 @@ class HomeDataModel {
     ActiveOrderSummary? activeOrder,
     double? savingsTotal,
     int? totalOrderCount,
-    int? coinBalance,
-    String? coinTier,
-    int? coinsToNextTier,
-    String? nextTierName,
   }) {
     return HomeDataModel(
       userId: userId ?? this.userId,
@@ -85,10 +66,6 @@ class HomeDataModel {
       activeOrder: activeOrder ?? this.activeOrder,
       savingsTotal: savingsTotal ?? this.savingsTotal,
       totalOrderCount: totalOrderCount ?? this.totalOrderCount,
-      coinBalance: coinBalance ?? this.coinBalance,
-      coinTier: coinTier ?? this.coinTier,
-      coinsToNextTier: coinsToNextTier ?? this.coinsToNextTier,
-      nextTierName: nextTierName ?? this.nextTierName,
     );
   }
 }

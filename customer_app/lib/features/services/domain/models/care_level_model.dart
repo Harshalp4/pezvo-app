@@ -52,7 +52,7 @@ class CareLevelFeature {
 
 /// One care level of a service ("Regular", "Premium", "Premium Express").
 /// Everything here comes from GET /api/services — names, benefits, prices,
-/// hours, coin multipliers, the badge and which level is the default.
+/// hours, cashback multipliers, the badge and which level is the default.
 class CareLevelModel {
   final String id;
 
@@ -142,8 +142,18 @@ class CareLevelModel {
     if (imageUrl != null) 'imageUrl': imageUrl,
   };
 
-  /// "2×" / "1.5×" for coin multipliers above 1, else null.
-  String? get coinMultiplierLabel {
+  /// Cashback multiplier (API field `coinMultiplier`, kept for
+  /// compatibility): "2×" / "1.5×" above 1, else null.
+  String? get coinMultiplierLabel => cashbackMultiplierLabel;
+
+  /// "Double cashback" / "1.5× cashback", or null at 1×.
+  String? get cashbackText {
+    final l = cashbackMultiplierLabel;
+    if (l == null) return null;
+    return l == '2×' ? 'Double cashback' : '$l cashback';
+  }
+
+  String? get cashbackMultiplierLabel {
     if (coinMultiplier <= 1) return null;
     final whole = coinMultiplier == coinMultiplier.roundToDouble();
     return '${whole ? coinMultiplier.toStringAsFixed(0) : coinMultiplier.toStringAsFixed(1)}×';

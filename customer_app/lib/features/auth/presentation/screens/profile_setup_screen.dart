@@ -13,6 +13,8 @@ import 'package:pezvo_app/features/auth/presentation/providers/auth_provider.dar
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/services/install_attribution.dart';
 import 'package:pezvo_app/features/referral/data/referral_repository.dart';
+import 'package:pezvo_app/features/referral/presentation/screens/refer_screen.dart'
+    show referralWelcomeText;
 import 'package:pezvo_app/core/network/dio_client.dart';
 import 'package:pezvo_app/features/auth/data/marketing_repository.dart';
 import 'package:pezvo_app/features/auth/domain/models/heard_from.dart';
@@ -140,6 +142,20 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           });
           return;
         }
+        // Friend's welcome: "Welcome! ₹300 is in your Pezvo Cash. Riya
+        // invited you." (name only when the server sends it).
+        final welcome = referralWelcomeText(
+          welcomeRupees: container.read(appConfigProvider).welcomeWalletAmount,
+          referrerFirstName:
+              container.read(referralRepositoryProvider).lastReferrerName,
+        );
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(welcome),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
+          ),
+        );
       }
       // Marketing attribution: install link signals + the optional answer
       // (a skip is recorded so the question is never asked again).
@@ -384,7 +400,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           child: Consumer(
                             builder:
                                 (context, ref, _) => Text(
-                                  'You both get ${ref.watch(appConfigProvider).referralBonusCoins} coins when your first order is delivered.',
+                                  ref
+                                              .watch(appConfigProvider)
+                                              .welcomeWalletAmount >
+                                          0
+                                      ? 'You get ₹${ref.watch(appConfigProvider).welcomeWalletAmount} welcome money in your Pezvo Cash.'
+                                      : 'Your friend gets a reward when you place your first order.',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: context.colors.textHint,

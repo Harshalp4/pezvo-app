@@ -187,7 +187,7 @@ class OfferBookCardSash extends ConsumerWidget {
   );
 }
 
-/// Adds a sash to the coins / wallet card (Profile and Rewards).
+/// Adds a sash to the Pezvo Cash card (Profile and Rewards).
 class OfferRewardsSash extends ConsumerWidget {
   const OfferRewardsSash({super.key, required this.child, this.radius = 14});
   final Widget child;

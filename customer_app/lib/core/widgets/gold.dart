@@ -81,7 +81,7 @@ ButtonStyle goldButtonStyle(BuildContext context, {double height = 50}) {
   );
 }
 
-/// Small round gold coin used next to coin and wallet amounts.
+/// Small round gold coin used next to Pezvo Cash amounts.
 class GoldCoin extends StatelessWidget {
   const GoldCoin({super.key, this.size = 20, this.symbol = '₹'});
   final double size;

@@ -18,6 +18,9 @@ import 'package:pezvo_app/features/offers/presentation/providers/offer_ribbons_p
     show offerRewardsCardSashProvider;
 import 'package:pezvo_app/features/offers/presentation/widgets/corner_sash.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
+import 'package:pezvo_app/core/widgets/gold.dart';
+import 'package:pezvo_app/features/rewards/data/engagement.dart';
+import 'package:pezvo_app/features/referral/presentation/providers/referral_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -40,30 +43,13 @@ class ProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authProvider);
     final user = authState.user;
 
-    final config = ref.watch(appConfigProvider);
-    final goldT = config.loyaltyGoldThreshold;
-    final platT = config.loyaltyPlatinumThreshold;
-
     final initials = _getInitials(user?.name ?? user?.phone ?? '?');
-    final coins = user?.coinBalance ?? 0;
-    final coinRate = config.coinValueRupees; // from DB (default 0.1)
-    final coinsValue = (coins * coinRate).toStringAsFixed(0);
-    final isGold = coins >= goldT;
-    final isPlatinum = coins >= platT;
-    final tierName = isPlatinum ? 'PLATINUM' : (isGold ? 'GOLD' : 'SILVER');
-    final tierColor =
-        isPlatinum
-            ? context.colors.primary
-            : (isGold ? AppColors.amber : context.colors.textSecondary);
-    final coinsToNext =
-        isPlatinum ? 0 : (isGold ? platT - coins : goldT - coins);
-    final nextTierName = isPlatinum ? '' : (isGold ? 'Platinum' : 'Gold');
-    final tierProgress =
-        isPlatinum
-            ? 1.0
-            : (isGold
-                ? (coins - goldT) / (platT - goldT)
-                : coins / goldT.toDouble());
+    // One balance: Pezvo Cash in rupees (no coins, no tiers). Referral
+    // rewards waiting on friends' orders show as "On hold".
+    final cash = ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance;
+    final onHold =
+        ref.watch(referralFriendsProvider).valueOrNull?.onHoldRupees ?? 0;
+    final perOrder = ref.watch(appConfigProvider).walletMaxRupeesPerOrder;
 
     return Scaffold(
       backgroundColor: context.colors.background,
@@ -107,112 +93,66 @@ class ProfileScreen extends ConsumerWidget {
               margin: EdgeInsets.only(bottom: 12),
             ),
 
-            // ── Coins Card ── (sash when an offer targets it)
+            // ── Pezvo Cash card ── (sash when an offer targets it)
             OfferRewardsSash(
-              child: Container(
-                // Extra right space so the sash never covers the tier badge.
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  ref.watch(offerRewardsCardSashProvider) != null ? 54 : 16,
-                  16,
-                ),
-                decoration: BoxDecoration(
-                  color: context.colors.surface,
+              child: Material(
+                color: context.colors.surface,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: context.colors.cardBorder),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Text('🪙', style: TextStyle(fontSize: 20)),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Pezvo Coins',
-                          style: AppTextStyles.heading3,
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tierColor.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: tierColor.withOpacity(0.4),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            tierName,
-                            style: AppTextStyles.caption.copyWith(
-                              color: tierColor,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ),
-                      ],
+                  onTap: () => context.push('/wallet'),
+                  child: Container(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      ref.watch(offerRewardsCardSashProvider) != null ? 54 : 16,
+                      16,
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: context.colors.cardBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const Row(
+                          children: [
+                            GoldCoin(size: 22),
+                            SizedBox(width: 8),
+                            Text('Pezvo Cash', style: AppTextStyles.heading3),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
                         Text(
-                          '$coins',
+                          cash == null ? '—' : rupees(cash),
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.bold,
                             color: context.colors.textPrimary,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text(
-                            'coins',
-                            style: AppTextStyles.body.copyWith(
-                              color: context.colors.textSecondary,
-                            ),
+                        const SizedBox(height: 2),
+                        Text(
+                          perOrder > 0
+                              ? 'Use up to ${rupees(perOrder)} on each order'
+                              : 'Used at your next checkout',
+                          style: AppTextStyles.caption.copyWith(
+                            color: context.colors.textSecondary,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            '≈ ₹$coinsValue',
-                            style: AppTextStyles.body.copyWith(
-                              color: AppColors.green,
+                        if (onHold > 0) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'On hold (referrals): ₹$onHold',
+                            style: AppTextStyles.caption.copyWith(
+                              color: const Color(0xFFD97706),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
-                    if (!isPlatinum) ...[
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: tierProgress.clamp(0.0, 1.0),
-                          backgroundColor: context.colors.border,
-                          valueColor: AlwaysStoppedAnimation(tierColor),
-                          minHeight: 6,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '$coinsToNext coins to $nextTierName',
-                        style: AppTextStyles.caption.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -274,8 +214,8 @@ class ProfileScreen extends ConsumerWidget {
                 _SettingsTile(
                   icon: Icons.stars_rounded,
                   iconColor: AppColors.amber,
-                  label: 'Rewards & Coins',
-                  trailingValue: '\u{1FA99} $coins',
+                  label: 'Rewards',
+                  trailingValue: cash == null ? null : rupees(cash),
                   trailingColor: AppColors.amber,
                   onTap: () => context.go('/home/rewards'),
                 ),
@@ -283,9 +223,7 @@ class ProfileScreen extends ConsumerWidget {
                 _SettingsTile(
                   icon: Icons.savings_rounded,
                   iconColor: AppColors.green,
-                  label: 'Savings & Coins',
-                  trailingValue: '\u{20B9}$coinsValue',
-                  trailingColor: AppColors.green,
+                  label: 'Savings',
                   onTap: () => context.push('/home/savings'),
                 ),
               ],

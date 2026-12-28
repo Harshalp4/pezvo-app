@@ -53,12 +53,9 @@ class _ScratchCardsStripState extends ConsumerState<ScratchCardsStrip> {
           rewardText = '${rv.toInt()}% OFF';
         } else if (rt == '1' || rt == 'FlatDiscount') {
           rewardText = '\u{20B9}${rv.toInt()} OFF';
-        } else if (rt == '3' || rt == 'BonusCoins') {
-          rewardText = '${rv.toInt()} Coins';
-          subtitle = 'added to your balance';
         } else if (rt == '5' || rt == 'WalletCredit') {
           rewardText = '\u{20B9}${rv.toStringAsFixed(0)}';
-          subtitle = 'added to your Pezvo wallet';
+          subtitle = 'added to your Pezvo Cash';
         }
 
         Navigator.of(context).push(

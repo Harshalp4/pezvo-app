@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../providers/rewards_provider.dart';
+import '../../data/engagement.dart';
+import '../../domain/reward_texts.dart';
 
 const _gameType = 'bubble_pop';
 const _gameDuration = 30; // seconds
@@ -68,7 +70,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
   _Phase _phase = _Phase.intro;
 
   int _points = 0; // combo-multiplied score (display)
-  int _bubblesPopped = 0; // for coins
+  int _bubblesPopped = 0; // the score sent to the server
   int _combo = 0;
   double _comboRemaining = 0;
   int _bestCombo = 0;
@@ -77,7 +79,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
   double _gameTimeAccumulator = 0;
 
   String? _resultMessage;
-  int _coinsWon = 0;
+  int _rupeesWon = 0;
   bool _canPlayAgain = false;
 
   Size _arena = Size.zero;
@@ -225,7 +227,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
       case _Kind.golden:
         _combo++;
         _comboRemaining = _comboWindow;
-        _bubblesPopped += 3; // golden counts as 3 toward coins
+        _bubblesPopped += 3; // golden counts as 3 toward the score
         _points += 50 * _multiplier;
         HapticFeedback.mediumImpact();
         _effects.add(
@@ -254,13 +256,15 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
 
     if (!mounted) return;
     if (res.isSuccess && res.data != null) {
-      _coinsWon = res.data!.coinsAwarded;
+      _rupeesWon = res.data!.rupeesAwarded;
       _resultMessage = res.data!.message;
       _canPlayAgain = res.data!.canPlayAgain;
       ref.invalidate(gameStatusProvider(_gameType));
       ref.invalidate(rewardsHubProvider);
+      ref.invalidate(walletProvider);
+      ref.invalidate(rewardsSummaryProvider);
     } else {
-      _coinsWon = 0;
+      _rupeesWon = 0;
       _resultMessage = res.errorMessage;
       _canPlayAgain = false;
     }
@@ -440,7 +444,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
         Text(
           'Pop bubbles fast to build a COMBO (x2…x5)!\n'
           '⭐ Gold bubbles = big bonus  ·  \u{26A0}\u{FE0F} Stains break your combo.\n'
-          'Every 3 bubbles popped = 1 coin.',
+          '${winTextFor(ref)}',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white.withOpacity(0.75),
@@ -480,7 +484,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _coinsWon > 0 ? '\u{1F389}' : '\u{1F9FC}',
+            _rupeesWon > 0 ? '\u{1F389}' : '\u{1F9FC}',
             style: const TextStyle(fontSize: 64),
           ),
           const SizedBox(height: 8),
@@ -501,7 +505,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
             ),
           ),
           const SizedBox(height: 14),
-          if (_coinsWon > 0)
+          if (_rupeesWon > 0)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(
@@ -509,7 +513,7 @@ class _BubblePopScreenState extends ConsumerState<BubblePopScreen>
                 borderRadius: BorderRadius.circular(24),
               ),
               child: Text(
-                '+$_coinsWon coins',
+                '+₹$_rupeesWon Pezvo Cash',
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,

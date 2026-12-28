@@ -14,7 +14,7 @@ import 'gold.dart';
 // Customer extras switched on/off (and worded) from web admin → Settings.
 
 /// Savings jar: a glass jar that fills with gold as the customer saves with
-/// Pezvo (coupons, coins, wallet). Fills toward the next ₹500 step.
+/// Pezvo (coupons, Pezvo Cash). Fills toward the next ₹500 step.
 class SavingsJar extends StatelessWidget {
   const SavingsJar({super.key, required this.saved, this.size = 34});
   final double saved;

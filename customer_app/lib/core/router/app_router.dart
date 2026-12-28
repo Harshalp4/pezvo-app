@@ -246,7 +246,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
 
-          // Branch 3 — Rewards: games, coins, scratch cards, free 6th order.
+          // Branch 3 — Rewards: games, Pezvo Cash, scratch cards, free 6th order.
           StatefulShellBranch(
             routes: [
               GoRoute(

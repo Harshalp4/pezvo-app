@@ -70,7 +70,7 @@ class WalletPill extends ConsumerWidget {
     final label = rupees(summary.walletBalance);
     return Semantics(
       button: true,
-      label: 'Pezvo wallet, $label',
+      label: 'Pezvo Cash, $label',
       excludeSemantics: true,
       child: InkWell(
         onTap: () => context.push('/wallet'),
@@ -165,7 +165,6 @@ class _ScratchCardPanelState extends ConsumerState<ScratchCardPanel> {
     final v = r.rewardValue;
     return switch (r.rewardType) {
       'WalletCredit' || '5' => '+${rupees(v)}',
-      'BonusCoins' || '3' => '+${v.round()} coins',
       'PercentDiscount' || '0' => '${v.round()}% off',
       'FlatDiscount' || '1' => '${rupees(v)} off',
       'BetterLuck' || '4' => 'Better luck next time',
@@ -272,7 +271,7 @@ class _ScratchCardPanelState extends ConsumerState<ScratchCardPanel> {
               )
             else
               Text(
-                'Rewards land in your wallet straight away',
+                'Rewards land in your Pezvo Cash straight away',
                 style: TextStyle(fontSize: 12, color: c.textSecondary),
               ),
           ],
@@ -517,7 +516,7 @@ class EngagementTiles extends ConsumerWidget {
               ),
               foot:
                   summary.savedTotal <= 0
-                      ? 'Coupons and coins fill it'
+                      ? 'Coupons and Pezvo Cash fill it'
                       : 'Next jar at ${rupees(SavingsJar.nextStep(summary.savedTotal))}',
               onTap: () => context.push('/wallet'),
             ),

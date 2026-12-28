@@ -1,6 +1,5 @@
 import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../data/home_repository.dart';
 import '../../domain/models/daily_message_model.dart';
@@ -9,10 +8,9 @@ import '../../domain/models/home_data_model.dart'; // ActiveOrderSummary
 // ─── Repository provider ────────────────────────────────────────────────────
 
 // Must share the authenticated Dio from dioProvider — building a bare Dio
-// here meant every home widget (coin balance, savings strip, active order)
-// hit the API without a bearer token, got 401s, and silently fell through
-// to the 0/empty fallback path. That's why My Coins detail showed 73 but
-// the home card still showed 0.
+// here meant every home widget (savings strip, active order) hit the API
+// without a bearer token, got 401s, and silently fell through to the
+// 0/empty fallback path.
 final homeRepositoryProvider = Provider<HomeRepository>((ref) {
   final dio = ref.watch(dioProvider);
   return HomeRepository(dio: dio);
@@ -193,107 +191,6 @@ final userSavingsProvider = FutureProvider<SavingsState>((ref) async {
     );
   }
   return const SavingsState(totalSavings: 0.0, orderCount: 0);
-});
-
-// ─── Coin balance provider ───────────────────────────────────────────────────
-
-class CoinState {
-  final int balance;
-  final String tier;
-  final int coinsToNextTier;
-  final String nextTierName;
-
-  const CoinState({
-    required this.balance,
-    required this.tier,
-    required this.coinsToNextTier,
-    required this.nextTierName,
-  });
-
-  String get formattedBalance {
-    if (balance >= 1000) {
-      final thousands = balance ~/ 1000;
-      final remainder = balance % 1000;
-      return '$thousands,${remainder.toString().padLeft(3, '0')}';
-    }
-    return balance.toString();
-  }
-
-  /// Compute rupee equivalent. Callers should pass [coinValueRupees]
-  /// from [AppConfigState] for accuracy; default mirrors the DB seed.
-  String rupeesEquivalentFor({double coinValueRupees = 0.1}) =>
-      '₹${(balance * coinValueRupees).toStringAsFixed(0)}';
-
-  /// Legacy getter — uses default rate.
-  String get rupeesEquivalent => rupeesEquivalentFor();
-
-  /// Compute progress toward next tier. Thresholds are parameterized so
-  /// callers can pass values from [AppConfigState].
-  double progressToNextTier({
-    int goldThreshold = 500,
-    int platinumThreshold = 1500,
-    int diamondThreshold = 3000,
-  }) {
-    final Map<String, int> thresholds = {
-      'Silver': 0,
-      'Gold': goldThreshold,
-      'Platinum': platinumThreshold,
-      'Diamond': diamondThreshold,
-    };
-    final currentThreshold = thresholds[tier] ?? 0;
-    final nextThreshold = thresholds[nextTierName] ?? platinumThreshold;
-    if (nextThreshold <= currentThreshold) return 1.0;
-    final progress =
-        (balance - currentThreshold) / (nextThreshold - currentThreshold);
-    return progress.clamp(0.0, 1.0);
-  }
-}
-
-final coinBalanceProvider = FutureProvider<CoinState>((ref) async {
-  final config = ref.watch(appConfigProvider);
-  final goldT = config.loyaltyGoldThreshold;
-  final platT = config.loyaltyPlatinumThreshold;
-  final diamT = config.loyaltyDiamondThreshold;
-
-  final repository = ref.watch(homeRepositoryProvider);
-  final response = await repository.getCoinBalance();
-  if (response.isSuccess && response.data != null) {
-    final balance = response.data!;
-    String tier = 'Silver';
-    String nextTier = 'Gold';
-    int toNext = goldT - balance;
-
-    if (balance >= diamT) {
-      tier = 'Diamond';
-      nextTier = 'Diamond';
-      toNext = 0;
-    } else if (balance >= platT) {
-      tier = 'Platinum';
-      nextTier = 'Diamond';
-      toNext = diamT - balance;
-    } else if (balance >= goldT) {
-      tier = 'Gold';
-      nextTier = 'Platinum';
-      toNext = platT - balance;
-    } else {
-      tier = 'Silver';
-      nextTier = 'Gold';
-      toNext = goldT - balance;
-    }
-
-    return CoinState(
-      balance: balance,
-      tier: tier,
-      coinsToNextTier: toNext,
-      nextTierName: nextTier,
-    );
-  }
-  return const CoinState(
-    balance: 0,
-    tier: 'Silver',
-    coinsToNextTier: 0,
-    nextTierName: 'Gold',
-  );
 });
 
 // ─── Banners provider ───────────────────────────────────────────────────────

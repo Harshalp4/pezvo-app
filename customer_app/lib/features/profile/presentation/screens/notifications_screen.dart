@@ -43,9 +43,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         return '📦';
       case 'delivery':
         return '✅';
+      // "Your coins are now Pezvo Cash" (type Coins) and Pezvo Cash credits.
       case 'coins':
       case 'coin':
-        return '✨';
+      case 'wallet':
+      case 'cashback':
+      case 'reward':
+      case 'rewards':
+        return '💰';
       case 'offer':
       case 'flash_offer':
         return '🎁';
@@ -208,6 +213,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     if (n.orderId != null && n.orderId!.isNotEmpty) {
       context.push('/order/${n.orderId}/detail');
+      return;
+    }
+    // New reward notifications: referral ones open Refer & Earn, Pezvo Cash
+    // ones (coins converted, credits) open Pezvo Cash. Others just show.
+    switch (n.type.toLowerCase()) {
+      case 'referral':
+        context.push('/referral');
+      case 'coins':
+      case 'coin':
+      case 'wallet':
+      case 'cashback':
+        context.push('/wallet');
     }
   }
 }

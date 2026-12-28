@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../../referral/presentation/providers/referral_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,8 +13,9 @@ import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/analytics.dart';
 import '../../data/engagement.dart';
 
-/// Pezvo Wallet: one rupee balance, credited only by Pezvo (scratch wins,
-/// referrals, refunds, converted coins) and spent automatically at checkout.
+/// Pezvo Cash: one rupee balance. Every reward lands here (cashback, golden
+/// hour, referrals, scratch cards, games, daily check-in, welcome money,
+/// converted coins) and it is used at checkout.
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
 
@@ -21,8 +23,22 @@ class WalletScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final wallet = ref.watch(walletProvider);
-    final summary = ref.watch(rewardsSummaryProvider).valueOrNull;
+    final config = ref.watch(appConfigProvider);
+    final onHold =
+        ref.watch(referralFriendsProvider).valueOrNull?.onHoldRupees ?? 0;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final w = wallet.valueOrNull;
+    final perOrder = w?.maxRupeesPerOrder ?? config.walletMaxRupeesPerOrder;
+    final perOrderPct =
+        w?.maxPercentPerOrder ?? config.walletMaxPercentPerOrder;
+    final limit =
+        perOrder > 0 && perOrderPct > 0
+            ? 'Up to ${perOrderPct.toStringAsFixed(0)}% of the bill, max ${rupees(perOrder)} per order'
+            : perOrder > 0
+            ? 'Up to ${rupees(perOrder)} on each order'
+            : perOrderPct > 0
+            ? 'Up to ${perOrderPct.toStringAsFixed(0)}% of each bill'
+            : 'Used automatically at checkout';
 
     return Scaffold(
       backgroundColor: c.background,
@@ -30,7 +46,7 @@ class WalletScreen extends ConsumerWidget {
         backgroundColor: c.background,
         elevation: 0,
         title: Text(
-          'Pezvo Wallet',
+          'Pezvo Cash',
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w700,
@@ -41,6 +57,7 @@ class WalletScreen extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: () async {
           refreshEngagement(ref);
+          ref.invalidate(referralFriendsProvider);
           await ref.read(walletProvider.future);
         },
         child: ListView(
@@ -54,7 +71,7 @@ class WalletScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Available balance',
+                      'You can use',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -63,9 +80,7 @@ class WalletScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      wallet.valueOrNull == null
-                          ? '—'
-                          : rupees(wallet.valueOrNull!.balance),
+                      w == null ? '—' : rupees(w.balance),
                       style: const TextStyle(
                         fontSize: 36,
                         fontWeight: FontWeight.w700,
@@ -75,49 +90,109 @@ class WalletScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Used automatically at your next checkout',
+                      limit,
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.white.withValues(alpha: .85),
                       ),
                     ),
+                    if (w != null &&
+                        w.welcomeRemaining >= 1 &&
+                        w.welcomeExpiresAt != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Welcome money ${rupees(w.welcomeRemaining)} · use by '
+                        '${_shortDate(w.welcomeExpiresAt!)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: GoldTones.light,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
+            if (onHold > 0) ...[
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () => context.push('/referral'),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD97706).withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: const Color(0xFFD97706).withValues(alpha: .4),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.hourglass_top_rounded,
+                        color: Color(0xFFD97706),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'On hold (referrals) ₹$onHold',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                            Text(
+                              'Comes to your Pezvo Cash when your friends order',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: c.textHint),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [
                 _Earn(
                   icon: Icons.card_giftcard_rounded,
                   title: 'Refer',
-                  detail: 'Earn for each friend',
-                  onTap: () => context.push('/profile/refer'),
-                ),
-                const SizedBox(width: 8),
-                const _Earn(
-                  icon: Icons.auto_awesome_rounded,
-                  title: 'Scratch',
-                  detail: 'After every delivery',
+                  detail:
+                      config.referralRewardRupees > 0
+                          ? '₹${config.referralRewardRupees} per friend'
+                          : 'Invite friends',
+                  onTap: () => context.push('/referral'),
                 ),
                 const SizedBox(width: 8),
                 _Earn(
-                  icon: Icons.toll_rounded,
-                  title: 'Coins',
+                  icon: Icons.receipt_long_rounded,
+                  title: 'Cashback',
                   detail:
-                      summary == null
-                          ? 'Convert to ₹'
-                          : '${summary.coinBalance} coins',
-                  onTap:
-                      summary == null
-                          ? null
-                          : () =>
-                              _convertSheet(context, ref, summary.coinBalance),
+                      config.cashbackPercent > 0
+                          ? '${_pct(config.cashbackPercent)} on every order'
+                          : 'Scratch card after delivery',
+                ),
+                const SizedBox(width: 8),
+                _Earn(
+                  icon: Icons.sports_esports_rounded,
+                  title: 'Play',
+                  detail: 'Games & daily check-in',
+                  onTap: () => context.go('/home/rewards'),
                 ),
               ],
             ),
-            // Gift cards (web admin → Settings): redeem a code into the wallet.
-            if (ref.watch(appConfigProvider).giftCardsEnabled) ...[
+            // Gift cards (web admin → Settings): redeem a code into Pezvo Cash.
+            if (config.giftCardsEnabled) ...[
               const SizedBox(height: 14),
               const _GiftCardRedeem(),
             ],
@@ -141,14 +216,14 @@ class WalletScreen extends ConsumerWidget {
               data: (w) {
                 if (w == null) {
                   return _Empty(
-                    text: 'Couldn’t load your wallet. Pull to retry.',
+                    text: 'Couldn’t load your Pezvo Cash. Pull to retry.',
                   );
                 }
                 if (w.transactions.isEmpty) {
                   return _Empty(
                     text:
-                        'No wallet activity yet. Scratch cards after each '
-                        'delivery and referrals add money here.',
+                        'No Pezvo Cash yet. Cashback, referrals, scratch '
+                        'cards and games add money here.',
                   );
                 }
                 return Container(
@@ -171,8 +246,8 @@ class WalletScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              'Wallet money can’t be withdrawn or transferred. It’s applied '
-              'to your bill before you pay.',
+              'Pezvo Cash can’t be withdrawn or transferred. It’s taken off '
+              'your bill before you pay; you can switch it off at checkout.',
               style: TextStyle(fontSize: 12, color: c.textSecondary),
             ),
           ],
@@ -180,82 +255,65 @@ class WalletScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _convertSheet(
-    BuildContext context,
-    WidgetRef ref,
-    int coins,
-  ) async {
-    final rate = ref.read(appConfigProvider).coinValueRupees;
-    const minimum = 100;
-    final messenger = ScaffoldMessenger.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: context.colors.surface,
-      builder: (sheet) {
-        final ok = coins >= minimum;
-        final value = coins * rate;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Convert coins to wallet',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  ok
-                      ? 'Move all $coins coins into your wallet as '
-                          '${rupees(value)}.'
-                      : 'You need at least $minimum coins to convert. You '
-                          'have $coins.',
-                  style: TextStyle(color: sheet.colors.textSecondary),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed:
-                      !ok
-                          ? null
-                          : () async {
-                            Navigator.pop(sheet);
-                            try {
-                              await convertCoinsToWallet(ref, coins);
-                              refreshEngagement(ref);
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '${rupees(value)} added to your wallet',
-                                  ),
-                                ),
-                              );
-                            } on DioException catch (e) {
-                              final msg =
-                                  (e.response?.data is Map)
-                                      ? (e.response!.data['message']
-                                              ?.toString() ??
-                                          'Couldn’t convert coins.')
-                                      : 'Couldn’t convert coins.';
-                              messenger.showSnackBar(
-                                SnackBar(content: Text(msg)),
-                              );
-                            }
-                          },
-                  style: goldButtonStyle(sheet),
-                  child: Text(
-                    ok ? 'Convert to ${rupees(value)}' : 'Not enough coins',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+String _pct(double p) =>
+    p == p.roundToDouble()
+        ? '${p.toStringAsFixed(0)}%'
+        : '${p.toStringAsFixed(1)}%';
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+/// History line for a Pezvo Cash entry. The server's description is used
+/// when it has one; types without one get a plain label.
+String walletTxnTitle(WalletTxnModel t) {
+  if (t.type == 'CoinsConverted') return 'Your coins converted';
+  final d = t.description.trim();
+  if (d.isNotEmpty) return d;
+  final order = t.orderNumber == null ? '' : ' · ${t.orderNumber}';
+  switch (t.type) {
+    case 'Cashback':
+      return 'Cashback$order';
+    case 'GoldenHour':
+      return 'Golden hour bonus$order';
+    case 'Streak':
+      return 'Daily check-in';
+    case 'Game':
+      return 'Game win';
+    case 'ScratchWin':
+      return 'Scratch card win';
+    case 'Referral':
+      return 'Referral reward';
+    case 'WelcomeBonus':
+      return 'Welcome money';
+    case 'WelcomeExpired':
+      return 'Welcome money expired';
+    case 'OrderPayment':
+      return 'Used on order$order';
+    case 'OrderPaymentReversal':
+    case 'Refund':
+      return 'Refund$order';
+    case 'GiftCard':
+      return 'Gift card';
+    case 'AdminAdjustment':
+      return 'Adjustment by Pezvo';
+    default:
+      return 'Pezvo Cash';
   }
 }
 
@@ -323,20 +381,6 @@ class _TxnRow extends StatelessWidget {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final d = txn.createdAt;
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -352,11 +396,11 @@ class _TxnRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  txn.description,
+                  walletTxnTitle(txn),
                   style: TextStyle(fontSize: 14, color: c.textPrimary),
                 ),
                 Text(
-                  '${d.day} ${months[d.month - 1]}',
+                  _shortDate(d),
                   style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
               ],
@@ -432,7 +476,7 @@ class _GiftCardRedeemState extends ConsumerState<_GiftCardRedeem> {
       FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${rupees(amount)} added to your Pezvo Wallet'),
+          content: Text('${rupees(amount)} added to your Pezvo Cash'),
           behavior: SnackBarBehavior.floating,
         ),
       );

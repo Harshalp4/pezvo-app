@@ -143,7 +143,7 @@ class NotificationModel {
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? json['message'] as String? ?? '',
-      type: json['type'] as String? ?? 'general',
+      type: json['type']?.toString() ?? 'general',
       isRead: json['isRead'] as bool? ?? false,
       orderId: json['orderId'] as String?,
       createdAt:

@@ -47,14 +47,11 @@ class ApiConstants {
   // Orders
   static const String orders = '/api/orders';
 
-  // Coins
-  static const String coinsBalance = '/api/coins/balance';
-  static const String coinsHistory = '/api/coins/history';
-
   // Referrals
   static const String referralCode = '/api/referrals/my-code';
   static const String referralApply = '/api/referrals/apply';
   static const String referralHistory = '/api/referrals/history';
+  static const String referralFriends = '/api/referrals/friends';
 
   // Config
   static const String config = '/api/config';
@@ -101,7 +98,6 @@ class ApiConstants {
   static const String streakCheckIn = '/api/rewards/streak/check-in';
   static const String coupons = '/api/rewards/coupons';
   static const String wallet = '/api/wallet';
-  static const String walletConvertCoins = '/api/wallet/convert-coins';
   static const String rewardsSummary = '/api/rewards/summary';
   static const String passport = '/api/rewards/passport';
   static const String loyaltyCard = '/api/rewards/loyalty-card';

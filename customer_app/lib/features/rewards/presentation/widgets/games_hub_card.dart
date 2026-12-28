@@ -6,17 +6,22 @@ import '../screens/bubble_pop_screen.dart';
 import '../screens/sock_match_screen.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
+import '../../domain/reward_texts.dart';
 
 class GamesHubCard extends ConsumerWidget {
   const GamesHubCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(appConfigProvider);
+    // Admin can switch games off (Settings → Rewards (₹)).
+    if (!config.gamesEnabled) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
           child: Row(
             children: [
               Icon(
@@ -36,6 +41,13 @@ class GamesHubCard extends ConsumerWidget {
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(46, 0, 16, 10),
+          child: Text(
+            gameWinText(config),
+            style: TextStyle(fontSize: 12, color: context.colors.textSecondary),
+          ),
+        ),
         // Two equal cards spanning the full width, aligned with the cards
         // above and below.
         Padding(
@@ -48,7 +60,7 @@ class GamesHubCard extends ConsumerWidget {
                   child: _GameCard(
                     gameType: 'bubble_pop',
                     title: 'Bubble Pop',
-                    subtitle: 'Pop bubbles, win coins',
+                    subtitle: 'Pop bubbles, win Pezvo Cash',
                     icon: Icons.bubble_chart_rounded,
                     gradient: const [Color(0xFF07627A), Color(0xFF044F60)],
                     onTap:
@@ -104,11 +116,15 @@ class _GameCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statusAsync = ref.watch(gameStatusProvider(gameType));
+    final status = statusAsync.valueOrNull;
     final playsLeft =
-        statusAsync.valueOrNull == null
-            ? null
-            : (statusAsync.value!.maxPlaysPerDay -
-                statusAsync.value!.playsToday);
+        status == null ? null : (status.maxPlaysPerDay - status.playsToday);
+    // Daily ₹ limit reached across all games: still playable for fun.
+    final dayCapHit =
+        status != null &&
+        status.rupeesLeftToday != null &&
+        status.rupeesLeftToday! <= 0 &&
+        status.rupeesEarnedToday > 0;
 
     return GestureDetector(
       onTap: onTap,
@@ -171,8 +187,12 @@ class _GameCard extends ConsumerWidget {
               child: Text(
                 playsLeft == null
                     ? 'Play \u{2192}'
+                    : status!.gamesEnabled == false
+                    ? 'Taking a break'
                     : (playsLeft > 0
-                        ? '$playsLeft plays left'
+                        ? (dayCapHit
+                            ? 'Won ₹${status.rupeesEarnedToday} today'
+                            : '$playsLeft plays left')
                         : 'Back tomorrow'),
                 style: const TextStyle(
                   color: Colors.white,

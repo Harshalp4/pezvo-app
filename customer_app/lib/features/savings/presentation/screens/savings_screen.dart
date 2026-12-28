@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import '../../../../core/providers/app_config_provider.dart';
-import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../core/widgets/gold.dart';
+import '../../../rewards/data/engagement.dart';
 import '../providers/savings_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
+/// My savings: everything saved with Pezvo (offers, student discount,
+/// Pezvo Cash used) and the Pezvo Cash balance. All in rupees.
 class SavingsScreen extends ConsumerStatefulWidget {
   const SavingsScreen({super.key});
 
@@ -22,7 +24,6 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(savingsProvider.notifier).loadAll();
-      ref.read(savingsProvider.notifier).loadCoinHistory(reset: true);
     });
   }
 
@@ -30,345 +31,174 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(savingsProvider);
     final config = ref.watch(appConfigProvider);
-    final coinRate = config.coinValueRupees;
-    final user = ref.watch(authProvider).user;
-    final balance = state.coinBalance?.balance ?? user?.coinBalance ?? 0;
-    final valueInRupees = (balance * coinRate).toStringAsFixed(0);
+    final s = state.savings;
+    final cash = ref.watch(rewardsSummaryProvider).valueOrNull?.walletBalance;
+    final c = context.colors;
 
-    return Scaffold(
-      backgroundColor: context.colors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ── App bar: My Coins ──
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: context.colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: context.colors.divider, width: 0.5),
-                ),
-              ),
-              child: Row(
-                children: [
-                  if (Navigator.of(context).canPop())
-                    IconButton(
-                      icon: Icon(
-                        Icons.arrow_back_rounded,
-                        color: context.colors.textPrimary,
-                        size: 22,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  if (!Navigator.of(context).canPop()) const SizedBox(width: 8),
-                  Text(
-                    'My Coins',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // ── Body ──
-            Expanded(
-              child:
-                  state.isLoading
-                      ? const Center(
-                        child: AppLoader(message: 'Loading your savings…'),
-                      )
-                      : RefreshIndicator(
-                        color: context.colors.primary,
-                        backgroundColor: context.colors.surface,
-                        onRefresh:
-                            () => ref.read(savingsProvider.notifier).refresh(),
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // ── Coin hero (centered) ──
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 28,
-                                  horizontal: 16,
-                                ),
-                                child: Center(
-                                  child: Column(
-                                    children: [
-                                      const Text(
-                                        '\u{1FA99}',
-                                        style: TextStyle(fontSize: 48),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        '$balance',
-                                        style: TextStyle(
-                                          fontSize: 42,
-                                          fontWeight: FontWeight.w700,
-                                          color: context.colors.textPrimary,
-                                          letterSpacing: -1,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'coins available (\u20B9$valueInRupees value)',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: context.colors.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '1 coin = \u20B9${coinRate.toStringAsFixed(2)} \u2022 Earn ${config.coinEarnPercent}% back on every order',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: context.colors.textHint,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // ── RECENT ACTIVITY section title ──
-                              Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 16),
-                                child: Text(
-                                  'RECENT ACTIVITY',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: context.colors.textHint,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-
-                              // ── Activity card ──
-                              Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: context.colors.surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: context.colors.border,
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child:
-                                    state.history.isEmpty
-                                        ? _EmptyActivity()
-                                        : Column(
-                                          children: [
-                                            for (
-                                              int i = 0;
-                                              i < state.history.length;
-                                              i++
-                                            ) ...[
-                                              _ActivityRow(
-                                                entry: state.history[i],
-                                              ),
-                                              if (i < state.history.length - 1)
-                                                Divider(
-                                                  height: 1,
-                                                  thickness: 0.5,
-                                                  color: context.colors.divider,
-                                                  indent: 14,
-                                                  endIndent: 14,
-                                                ),
-                                            ],
-                                          ],
-                                        ),
-                              ),
-
-                              const SizedBox(height: 32),
-
-                              // ── Refer & Earn link ──
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: GestureDetector(
-                                  onTap: () => context.push('/referral'),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: context.colors.primary.withOpacity(
-                                        0.06,
-                                      ),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: context.colors.primary
-                                            .withOpacity(0.2),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Text(
-                                          '\u{1F381}',
-                                          style: TextStyle(fontSize: 22),
-                                        ),
-                                        SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            'Refer friends & earn coins',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              color: context.colors.primary,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.arrow_forward_ios_rounded,
-                                          size: 14,
-                                          color: context.colors.primary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 32),
-                            ],
-                          ),
-                        ),
-                      ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Empty activity placeholder ──────────────────────────────────────────────
-
-class _EmptyActivity extends StatelessWidget {
-  const _EmptyActivity();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-      child: Center(
-        child: Column(
-          children: [
-            Text('\u{1FA99}', style: TextStyle(fontSize: 28)),
-            SizedBox(height: 8),
-            Text(
-              'No activity yet',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: context.colors.textSecondary,
-              ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Place your first order to start earning coins',
-              style: TextStyle(fontSize: 11, color: context.colors.textHint),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Activity row matching mockup ────────────────────────────────────────────
-
-class _ActivityRow extends StatelessWidget {
-  final dynamic entry;
-
-  const _ActivityRow({required this.entry});
-
-  @override
-  Widget build(BuildContext context) {
-    final String description;
-    final String dateStr;
-    final int amount;
-    final bool isCredit;
-
-    // entry is LedgerEntry from savings_model.dart
-    if (entry is Map) {
-      description = entry['description'] ?? '';
-      amount = entry['amount'] ?? 0;
-      dateStr = '';
-      isCredit = amount > 0;
-    } else {
-      description = entry.description ?? '';
-      amount = entry.amount ?? 0;
-      dateStr = _formatDate(entry.createdAt);
-      isCredit = entry.isCredit;
-    }
-
-    // Build label from description or orderNumber
-    String label = description;
-    if (entry.orderNumber != null && entry.orderNumber!.isNotEmpty) {
-      label = 'Order #${entry.orderNumber}';
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    Widget row(String label, double v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: context.colors.textPrimary,
-                  ),
-                ),
-                if (dateStr.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    dateStr,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            child: Text(label, style: TextStyle(color: c.textSecondary)),
           ),
           Text(
-            '${isCredit ? '+' : ''}$amount',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color:
-                  isCredit ? const Color(0xFF059669) : const Color(0xFFDC2626),
-            ),
+            rupees(v),
+            style: TextStyle(fontWeight: FontWeight.w700, color: c.textPrimary),
           ),
         ],
       ),
     );
-  }
 
-  String _formatDate(DateTime? date) {
-    if (date == null) return '';
-    try {
-      return DateFormat('d MMM yyyy').format(date);
-    } catch (_) {
-      return '';
-    }
+    return Scaffold(
+      backgroundColor: c.background,
+      appBar: AppBar(
+        backgroundColor: c.background,
+        elevation: 0,
+        title: Text(
+          'My savings',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: c.textPrimary,
+          ),
+        ),
+      ),
+      body:
+          state.isLoading && s == null
+              ? const Center(child: AppLoader(message: 'Loading your savings…'))
+              : RefreshIndicator(
+                color: c.primary,
+                onRefresh: () async {
+                  refreshEngagement(ref);
+                  await ref.read(savingsProvider.notifier).refresh();
+                },
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    Center(
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 12),
+                          const GoldCoin(size: 48),
+                          const SizedBox(height: 10),
+                          Text(
+                            s == null ? '—' : rupees(s.totalSaved),
+                            style: TextStyle(
+                              fontSize: 40,
+                              fontWeight: FontWeight.w700,
+                              color: c.textPrimary,
+                              letterSpacing: -1,
+                            ),
+                          ),
+                          Text(
+                            s == null || s.orderCount == 0
+                                ? 'saved with Pezvo'
+                                : 'saved with Pezvo · ${s.orderCount} orders',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
+                    if (s != null && s.totalSaved > 0)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: c.border, width: .8),
+                        ),
+                        child: Column(
+                          children: [
+                            if (s.otherSavings > 0)
+                              row('Offers and Pezvo Cash used', s.otherSavings),
+                            if (s.studentSavings > 0)
+                              row('Student discount', s.studentSavings),
+                            if (s.adminSavings > 0)
+                              row('Special discounts', s.adminSavings),
+                            if (s.coinSavings > 0)
+                              row('Coins used (old orders)', s.coinSavings),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    PremiumCard(
+                      onTap: () => context.push('/wallet'),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Pezvo Cash',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: GoldTones.light,
+                                  ),
+                                ),
+                                Text(
+                                  cash == null ? '—' : rupees(cash),
+                                  style: const TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  config.cashbackPercent > 0
+                                      ? '${config.cashbackPercent.toStringAsFixed(config.cashbackPercent % 1 == 0 ? 0 : 1)}% cashback on every order'
+                                      : 'Rewards come here as rupees',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: premiumSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ListTile(
+                      onTap: () => context.push('/referral'),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: c.primary.withValues(alpha: .2),
+                        ),
+                      ),
+                      tileColor: c.primary.withValues(alpha: .06),
+                      leading: const Text(
+                        '\u{1F381}',
+                        style: TextStyle(fontSize: 22),
+                      ),
+                      title: Text(
+                        config.referralRewardRupees > 0
+                            ? 'Refer friends & get ₹${config.referralRewardRupees} each'
+                            : 'Refer friends',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: c.primary,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: c.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+    );
   }
 }

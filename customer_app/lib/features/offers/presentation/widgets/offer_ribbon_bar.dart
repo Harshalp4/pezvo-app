@@ -171,7 +171,7 @@ class _RibbonIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (style == OfferStyle.cream) {
-      return const GoldCoin(size: 24, symbol: 'C');
+      return const GoldCoin(size: 24);
     }
     return Container(
       width: 26,

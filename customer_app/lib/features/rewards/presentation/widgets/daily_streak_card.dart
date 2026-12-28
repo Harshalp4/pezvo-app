@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../providers/rewards_provider.dart';
+import '../../data/engagement.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 
 class DailyStreakCard extends ConsumerStatefulWidget {
@@ -15,8 +17,16 @@ class DailyStreakCard extends ConsumerStatefulWidget {
 class _DailyStreakCardState extends ConsumerState<DailyStreakCard> {
   bool _isChecking = false;
 
-  static const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _dayRewards = [5, 5, 10, 10, 15, 20, 50];
+  /// ₹ for day 1..7: from the streak API, else admin config
+  /// (streak_rewards_rupees). After the last day the last amount repeats.
+  List<int> _dayRewards(List<int> fromApi) {
+    final list =
+        fromApi.isNotEmpty
+            ? fromApi
+            : ref.watch(appConfigProvider).streakRewardsRupees;
+    if (list.isEmpty) return List.filled(7, 0);
+    return [for (var i = 0; i < 7; i++) i < list.length ? list[i] : list.last];
+  }
 
   Future<void> _checkIn() async {
     if (_isChecking) return;
@@ -31,6 +41,8 @@ class _DailyStreakCardState extends ConsumerState<DailyStreakCard> {
       HapticFeedback.mediumImpact();
       ref.invalidate(streakProvider);
       ref.invalidate(rewardsHubProvider);
+      ref.invalidate(walletProvider);
+      ref.invalidate(rewardsSummaryProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -57,6 +69,7 @@ class _DailyStreakCardState extends ConsumerState<DailyStreakCard> {
 
     final currentDay = streak?.currentStreak ?? 0;
     final checkedInToday = streak?.checkedInToday ?? false;
+    final rewards = _dayRewards(streak?.rewardsRupees ?? const []);
 
     return GestureDetector(
       onTap: !checkedInToday && !_isChecking ? _checkIn : null,
@@ -130,8 +143,8 @@ class _DailyStreakCardState extends ConsumerState<DailyStreakCard> {
                     checkedInToday ? i >= currentDay : i > currentDay;
 
                 return _DayCircle(
-                  dayName: _dayNames[i],
-                  reward: _dayRewards[i],
+                  dayName: 'Day ${i + 1}',
+                  reward: rewards[i],
                   isCompleted: isCompleted && !(isToday && checkedInToday),
                   isToday: isToday,
                   isTodayChecked: isToday && checkedInToday,
@@ -212,7 +225,7 @@ class _DayCircle extends StatelessWidget {
         ),
         // Reward amount
         Text(
-          '+$reward',
+          '+₹$reward',
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,

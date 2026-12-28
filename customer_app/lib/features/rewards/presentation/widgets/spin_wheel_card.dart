@@ -196,9 +196,9 @@ class _SpinWheelCardState extends ConsumerState<SpinWheelCard>
     } else if (rt == '2' || rt == 'FreeDelivery') {
       rewardText = 'FREE Delivery';
       subtitle = 'on your next order';
-    } else if (rt == '3' || rt == 'BonusCoins') {
-      rewardText = '${rv.toInt()} Coins';
-      subtitle = 'added to your balance';
+    } else if (rt == '5' || rt == 'WalletCredit') {
+      rewardText = '\u{20B9}${rv.toInt()}';
+      subtitle = 'added to your Pezvo Cash';
     }
 
     // Expiry and min order come from the coupon the server issued.

@@ -2,7 +2,7 @@ import 'models/rewards_models.dart';
 
 /// Mirror of the backend's OrderService.ComputeRewardDiscount so previews match,
 /// to the rupee, what the API charges when the order already has items.
-/// `base` is the bill after coins + student discounts.
+/// `base` is the bill after student discounts.
 double couponDiscountFor(CouponModel c, double base) {
   switch (c.type) {
     case '0':

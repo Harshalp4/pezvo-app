@@ -43,7 +43,7 @@ class QuickActionsRow extends ConsumerWidget {
       route: '/home/orders',
     ),
     _QuickAction(
-      label: 'Wallet\n& Coins',
+      label: 'Pezvo\nCash',
       icon: Icons.account_balance_wallet_outlined,
       color: AppColors.green,
       route: '/home/savings',

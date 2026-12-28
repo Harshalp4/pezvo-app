@@ -15,6 +15,6 @@ class TourKeys {
   /// The primary "Book a Pickup" call-to-action.
   static final GlobalKey bookPickup = GlobalKey(debugLabel: 'tour_book_pickup');
 
-  /// The Pezvo-coins badge in the home app bar (rewards entry point).
+  /// The Pezvo Cash badge in the home app bar (rewards entry point).
   static final GlobalKey coins = GlobalKey(debugLabel: 'tour_coins');
 }

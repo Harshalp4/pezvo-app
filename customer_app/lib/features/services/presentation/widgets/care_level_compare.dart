@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
+import 'package:pezvo_app/core/providers/app_config_provider.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
 import 'package:pezvo_app/core/widgets/gold.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
@@ -250,7 +251,7 @@ class CareCompareLink extends StatelessWidget {
 }
 
 /// Bottom sheet: one column per level, rows for every feature (✓ / ✗),
-/// "Ready in", two example item prices and coins, optional pictures, and a
+/// "Ready in", two example item prices and cashback, optional pictures, and a
 /// "Choose `level`" button.
 Future<void> showCareCompareSheet(
   BuildContext context, {
@@ -481,7 +482,11 @@ class _CareCompareSheetState extends State<CareCompareSheet> {
                         item2.name,
                         (l) => value(price(item2, l), bold: true),
                       ),
-                    row('Coins', (l) => value(l.coinMultiplierLabel ?? '1×')),
+                    if (cashbackOnIn(context))
+                      row(
+                        'Cashback',
+                        (l) => value(l.cashbackMultiplierLabel ?? '1×'),
+                      ),
                   ],
                 ),
               ),

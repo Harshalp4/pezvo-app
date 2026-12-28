@@ -223,7 +223,7 @@ void main() {
       'Ready in',
       'Shirt',
       'Saree',
-      'Coins',
+      'Cashback',
     ]) {
       expect(find.text(row), findsOneWidget, reason: row);
     }

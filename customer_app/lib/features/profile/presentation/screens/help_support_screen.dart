@@ -158,12 +158,14 @@ class HelpSupportScreen extends ConsumerWidget {
                     ),
                     const _FaqDivider(),
                     const _FaqTile(
-                      question: 'How do Pezvo Coins and rewards work?',
+                      question: 'How does Pezvo Cash work?',
                       answer:
-                          'You earn Pezvo Coins on every order and through '
-                          'referrals. Coins can be redeemed for discounts on '
-                          'future orders — check the Rewards tab for your '
-                          'balance and current offers.',
+                          'Every reward is rupees in your Pezvo Cash: '
+                          'cashback after delivery, referrals, scratch cards, '
+                          'games and daily check-ins. It is used on your next '
+                          'order (up to the per-order limit) and can be '
+                          'switched off at checkout. Open Rewards to see your '
+                          'balance.',
                     ),
                   ],
                 ),
