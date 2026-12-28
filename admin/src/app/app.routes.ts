@@ -221,6 +221,13 @@ export const routes: Routes = [
       },
       { path: 'marketing', pathMatch: 'full', redirectTo: 'marketing/sources' },
       {
+        path: 'reviews',
+        canActivate: [permissionGuard],
+        data: { perm: 'marketing.view' },
+        loadComponent: () =>
+          import('./features/reviews/reviews-page.component').then((m) => m.ReviewsPageComponent),
+      },
+      {
         path: 'coupons',
         canActivate: [permissionGuard],
         data: { perm: 'coupons.view' },

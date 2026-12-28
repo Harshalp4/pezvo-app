@@ -657,6 +657,7 @@ export const RELATED_PAGES: PageLink[] = [
   { label: 'Gift cards', route: '/gift-cards', perm: 'coupons.view', about: 'Codes that add Pezvo Cash', words: 'gift card wallet pezvo cash' },
   { label: 'Banners', route: '/banners', perm: 'banners.view', about: 'Big images in the app and website', words: 'banner image festive festival offer' },
   { label: 'Offer ribbons', route: '/offer-ribbons', perm: 'banners.view', about: 'Thin offer bar in the app', words: 'ribbon offer ticker strip' },
+  { label: 'Customer reviews', route: '/reviews', perm: 'marketing.view', about: 'Real customer reviews shown on pezvo.in', words: 'review testimonial rating google stars feedback' },
   { label: 'Welcome popup', route: '/welcome-popup', perm: 'marketing.manage', about: 'Popup for new visitors', words: 'welcome popup new customer' },
   { label: 'Send notification', route: '/broadcast', perm: 'marketing.manage', about: 'Message every customer', words: 'notification push message broadcast' },
   { label: 'Prices', route: '/catalog/pricing', perm: 'settings.manage', about: 'Price per item for each service', words: 'price rate cost item garment' },

@@ -13,6 +13,7 @@ import { GiftCardsService } from '../gift-cards/gift-cards.service';
 import { BannersService } from '../banners/banners.service';
 import { OfferRibbonsService } from '../offer-ribbons/offer-ribbons.service';
 import { MarketingService } from '../marketing/marketing.service';
+import { ReviewsService } from '../reviews/reviews.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { SlotsService } from '../slots/slots.service';
 import { ZonesService } from '../catalog/zones.service';
@@ -50,6 +51,7 @@ const ICONS: Record<string, string> = {
   flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z M4 22v-7',
   message: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   megaphone: 'M3 11l18-5v12L3 14v-3z M11.6 16.8a3 3 0 1 1-5.8-1.6',
+  star: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z',
   sparkle: 'M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z',
   shirt: 'M20.4 6.6L16 4a4 4 0 0 1-8 0L3.6 6.6a1 1 0 0 0-.5 1.2l1.2 3.6a1 1 0 0 0 1.2.6L7 11.5V20a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-8.5l1.5.5a1 1 0 0 0 1.2-.6l1.2-3.6a1 1 0 0 0-.5-1.2z',
   tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z M7 7h.01',
@@ -109,6 +111,7 @@ const HUBS: Record<HubId, Hub> = {
         tiles: [
           { id: 'banners', label: 'Banners', about: 'Big images in the app and website', route: '/banners', perm: 'banners.view', icon: 'image' },
           { id: 'ribbons', label: 'Offer ribbon', about: 'Thin offer bar in the app', route: '/offer-ribbons', perm: 'banners.view', icon: 'flag' },
+          { id: 'reviews', label: 'Customer reviews', about: 'Real customer reviews shown on pezvo.in', route: '/reviews', perm: 'marketing.view', icon: 'star' },
           { id: 'welcome', label: 'Welcome popup', about: 'Popup shown to new visitors', route: '/welcome-popup', perm: 'marketing.manage', icon: 'message' },
         ],
       },
@@ -254,6 +257,7 @@ export class HubPageComponent implements OnInit {
   private banners = inject(BannersService);
   private ribbons = inject(OfferRibbonsService);
   private marketing = inject(MarketingService);
+  private reviews = inject(ReviewsService);
   private catalog = inject(CatalogService);
   private slots = inject(SlotsService);
   private zones = inject(ZonesService);
@@ -383,6 +387,10 @@ export class HubPageComponent implements OnInit {
     }));
     if (this.can('ribbons')) jobs.push(() => this.ribbons.list().subscribe({
       next: (list) => { this.count('ribbons', `${list.filter((r) => r.status === 'live').length.toLocaleString('en-IN')} live`); done(); },
+      error: () => done(),
+    }));
+    if (this.can('reviews')) jobs.push(() => this.reviews.list().subscribe({
+      next: (list) => { this.count('reviews', `${list.filter((r) => r.isPublished).length.toLocaleString('en-IN')} published`); done(); },
       error: () => done(),
     }));
     const done = this.settle(jobs.length);
