@@ -57,8 +57,10 @@ public class AppConfigConfiguration : IEntityTypeConfiguration<AppConfig>
             // ── Order Milestones ──
             Cfg("order_milestones", "[{\"count\":1,\"name\":\"Welcome\",\"reward\":\"5% OFF\"},{\"count\":3,\"name\":\"Regular\",\"reward\":\"10% OFF\"},{\"count\":5,\"name\":\"Loyal\",\"reward\":\"15% OFF\"},{\"count\":10,\"name\":\"Super Fan\",\"reward\":\"20% OFF\"},{\"count\":25,\"name\":\"Platinum\",\"reward\":\"Free Pickup\"},{\"count\":50,\"name\":\"Legend\",\"reward\":\"25% OFF\"}]", "json", "Order milestone config", ts),
 
-            // ── Testimonials ──
-            Cfg("testimonials", "[{\"name\":\"Sneha Patil\",\"location\":\"Vashi, Navi Mumbai\",\"text\":\"Switched from my local dhobi to Pezvo 3 months ago. The quality is night and day. My husband's formal shirts look brand new every time!\",\"rating\":5,\"color\":\"#1B4D3E\"},{\"name\":\"Rahul Sharma\",\"location\":\"Kharghar, Navi Mumbai\",\"text\":\"Amazing 24h delivery! I book in the morning and get my clothes back next day. Perfect for my work shirts. Highly recommend!\",\"rating\":5,\"color\":\"#8B5CF6\"},{\"name\":\"Priya Desai\",\"location\":\"Panvel, Navi Mumbai\",\"text\":\"My silk sarees came back looking brand new. The dry cleaning quality is premium and prices are very reasonable. Love the coin rewards too!\",\"rating\":5,\"color\":\"#FF6B35\"}]", "json", "Customer testimonials on home screen", ts),
+            // ── Testimonials (legacy) ──
+            // Legacy key, not read by any app or the website. Real reviews live in the
+            // Testimonials table (admin → Customer reviews). Kept empty on purpose.
+            Cfg("testimonials", "[]", "json", "Legacy (unused): real reviews are in Admin → Customer reviews", ts),
 
             // ── Flash Deals ──
             Cfg("flash_deals", "[{\"title\":\"30% off dry clean\",\"code\":\"FLASH30\",\"discount\":\"30%\",\"duration_hours\":2,\"is_active\":true},{\"title\":\"20% off wash + iron\",\"code\":\"WASH20\",\"discount\":\"20%\",\"duration_hours\":3,\"is_active\":false}]", "json", "Flash deal offers on home screen", ts),

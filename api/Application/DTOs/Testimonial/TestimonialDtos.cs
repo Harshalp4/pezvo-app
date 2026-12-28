@@ -24,6 +24,11 @@ public record UpsertTestimonialRequest(
     bool IsPublished,
     int SortOrder);
 
+public record SetTestimonialPublishedRequest(bool IsPublished);
+
+/// <summary>Move a review one place: "up" or "down".</summary>
+public record MoveTestimonialRequest(string Direction);
+
 /// <summary>
 /// Aggregate shown on the site. Derived from published testimonials only, so the
 /// star rating on the website can never exceed what real feedback supports.

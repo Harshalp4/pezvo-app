@@ -60,7 +60,7 @@ public static class Permissions
         }),
         new("Marketing", "📣", new List<Capability> {
             new("marketing.view", "View marketing sources & channels"),
-            new("marketing.manage", "Manage (channels & spend, welcome popup, care terms, notifications)"),
+            new("marketing.manage", "Manage (channels & spend, welcome popup, care terms, notifications, customer reviews)"),
         }),
         new("Banners", "🖼️", new List<Capability> {
             new("banners.view", "View"),
@@ -165,6 +165,9 @@ public static class Permissions
             return isGet ? "banners.view" : "banners.manage";
         // Marketing → Channels / Sources (tracked links, spend, attribution report).
         if (path.Contains("/admin/marketing"))
+            return isGet ? "marketing.view" : "marketing.manage";
+        // Marketing → Customer reviews (real testimonials shown on pezvo.in).
+        if (path.Contains("/admin/testimonials"))
             return isGet ? "marketing.view" : "marketing.manage";
         if (path.Contains("/admin/welcome-popup")
             || path.Contains("/admin/care-terms")

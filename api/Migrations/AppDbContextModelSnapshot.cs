@@ -401,11 +401,11 @@ namespace Pezvo.API.Migrations
                         new
                         {
                             Id = new Guid("2d61dce6-0b75-96d3-ed27-76487d95da3c"),
-                            Description = "Customer testimonials on home screen",
+                            Description = "Legacy (unused): real reviews are in Admin → Customer reviews",
                             IsActive = true,
                             Key = "testimonials",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Value = "[{\"name\":\"Sneha Patil\",\"location\":\"Vashi, Navi Mumbai\",\"text\":\"Switched from my local dhobi to Pezvo 3 months ago. The quality is night and day. My husband's formal shirts look brand new every time!\",\"rating\":5,\"color\":\"#1B4D3E\"},{\"name\":\"Rahul Sharma\",\"location\":\"Kharghar, Navi Mumbai\",\"text\":\"Amazing 24h delivery! I book in the morning and get my clothes back next day. Perfect for my work shirts. Highly recommend!\",\"rating\":5,\"color\":\"#8B5CF6\"},{\"name\":\"Priya Desai\",\"location\":\"Panvel, Navi Mumbai\",\"text\":\"My silk sarees came back looking brand new. The dry cleaning quality is premium and prices are very reasonable. Love the coin rewards too!\",\"rating\":5,\"color\":\"#FF6B35\"}]",
+                            Value = "[]",
                             ValueType = "json"
                         },
                         new
