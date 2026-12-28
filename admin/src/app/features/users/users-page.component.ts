@@ -1,6 +1,7 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
@@ -18,9 +19,10 @@ interface UserRow { email: string; role: string; }
 @Component({
   selector: 'app-users-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="wrap">
+      <nav aria-label="Users and roles" style="display:flex;gap:16px;margin:0 0 10px;font-size:13.5px;font-weight:600"><a routerLink="/users" aria-current="page" style="color:var(--text-strong);text-decoration:none;border-bottom:2px solid var(--accent);padding-bottom:2px">Admin users</a><a routerLink="/roles" style="color:var(--accent-text);text-decoration:none">Roles &amp; access</a></nav>
       <header class="head">
         <div>
           <h1>Users</h1>

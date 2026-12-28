@@ -1,6 +1,7 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
@@ -13,9 +14,10 @@ interface Envelope<T> { success: boolean; message: string | null; data: T; }
 @Component({
   selector: 'app-roles-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="page">
+      <nav aria-label="Users and roles" style="display:flex;gap:16px;margin:0 0 10px;font-size:13.5px;font-weight:600"><a routerLink="/users" style="color:var(--accent-text);text-decoration:none">Admin users</a><a routerLink="/roles" aria-current="page" style="color:var(--text-strong);text-decoration:none;border-bottom:2px solid var(--accent);padding-bottom:2px">Roles &amp; access</a></nav>
       <h1>Roles &amp; Access</h1>
       <p class="sub">Define what each role can see and do. Assign a role to a teammate’s email in
         <code>AdminAuth:RoleEmails</code> config; they sign in with an email code.</p>

@@ -16,6 +16,7 @@ interface NavItem {
   section: string;
   perm?: string; // permission key required to see this item
   hint?: string; // what the page is for (tooltip)
+  also?: string[]; // other pages that highlight this item (Users & roles → /roles)
 }
 
 @Component({
@@ -29,49 +30,51 @@ export class ShellComponent implements OnInit {
   // Grouped by the job you're doing, most-used first. Each item has a
   // one-line "what is this for" hint, and each group a short purpose line.
   readonly nav: NavItem[] = [
-    { section: 'Daily work', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today’s numbers at a glance' },
-    { section: 'Daily work', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Find an order, change its status' },
-    { section: 'Daily work', label: 'Scan lookup', icon: 'scan', route: '/lookup', perm: 'orders.view', hint: 'Scan any tag or order number' },
-    { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Book for a phone or walk-in' },
-    { section: 'Daily work', label: 'Shop work', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Receive, clean, pack and send out' },
-    { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'Orders from before the app' },
-    { section: 'Customers', label: 'Customers', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Customer list, Pezvo Cash, history' },
-    { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callbacks asked on the website' },
-    { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Drop-offs and who to call back' },
+    { section: 'Daily work', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', perm: 'dashboard.view', hint: 'Today at a glance' },
+    { section: 'Daily work', label: 'Orders', icon: 'orders', route: '/orders', perm: 'orders.view', hint: 'Find and update orders' },
+    { section: 'Daily work', label: 'Scan lookup', icon: 'scan', route: '/lookup', perm: 'orders.view', hint: 'Scan a tag or order no.' },
+    { section: 'Daily work', label: 'New order', icon: 'plus', route: '/new-order', perm: 'orders.create', hint: 'Phone or walk-in' },
+    { section: 'Daily work', label: 'Shop work', icon: 'store', route: '/facility', perm: 'facility.desk', hint: 'Receive, clean, pack' },
+    { section: 'Daily work', label: 'Old orders', icon: 'archive', route: '/old-orders', perm: 'orders.create', hint: 'From before the app' },
+    { section: 'Customers', label: 'Customers home', icon: 'home', route: '/hub/customers', perm: 'customers.view', hint: 'Search, to-dos, all tools' },
+    { section: 'Customers', label: 'Customer list', icon: 'users', route: '/customers', perm: 'customers.view', hint: 'Pezvo Cash, history, referrals' },
+    { section: 'Customers', label: 'Website enquiries', icon: 'phone', route: '/leads', perm: 'customers.view', hint: 'Callback requests' },
+    { section: 'Customers', label: 'Customer insights', icon: 'insights', route: '/insights', perm: 'customers.view', hint: 'Drop-offs, who to call' },
     { section: 'Customers', label: 'App visitors', icon: 'eye', route: '/visitors', perm: 'customers.view', hint: 'Who opened the app' },
-    { section: 'Team', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view', hint: 'Rider list, live status, earnings' },
-    { section: 'Team', label: 'Staff & logins', icon: 'user', route: '/staff', perm: 'staff.view', hint: 'Ops app logins for riders and staff' },
-    { section: 'Services & prices', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'Services, garments, care levels' },
-    { section: 'Services & prices', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage', hint: 'Price per item for each service' },
-    { section: 'Services & prices', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times customers pick' },
-    { section: 'Services & prices', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes and areas we serve' },
-    { section: 'Services & prices', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage', hint: 'Care terms customers accept' },
-    { section: 'Marketing & offers', label: 'Marketing sources', icon: 'pie', route: '/marketing/sources', perm: 'marketing.view', hint: 'Which ads, salespeople and posters bring customers' },
-    { section: 'Marketing & offers', label: 'Marketing channels', icon: 'link', route: '/marketing/channels', perm: 'marketing.view', hint: 'Tracked links, QR codes and spend per channel' },
-    { section: 'Marketing & offers', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
-    { section: 'Marketing & offers', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add money to a wallet' },
-    { section: 'Marketing & offers', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'Big images in app and website' },
-    { section: 'Marketing & offers', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar in the app' },
-    { section: 'Marketing & offers', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'Popup shown to new visitors' },
-    { section: 'Marketing & offers', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message every customer at once' },
-    { section: 'Money', label: 'Profit & earnings', icon: 'trend', route: '/finance/pnl', perm: 'finance.view', hint: 'Revenue, costs and profit' },
-    { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view', hint: 'Record business expenses' },
-    { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view', hint: 'Rider and staff payments' },
-    { section: 'Settings & access', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage|alarms.settings', hint: 'Barcode tags, charges, app options' },
-    { section: 'Settings & access', label: 'Admin users', icon: 'key', route: '/users', perm: 'roles.manage', hint: 'Who can sign in to this admin' },
-    { section: 'Settings & access', label: 'Roles & access', icon: 'shield', route: '/roles', perm: 'roles.manage', hint: 'What each admin role can see' },
-    { section: 'Settings & access', label: 'App error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'Crashes and errors from the apps' },
+    { section: 'Team', label: 'Riders', icon: 'rider', route: '/riders', perm: 'riders.view', hint: 'Status and earnings' },
+    { section: 'Team', label: 'Staff & logins', icon: 'user', route: '/staff', perm: 'staff.view', hint: 'Ops app logins' },
+    { section: 'Catalog', label: 'Catalog home', icon: 'home', route: '/hub/services', perm: 'settings.manage|slots.view|zones.view|marketing.manage', hint: 'Services & prices overview' },
+    { section: 'Catalog', label: 'Services & items', icon: 'shirt', route: '/catalog', perm: 'settings.manage', hint: 'Garments, care levels' },
+    { section: 'Catalog', label: 'Prices', icon: 'tag', route: '/catalog/pricing', perm: 'settings.manage', hint: 'Price per item' },
+    { section: 'Catalog', label: 'Pickup slots', icon: 'clock', route: '/slots', perm: 'slots.view', hint: 'Pickup times' },
+    { section: 'Catalog', label: 'Service areas', icon: 'pin', route: '/service-zones', perm: 'zones.view', hint: 'Pincodes we serve' },
+    { section: 'Catalog', label: 'Care terms', icon: 'file', route: '/care-terms', perm: 'marketing.manage', hint: 'Terms customers accept' },
+    { section: 'Marketing', label: 'Marketing home', icon: 'home', route: '/hub/marketing', perm: 'marketing.view|coupons.view|banners.view|marketing.manage|settings.manage', hint: 'Offers overview, to-dos' },
+    { section: 'Marketing', label: 'Sources', icon: 'pie', route: '/marketing/sources', perm: 'marketing.view', hint: 'Where customers come from' },
+    { section: 'Marketing', label: 'Channels', icon: 'link', route: '/marketing/channels', perm: 'marketing.view', hint: 'Links, QR codes, spend' },
+    { section: 'Marketing', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
+    { section: 'Marketing', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add Pezvo Cash' },
+    { section: 'Marketing', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'App and website images' },
+    { section: 'Marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar' },
+    { section: 'Marketing', label: 'Welcome popup', icon: 'message', route: '/welcome-popup', perm: 'marketing.manage', hint: 'For new visitors' },
+    { section: 'Marketing', label: 'Send notification', icon: 'megaphone', route: '/broadcast', perm: 'marketing.manage', hint: 'Message everyone' },
+    { section: 'Money', label: 'Profit', icon: 'trend', route: '/finance/pnl', perm: 'finance.view', hint: 'Revenue and costs' },
+    { section: 'Money', label: 'Expenses', icon: 'receipt', route: '/finance/expenses', perm: 'finance.view', hint: 'Record expenses' },
+    { section: 'Money', label: 'Payouts', icon: 'wallet', route: '/finance/payouts', perm: 'finance.view', hint: 'Rider and staff pay' },
+    { section: 'Admin', label: 'Settings', icon: 'sliders', route: '/settings', perm: 'settings.manage|alarms.settings', hint: 'All app options' },
+    { section: 'Admin', label: 'Users & roles', icon: 'key', route: '/users', also: ['/roles'], perm: 'roles.manage', hint: 'Admin logins and access' },
+    { section: 'Admin', label: 'Error log', icon: 'bug', route: '/error-logs', perm: 'settings.manage', hint: 'App crashes' },
   ];
 
   /** Menu groups in order, each with a short "what's inside" line. */
   readonly sections: { name: string; about: string }[] = [
-    { name: 'Daily work', about: 'Orders and shop work for today' },
-    { name: 'Customers', about: 'People who order and enquire' },
-    { name: 'Team', about: 'Riders and shop staff' },
-    { name: 'Services & prices', about: 'What we clean, prices, when and where' },
-    { name: 'Marketing & offers', about: 'Where customers come from, discounts, banners and messages' },
-    { name: 'Money', about: 'Profit, expenses and payments' },
-    { name: 'Settings & access', about: 'App options and who can sign in' },
+    { name: 'Daily work', about: 'Today’s orders' },
+    { name: 'Customers', about: 'People and enquiries' },
+    { name: 'Team', about: 'Riders and staff' },
+    { name: 'Catalog', about: 'Services & prices' },
+    { name: 'Marketing', about: 'Offers and sources' },
+    { name: 'Money', about: 'Profit and pay' },
+    { name: 'Admin', about: 'Settings and access' },
   ];
 
   /** Screen colour choices shown above Sign out. */
@@ -90,6 +93,7 @@ export class ShellComponent implements OnInit {
     pie: 'M21.2 15.9A10 10 0 1 1 8 2.8 M22 12A10 10 0 0 0 12 2v10z',
     link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
     eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    home: 'M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10',
     dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
     orders: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
     plus: 'M12 5v14 M5 12h14',
@@ -145,9 +149,13 @@ export class ShellComponent implements OnInit {
   activeRoute(): string | null {
     const path = this.path();
     let best: string | null = null;
+    let bestLen = 0;
     for (const n of this.nav) {
-      if (path === n.route || path.startsWith(n.route + '/')) {
-        if (!best || n.route.length > best.length) best = n.route;
+      for (const r of [n.route, ...(n.also ?? [])]) {
+        if ((path === r || path.startsWith(r + '/')) && r.length > bestLen) {
+          best = n.route;
+          bestLen = r.length;
+        }
       }
     }
     return best;
