@@ -18,6 +18,7 @@ public static class EndpointExtensions
         app.MapGarmentEndpoints();
         app.MapAdminEndpoints();
         app.MapIntegrationEndpoints();
+        app.MapAgentHqEndpoints();
         app.MapCoinsEndpoints();
         app.MapReferralEndpoints();
         app.MapNotificationEndpoints();
