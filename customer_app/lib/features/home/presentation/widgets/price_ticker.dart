@@ -8,6 +8,7 @@ import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/services/analytics.dart';
 import '../../../../core/theme/app_color_scheme.dart';
 import '../../../../core/widgets/gold.dart';
+import '../../../../core/widgets/offer_price.dart';
 import '../../../orders/presentation/providers/create_order_provider.dart';
 import '../../../orders/presentation/screens/service_selection_screen.dart'
     show bookableServicesProvider;
@@ -146,6 +147,10 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
     );
     final item = items[_index % items.length];
     final price = item.service.priceAt(item.garment, levels[item.service.id]);
+    final list = item.service.listPriceAt(
+      item.garment,
+      levels[item.service.id],
+    );
     final title = (config.getString('home_price_ticker_title') ?? '').trim();
     final c = context.colors;
     const gold = Color(0xFFF3D18F);
@@ -175,13 +180,13 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          rupees(price),
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: gold,
-          ),
+        OfferPriceText(
+          price: price,
+          list: list,
+          size: 18,
+          color: gold,
+          offerColor: gold,
+          wasColor: const Color(0xFFBFE0E3),
         ),
       ],
     );
@@ -192,7 +197,8 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
         button: true,
         label:
             '${title.isEmpty ? 'Prices' : title}. ${item.garment.name}, '
-            '${item.service.label}, ${rupees(price)}. Open all prices',
+            '${item.service.label}, ${rupees(price)}'
+            '${price < list ? ', was ${rupees(list)}' : ''}. Open all prices',
         excludeSemantics: true,
         child: Material(
           color: Colors.transparent,
@@ -341,6 +347,23 @@ class _PriceFinderState extends ConsumerState<PriceFinder> {
       );
     }
     final showService = query.isNotEmpty || tabService == null;
+    // Every offer shows when it ends ("New Year sale · 25% OFF · until 31 Jan").
+    final liveOffer = [for (final sv in live) ...sv.liveOffers].firstOrNull;
+    final end = liveOffer?.endDate;
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final count = flow.totalItemCount;
 
     return Column(
@@ -367,6 +390,29 @@ class _PriceFinderState extends ConsumerState<PriceFinder> {
             ],
           ),
         ),
+        if (liveOffer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                OfferBadge(liveOffer.badge, small: true),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${liveOffer.name}'
+                    '${end == null ? '' : ' · until ${end.day} ${months[end.month - 1]}'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.red,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: TextField(
@@ -545,6 +591,8 @@ class _PriceRow extends ConsumerWidget {
       createOrderFlowProvider.select((f) => f.careLevels[s.id]),
     );
     final price = s.priceAt(g, level);
+    final list = s.listPriceAt(g, level);
+    final offer = s.offerAt(g, level);
     final levelName =
         s.hasCareLevels ? (s.careLevelOrDefault(level)?.name ?? '') : '';
 
@@ -599,13 +647,13 @@ class _PriceRow extends ConsumerWidget {
               ],
             ),
           ),
-          Text(
-            rupees(price),
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-              color: c.textPrimary,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (offer != null) OfferBadge(offer.badge, small: true),
+              OfferPriceText(price: price, list: list, color: c.textPrimary),
+            ],
           ),
           const SizedBox(width: 8),
           if (count == 0)

@@ -49,6 +49,7 @@ public static class EndpointExtensions
         app.MapFestivalEndpoints();
         app.MapAdminOrderImportEndpoints();
         app.MapAdminPromoCodeEndpoints();
+        app.MapAdminPriceOfferEndpoints();
         app.MapAdminGiftCardEndpoints();
         app.MapAdminConfigEndpoints();
         app.MapAdminRewardsEndpoints();

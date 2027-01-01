@@ -53,6 +53,7 @@ export class ShellComponent implements OnInit {
     { section: 'Marketing', label: 'Sources', icon: 'pie', route: '/marketing/sources', perm: 'marketing.view', hint: 'Where customers come from' },
     { section: 'Marketing', label: 'Channels', icon: 'link', route: '/marketing/channels', perm: 'marketing.view', hint: 'Links, QR codes, spend' },
     { section: 'Marketing', label: 'Coupons', icon: 'ticket', route: '/coupons', perm: 'coupons.view', hint: 'Discount codes' },
+    { section: 'Marketing', label: 'Price offers', icon: 'ticket', route: '/price-offers', perm: 'coupons.view', hint: 'Crossed prices: 25% off until a date' },
     { section: 'Marketing', label: 'Gift cards', icon: 'gift', route: '/gift-cards', perm: 'coupons.view', hint: 'Codes that add Pezvo Cash' },
     { section: 'Marketing', label: 'Banners', icon: 'image', route: '/banners', perm: 'banners.view', hint: 'App and website images' },
     { section: 'Marketing', label: 'Offer ribbons', icon: 'flag', route: '/offer-ribbons', perm: 'banners.view', hint: 'Thin offer bar' },

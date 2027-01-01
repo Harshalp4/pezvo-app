@@ -28,6 +28,7 @@ import '../providers/home_provider.dart';
 import 'home_engagement.dart' show WalletPill;
 import 'price_ticker.dart' show priceTickerSlot;
 import '../../../../core/widgets/gold.dart';
+import '../../../../core/widgets/offer_price.dart' show OfferBadge;
 import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/utils/slot_format.dart';
 import '../../../rewards/data/engagement.dart';
@@ -881,7 +882,8 @@ class _ServiceTileState extends State<_ServiceTile> {
       child: Semantics(
         button: true,
         label:
-            '${s.label}, from ${s.priceLabel}${unit.replaceAll('/', ' per ')}',
+            '${s.label}, from ${s.priceLabel}${unit.replaceAll('/', ' per ')}'
+            '${s.wasLabel == null ? '' : ', was ${s.wasLabel}, ${s.offerBadge}'}',
         excludeSemantics: true,
         child: GestureDetector(
           onTapDown: (_) => setState(() => _down = true),
@@ -892,7 +894,12 @@ class _ServiceTileState extends State<_ServiceTile> {
             scale: _down ? .94 : 1,
             duration: const Duration(milliseconds: 120),
             // Teal premium card with a gold edge, like the Services tab.
-            child: PremiumCard(
+            // A live offer adds a "25% OFF" badge on the top edge.
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+            PremiumCard(
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
               radius: 18,
               child: Column(
@@ -950,6 +957,18 @@ class _ServiceTileState extends State<_ServiceTile> {
                         child: Text.rich(
                           TextSpan(
                             children: [
+                              if (s.wasLabel != null)
+                                TextSpan(
+                                  text: '${s.wasLabel} ',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w500,
+                                    decoration: TextDecoration.lineThrough,
+                                    color: GoldTones.light.withValues(
+                                      alpha: .7,
+                                    ),
+                                  ),
+                                ),
                               TextSpan(
                                 text: s.priceLabel,
                                 style: const TextStyle(
@@ -973,6 +992,10 @@ class _ServiceTileState extends State<_ServiceTile> {
                   ),
                 ],
               ),
+            ),
+                if (s.offerBadge != null)
+                  Positioned(top: -7, child: OfferBadge(s.offerBadge!, small: true)),
+              ],
             ),
           ),
         ),

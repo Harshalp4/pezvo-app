@@ -44,7 +44,31 @@ String _categoryLabel(String c) =>
 double _itemPrice(ServiceModel s, double? override) =>
     override ?? s.pricePerPiece;
 
+/// With a live offer: the cheapest item at the default level, at its offer
+/// price, plus that item's list price (crossed). null without offers.
+({double price, double list})? _fromOffer(ServiceModel s) {
+  if (s.liveOffers.isEmpty) return null;
+  final code = s.defaultCareLevel?.code;
+  ({double price, double list})? best;
+  for (final g in s.garmentTypes) {
+    if (!g.isActive) continue;
+    final p = s.priceAt(g, code);
+    if (best == null || p < best.price) {
+      best = (price: p, list: s.listPriceAt(g, code));
+    }
+  }
+  return best;
+}
+
+/// Crossed "from" price on a tile, only when its cheapest item is on offer.
+String? _fromWas(ServiceModel s) {
+  final o = _fromOffer(s);
+  return o != null && o.price < o.list ? _rupees(o.list) : null;
+}
+
 double _fromPrice(ServiceModel s) {
+  final offer = _fromOffer(s);
+  if (offer != null) return offer.price;
   // Care levels: "from" the default level's cheapest item (from the API).
   final level = s.defaultCareLevel;
   if (level != null) {
@@ -68,7 +92,11 @@ double _fromPrice(ServiceModel s) {
 String _cardPriceLabel(ServiceModel s, CareLevelModel l) {
   final items = carePricedItems(s);
   if (items.isNotEmpty) {
-    return '${items.first.name} ${_rupees(s.priceAt(items.first, l.code))}';
+    final price = s.priceAt(items.first, l.code);
+    final list = s.listPriceAt(items.first, l.code);
+    return price < list
+        ? '${items.first.name} ${_rupees(price)} (was ${_rupees(list)})'
+        : '${items.first.name} ${_rupees(price)}';
   }
   final rate = l.pricePerPiece > 0 ? l.pricePerPiece : l.fromPrice;
   return '${_rupees(rate)}/pc';
@@ -549,7 +577,12 @@ class _ServiceTileCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          GoldPriceTag(price: price, unit: _unit(service), onTeal: true),
+          GoldPriceTag(
+            price: price,
+            was: _fromWas(service),
+            unit: _unit(service),
+            onTeal: true,
+          ),
         ],
       ),
     );
@@ -617,7 +650,12 @@ class _ServiceRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            GoldPriceTag(price: price, unit: _unit(service), onTeal: true),
+            GoldPriceTag(
+            price: price,
+            was: _fromWas(service),
+            unit: _unit(service),
+            onTeal: true,
+          ),
           ],
         ),
       ),
@@ -1267,7 +1305,14 @@ class _ItemRowState extends ConsumerState<_ItemRow> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      GoldPriceTag(price: _rupees(price), unit: '/pc'),
+                      GoldPriceTag(
+                        price: _rupees(price),
+                        was:
+                            widget.service.listPriceAt(g, level) > price
+                                ? _rupees(widget.service.listPriceAt(g, level))
+                                : null,
+                        unit: '/pc',
+                      ),
                     ],
                   ),
                 ),

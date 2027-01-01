@@ -1050,7 +1050,8 @@ public class OrderService : IOrderService
         // same logic CreateOrderAsync uses so price math stays one place.
         var newItems = new List<OrderItem>();
         decimal subTotal = 0;
-        var careLevels = new CareLevelResolver(_context);
+        // Price offers are judged at booking time: the count keeps the booked offer.
+        var careLevels = new CareLevelResolver(_context, order.CreatedAt);
         // Level for lines sent without one: the level switched to at the door,
         // else the one the customer booked. Old rider builds send no level, so
         // the customer's booked level still applies.

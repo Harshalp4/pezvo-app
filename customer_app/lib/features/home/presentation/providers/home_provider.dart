@@ -1,3 +1,4 @@
+import '../../../services/domain/models/price_offer_model.dart';
 import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_client.dart';
@@ -359,6 +360,11 @@ class ServiceItem {
   // Customer-facing name ("Ironing (Steam Press)"); show [label].
   final String? displayName;
 
+  /// Live price offer on the "from" price: the crossed list price ("₹22")
+  /// and its badge ("25% OFF"). null when no offer covers it.
+  final String? wasLabel;
+  final String? offerBadge;
+
   String get label {
     final d = displayName?.trim();
     return d == null || d.isEmpty ? name : d;
@@ -373,7 +379,40 @@ class ServiceItem {
     required this.startingPrice,
     this.description,
     this.displayName,
+    this.wasLabel,
+    this.offerBadge,
   });
+
+  /// Best live offer that covers the whole service at its default level
+  /// (item-only offers can't honestly change a "from" price).
+  static PriceOfferModel? _offerFor(Map<String, dynamic> json, double list) {
+    String? level;
+    if (json['careLevelsEnabled'] == true) {
+      final levels =
+          (json['careLevels'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .toList();
+      final d =
+          levels.where((l) => l['isDefault'] == true).firstOrNull ??
+          levels.firstOrNull;
+      level = d?['code'] as String?;
+    }
+    PriceOfferModel? best;
+    var bestPrice = list;
+    for (final raw in json['offers'] as List<dynamic>? ?? const []) {
+      if (raw is! Map<String, dynamic>) continue;
+      final o = PriceOfferModel.fromJson(raw);
+      if (!o.isLive() || o.garmentIds.isNotEmpty || !o.covers(null, level)) {
+        continue;
+      }
+      final p = o.priceAfter(list);
+      if (p < bestPrice) {
+        bestPrice = p;
+        best = o;
+      }
+    }
+    return best;
+  }
 
   /// "from" price of the default care level, when the service has levels.
   static double? _careFromPrice(Map<String, dynamic> json) {
@@ -405,13 +444,15 @@ class ServiceItem {
   }
 
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
-    final price =
+    final list =
         _careFromPrice(json) ??
         _cheapestItemPrice(json) ??
         (json['pricePerPiece'] as num?)?.toDouble() ??
         (json['startingPrice'] as num?)?.toDouble() ??
         (json['basePrice'] as num?)?.toDouble() ??
         0.0;
+    final offer = list > 0 ? _offerFor(json, list) : null;
+    final price = offer == null ? list : offer.priceAfter(list);
     final name = json['name'] as String? ?? '';
     return ServiceItem(
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
@@ -422,6 +463,8 @@ class ServiceItem {
       startingPrice: price,
       description: json['description'] as String?,
       displayName: json['displayName'] as String?,
+      wasLabel: offer == null ? null : '\u{20B9}${list.toInt()}',
+      offerBadge: offer?.badge,
     );
   }
 

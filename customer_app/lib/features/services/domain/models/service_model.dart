@@ -1,4 +1,5 @@
 import 'care_level_model.dart';
+import 'price_offer_model.dart';
 import 'garment_type_model.dart';
 import 'service_treatment_model.dart';
 
@@ -26,6 +27,9 @@ class ServiceModel {
   /// How the levels' badges are drawn (ribbon / label / none).
   final CareBadgeStyle badgeStyle;
 
+  /// Live price offers (crossed list price → offer price).
+  final List<PriceOfferModel> offers;
+
   const ServiceModel({
     required this.id,
     required this.name,
@@ -42,6 +46,7 @@ class ServiceModel {
     this.careLevelsEnabled = false,
     this.careLevels = const [],
     this.badgeStyle = CareBadgeStyle.ribbon,
+    this.offers = const [],
   });
 
   bool get hasTreatments => treatments.isNotEmpty;
@@ -80,9 +85,43 @@ class ServiceModel {
   /// service's base price.
   double legacyPrice(GarmentTypeModel g) => g.priceOverride ?? pricePerPiece;
 
-  /// Price of one [g] at the care level [code] (the default level when null).
-  /// Services without care levels keep the plain price.
+  /// Price customers pay for one [g] at the care level [code]: the list price
+  /// with the best live offer applied (the bill charges the same).
   double priceAt(GarmentTypeModel g, String? code) {
+    final list = listPriceAt(g, code);
+    final offer = offerAt(g, code);
+    return offer == null ? list : offer.priceAfter(list);
+  }
+
+  /// The live offer that lowers [g]'s price at [code], if any (lower wins).
+  PriceOfferModel? offerAt(GarmentTypeModel g, String? code, [DateTime? now]) {
+    if (offers.isEmpty) return null;
+    final list = listPriceAt(g, code);
+    final level = careLevelOrDefault(code)?.code;
+    final garmentId = (g.id == id || g.id.isEmpty) ? null : g.id;
+    PriceOfferModel? best;
+    var bestPrice = list;
+    for (final o in offers) {
+      if (!o.isLive(now) || !o.covers(garmentId, level)) continue;
+      final p = o.priceAfter(list);
+      if (p < bestPrice) {
+        bestPrice = p;
+        best = o;
+      }
+    }
+    return best;
+  }
+
+  /// Live offers right now (for badges like "25% OFF" on the service).
+  List<PriceOfferModel> get liveOffers => [
+    for (final o in offers)
+      if (o.isLive()) o,
+  ];
+
+  /// List price of one [g] at the care level [code] (the default level when
+  /// null), before any offer. Services without care levels keep the plain
+  /// price. This is the crossed-out price.
+  double listPriceAt(GarmentTypeModel g, String? code) {
     final level = careLevelOrDefault(code);
     if (level == null) return legacyPrice(g);
     final listed = g.carePrices?[level.code];
@@ -127,6 +166,10 @@ class ServiceModel {
               .where((l) => l.code.isNotEmpty)
               .toList(),
       badgeStyle: CareBadgeStyle.parse(json['badgeStyle']),
+      offers: [
+        for (final o in json['offers'] as List<dynamic>? ?? const [])
+          if (o is Map<String, dynamic>) PriceOfferModel.fromJson(o),
+      ],
     );
   }
 
@@ -149,6 +192,7 @@ class ServiceModel {
       if (careLevels.isNotEmpty)
         'careLevels': careLevels.map((l) => l.toJson()).toList(),
       if (careLevels.isNotEmpty) 'badgeStyle': badgeStyle.name,
+      if (offers.isNotEmpty) 'offers': offers.map((o) => o.toJson()).toList(),
     };
   }
 

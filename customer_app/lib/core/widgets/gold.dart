@@ -230,9 +230,14 @@ class GoldPriceTag extends StatelessWidget {
     this.unit = '',
     this.onTeal = false,
     this.large = false,
+    this.was,
   });
 
   final String price;
+
+  /// List price before a live offer ("₹22"), shown crossed out before
+  /// [price]. Only ever the real list price.
+  final String? was;
   final String unit;
   final bool onTeal;
   final bool large;
@@ -252,6 +257,16 @@ class GoldPriceTag extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
+            if (was != null)
+              TextSpan(
+                text: '$was ',
+                style: TextStyle(
+                  fontSize: large ? 12 : 11,
+                  fontWeight: FontWeight.w500,
+                  decoration: TextDecoration.lineThrough,
+                  color: ink.withValues(alpha: .65),
+                ),
+              ),
             TextSpan(
               text: price,
               style: TextStyle(

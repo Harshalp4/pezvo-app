@@ -237,6 +237,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'price-offers',
+        canActivate: [permissionGuard],
+        data: { perm: 'coupons.view' },
+        loadComponent: () =>
+          import('./features/price-offers/price-offers-page.component').then(
+            (m) => m.PriceOffersPageComponent
+          ),
+      },
+      {
         path: 'gift-cards',
         canActivate: [permissionGuard],
         data: { perm: 'coupons.view' },

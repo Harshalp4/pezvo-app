@@ -2,6 +2,7 @@ namespace Pezvo.API.Application.Services.CareLevels;
 
 using Microsoft.EntityFrameworkCore;
 using Pezvo.API.Domain.Entities;
+using Pezvo.API.Application.Services.PriceOffers;
 using Pezvo.API.Infrastructure.Data;
 
 /// <summary>Price and level of one billing line, as decided at booking / count.</summary>
@@ -12,7 +13,10 @@ public sealed record LineQuote(
     string? TreatmentName,
     string? CareLevelCode,
     decimal CoinMultiplier,
-    ServiceTreatment? Level);
+    ServiceTreatment? Level,
+    // Price before a price offer (null = no offer applied) and the offer.
+    decimal? ListPrice = null,
+    string? OfferName = null);
 
 /// <summary>
 /// Works out the price of an order line from the catalogue, including care
@@ -28,7 +32,28 @@ public sealed class CareLevelResolver
     private readonly AppDbContext _db;
     private readonly Dictionary<Guid, List<ServiceTreatment>> _levels = new();
 
-    public CareLevelResolver(AppDbContext db) => _db = db;
+    private readonly DateTime _pricedAt;
+    private List<PriceOffer>? _offers;
+
+    /// <param name="pricedAt">
+    /// When the order was booked (UTC). Price offers are judged at this time,
+    /// so a counted or edited order keeps the offer it was booked with.
+    /// </param>
+    public CareLevelResolver(AppDbContext db, DateTime? pricedAt = null)
+    {
+        _db = db;
+        _pricedAt = pricedAt ?? DateTime.UtcNow;
+    }
+
+    /// <summary>Applies the best live price offer to a quoted line (see PriceOfferRules).</summary>
+    private async Task<LineQuote> WithOfferAsync(Service service, GarmentType? garment, LineQuote q)
+    {
+        _offers ??= await PriceOfferRules.LoadAsync(_db);
+        if (_offers.Count == 0) return q;
+        var (price, offer) = PriceOfferRules.Best(_offers, q.PricePerPiece, service.Id, garment?.Id,
+            q.CareLevelCode, _pricedAt);
+        return offer == null ? q : q with { PricePerPiece = price, ListPrice = q.PricePerPiece, OfferName = offer.Name };
+    }
 
     /// <summary>Active care levels of a service (empty when switched off).</summary>
     public async Task<List<ServiceTreatment>> LevelsForAsync(Service service)
@@ -66,6 +91,11 @@ public sealed class CareLevelResolver
     /// <param name="treatmentId">Treatment the client sent on the line (older option or a level id).</param>
     /// <param name="orderLevel">Level chosen for the whole order; used when the line has none.</param>
     public async Task<LineQuote> QuoteAsync(Service service, GarmentType? garment,
+        string? itemLevel, Guid? treatmentId, string? orderLevel) =>
+        await WithOfferAsync(service, garment, await ListQuoteAsync(service, garment, itemLevel, treatmentId, orderLevel));
+
+    /// <summary>The line at its list price (care level applied, no price offer).</summary>
+    private async Task<LineQuote> ListQuoteAsync(Service service, GarmentType? garment,
         string? itemLevel, Guid? treatmentId, string? orderLevel)
     {
         var basePrice = garment?.PriceOverride ?? service.PricePerPiece;

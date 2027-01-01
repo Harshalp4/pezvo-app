@@ -1521,6 +1521,18 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                               value:
                                   '\u{20B9}${(serverBill ? preview.itemsSubtotal : itemsSubtotal).toStringAsFixed(0)}',
                             ),
+                            // Price offers are already in the subtotal; this
+                            // line only shows how much they took off.
+                            if (!serverBill && flowState.offerSavings > 0) ...[
+                              const SizedBox(height: 6),
+                              _PriceRow(
+                                label:
+                                    'Offer prices (was \u{20B9}${flowState.listSubtotal.toStringAsFixed(0)})',
+                                value:
+                                    'You save \u{20B9}${flowState.offerSavings.toStringAsFixed(0)}',
+                                valueColor: context.colors.green,
+                              ),
+                            ],
                             if (minOrderTopUp > 0.004) ...[
                               const SizedBox(height: 6),
                               _PriceRow(

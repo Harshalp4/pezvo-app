@@ -258,6 +258,21 @@ class CreateOrderFlowState {
     return total;
   }
 
+  /// Items at their list prices (before price offers): the crossed total.
+  double get listSubtotal {
+    double total = 0.0;
+    for (final l in _lines) {
+      total += l.service.listPriceAt(l.garment, careLevels[l.service.id]) * l.qty;
+    }
+    return total;
+  }
+
+  /// What live price offers take off the items (already in [subtotal]).
+  double get offerSavings {
+    final s = listSubtotal - subtotal;
+    return s > 0.004 ? s : 0;
+  }
+
   /// Subtotal of lines WITHOUT a care level. The express surcharge applies
   /// only to these (a care level's speed is already in its price), same as
   /// the API.
