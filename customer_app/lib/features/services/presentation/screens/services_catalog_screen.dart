@@ -536,13 +536,13 @@ class _ServiceTileCard extends StatelessWidget {
     final price = _rupees(_fromPrice(service));
     return PremiumCard(
       onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       semanticLabel:
           '${service.label}, from $price, ready in $turnaround. Open prices',
       child: Column(
         children: [
-          _iconBubble(service),
-          const SizedBox(height: 8),
+          _iconBubble(service, size: 36),
+          const SizedBox(height: 6),
           Text(
             service.label,
             textAlign: TextAlign.center,
@@ -568,20 +568,29 @@ class _ServiceTileCard extends StatelessWidget {
             ),
           ],
           const Spacer(),
-          const SizedBox(height: 10),
-          Text(
-            'from',
-            style: TextStyle(
-              fontSize: 10.5,
-              color: Colors.white.withValues(alpha: .7),
+          const SizedBox(height: 8),
+          // "from" sits beside the price (one line instead of two) to keep
+          // the card short.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'from ',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: Colors.white.withValues(alpha: .7),
+                  ),
+                ),
+                GoldPriceTag(
+                  price: price,
+                  was: _fromWas(service),
+                  unit: _unit(service),
+                  onTeal: true,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 2),
-          GoldPriceTag(
-            price: price,
-            was: _fromWas(service),
-            unit: _unit(service),
-            onTeal: true,
           ),
         ],
       ),
