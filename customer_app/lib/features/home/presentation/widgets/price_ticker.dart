@@ -174,13 +174,13 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
                 ),
                 TextSpan(
                   text: ' · ${item.service.label}',
-                  style: const TextStyle(color: Color(0xFFBFE0E3)),
+                  style: TextStyle(color: c.textSecondary),
                 ),
               ],
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Colors.white),
+            style: TextStyle(fontSize: 14, color: c.textPrimary),
           ),
         ),
         const SizedBox(width: 8),
@@ -192,9 +192,8 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
           price: price,
           list: list,
           size: 18,
-          color: gold,
-          offerColor: gold,
-          wasColor: Colors.white.withValues(alpha: .5),
+          color: c.primary,
+          wasColor: c.textSecondary,
         ),
       ],
     );
@@ -221,7 +220,9 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
             child: Ink(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                gradient: LinearGradient(colors: [c.primary, c.primaryDark]),
+                // Light card, so the only dark button here is Book pickup.
+                color: gold.withValues(alpha: .16),
+                border: Border.all(color: gold.withValues(alpha: .9)),
               ),
               padding: const EdgeInsets.fromLTRB(12, 7, 10, 8),
               child: Row(
@@ -236,9 +237,9 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: Color(0xFFBFE0E3),
+                              color: c.textSecondary,
                             ),
                           ),
                         ClipRect(
@@ -267,11 +268,7 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: gold,
-                    size: 22,
-                  ),
+                  Icon(Icons.chevron_right_rounded, color: c.primary, size: 22),
                 ],
               ),
             ),
