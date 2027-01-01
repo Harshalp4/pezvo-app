@@ -48,7 +48,12 @@ String perPieceRates(
     return '${rupees(rate)} per piece';
   }
   return items
-      .map((g) => '${g.name} ${rupees(service.priceAt(g, level.code))}')
+      .map((g) {
+        final price = service.priceAt(g, level.code);
+        final list = service.listPriceAt(g, level.code);
+        return '${g.name} ${rupees(price)}'
+            '${price < list ? ' (was ${rupees(list)})' : ''}';
+      })
       .join(' · ');
 }
 

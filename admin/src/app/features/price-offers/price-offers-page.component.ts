@@ -11,6 +11,8 @@ import {
 
 type Status = 'Live' | 'Scheduled' | 'Ended' | 'Off';
 
+const EMPTY_ID = '00000000-0000-0000-0000-000000000000';
+
 interface PreviewRow {
   item: string;
   cells: { level: string; list: number; price: number; covered: boolean }[];
@@ -363,7 +365,13 @@ export class PriceOffersPageComponent implements OnInit {
     if (!f.serviceId) return void (this.errorMsg = 'Choose a service.');
     if (!f.starts || !f.ends) return void (this.errorMsg = 'Every offer needs a start and an end date.');
     if (f.ends < f.starts) return void (this.errorMsg = 'The end date is before the start date.');
-    const clean: PriceOffer = { ...f, value: Number(f.value), badge: f.badge?.trim() || null };
+    const clean: PriceOffer = {
+      ...f,
+      // The server gives new offers an id (it expects a GUID, not '').
+      id: f.id || EMPTY_ID,
+      value: Number(f.value),
+      badge: f.badge?.trim() || null,
+    };
     const next = this.isNew ? [...this.offers, clean] : this.offers.map((o) => (o.id === f.id ? clean : o));
     this.persist(next, this.isNew ? 'Offer added.' : 'Offer saved.');
   }

@@ -46,6 +46,7 @@ import 'package:pezvo_app/core/constants/app_colors.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/offer_ribbon_bar.dart';
 import 'package:pezvo_app/features/offers/presentation/widgets/unlock_bar.dart';
 import 'package:pezvo_app/core/theme/app_color_scheme.dart';
+import 'package:pezvo_app/features/services/data/services_repository.dart';
 import 'package:pezvo_app/features/services/domain/models/care_level_model.dart';
 import 'package:pezvo_app/features/services/domain/models/service_model.dart';
 import 'package:pezvo_app/features/services/presentation/widgets/care_level_picker.dart';
@@ -294,6 +295,16 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
     // The coupon list may be from before the customer's last order (which
     // used a coupon). Refetch so we never auto-apply a used one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Reload the catalogue: an offer may have started (or prices changed)
+      // since the app opened, and the summary must match the bill.
+      unawaited(
+        ref
+            .read(servicesRepositoryProvider)
+            .getServices(forceRefresh: true)
+            .then((_) {
+              if (mounted) ref.invalidate(bookableServicesProvider);
+            }),
+      );
       if (_welcomeBack) unawaited(_afterLogin());
       if (mounted) ref.invalidate(couponsProvider);
       if (!mounted) return;
@@ -890,6 +901,16 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
 
     // Care levels: the level covering a booking without items, and the
     // turnaround to promise.
+    // Keep the chosen services in step with the latest catalogue, so a
+    // booking saved earlier shows today's prices and offers.
+    ref.listen(bookableServicesProvider, (_, next) {
+      final fresh = next.valueOrNull;
+      if (fresh != null) {
+        ref
+            .read(createOrderFlowProvider.notifier)
+            .validateCachedServices(fresh);
+      }
+    });
     final careService = firstCareService(
       ref.watch(bookableServicesProvider).valueOrNull ?? const <ServiceModel>[],
     );
@@ -1041,8 +1062,27 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                 ? slot.goldenHourRupees
                 : 0);
     // What this order saves in total (discounts + Pezvo Cash).
+    // Offer savings come from the app's prices; with a server bill they are
+    // shown only while the server's item subtotal matches those prices.
+    final offerGross =
+        flowState.offerSavings > 0 &&
+                (!serverBill ||
+                    (preview.itemsSubtotal - itemsSubtotal).abs() < 1)
+            ? flowState.offerSavings
+            : 0.0;
+    // Honest saving: when the minimum order top-up grows because items got
+    // cheaper, that part of the offer is not a real saving for this order.
+    final topUpAtList = (config.minOrderValue - flowState.listSubtotal)
+        .clamp(0.0, double.infinity);
+    final offerSaved = (offerGross - (minOrderTopUp - topUpAtList))
+        .clamp(0.0, offerGross)
+        .toDouble();
     final youSave =
-        studentDiscount + couponDiscount + adminDiscount + walletUsed;
+        studentDiscount +
+        couponDiscount +
+        adminDiscount +
+        walletUsed +
+        offerSaved;
 
     // What's missing?
     final missingSlot = slot == null;
@@ -1523,13 +1563,13 @@ class _OrderSummaryScreenState extends ConsumerState<OrderSummaryScreen> {
                             ),
                             // Price offers are already in the subtotal; this
                             // line only shows how much they took off.
-                            if (!serverBill && flowState.offerSavings > 0) ...[
+                            if (offerSaved > 0) ...[
                               const SizedBox(height: 6),
                               _PriceRow(
                                 label:
                                     'Offer prices (was \u{20B9}${flowState.listSubtotal.toStringAsFixed(0)})',
                                 value:
-                                    'You save \u{20B9}${flowState.offerSavings.toStringAsFixed(0)}',
+                                    'You save \u{20B9}${offerSaved.toStringAsFixed(0)}',
                                 valueColor: context.colors.green,
                               ),
                             ],
