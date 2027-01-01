@@ -112,6 +112,19 @@ class ServiceModel {
     return best;
   }
 
+  /// A level's "from" price after a live offer that covers every item of
+  /// the service at that level (item-only offers don't move a "from").
+  double offerFromPrice(String? levelCode, double from) {
+    var best = from;
+    for (final o in liveOffers) {
+      if (o.garmentIds.isEmpty && o.covers(null, levelCode)) {
+        final p = o.priceAfter(from);
+        if (p < best) best = p;
+      }
+    }
+    return best;
+  }
+
   /// Live offers right now (for badges like "25% OFF" on the service).
   List<PriceOfferModel> get liveOffers => [
     for (final o in offers)

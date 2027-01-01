@@ -151,6 +151,10 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
       item.garment,
       levels[item.service.id],
     );
+    final offer =
+        price < list
+            ? item.service.offerAt(item.garment, levels[item.service.id])
+            : null;
     final title = (config.getString('home_price_ticker_title') ?? '').trim();
     final c = context.colors;
     const gold = Color(0xFFF3D18F);
@@ -180,13 +184,17 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
           ),
         ),
         const SizedBox(width: 8),
+        if (offer != null) ...[
+          OfferBadge(offer.badge, small: true),
+          const SizedBox(width: 6),
+        ],
         OfferPriceText(
           price: price,
           list: list,
           size: 18,
           color: gold,
           offerColor: gold,
-          wasColor: const Color(0xFFBFE0E3),
+          wasColor: Colors.white.withValues(alpha: .5),
         ),
       ],
     );

@@ -41,6 +41,10 @@ class OfferPriceText extends StatelessWidget {
                 fontSize: size * .8,
                 fontWeight: FontWeight.w500,
                 decoration: TextDecoration.lineThrough,
+                // A thick strike in the same ink, so the crossed price can
+                // never be read as a second price (even on dark cards).
+                decorationThickness: 2.2,
+                decorationColor: wasColor ?? base?.withValues(alpha: .6),
                 color: wasColor ?? base?.withValues(alpha: .6),
               ),
             ),

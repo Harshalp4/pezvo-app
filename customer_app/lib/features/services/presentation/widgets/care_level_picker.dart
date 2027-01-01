@@ -460,7 +460,9 @@ class CareLevelSegmented extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: selected?.code == l.code,
-                label: '${l.name}, from ${rupees(l.fromPrice)}',
+                label:
+                    '${l.name}, from ${rupees(service.offerFromPrice(l.code, l.fromPrice))}'
+                    '${service.offerFromPrice(l.code, l.fromPrice) < l.fromPrice ? ', was ${rupees(l.fromPrice)}' : ''}',
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
@@ -501,18 +503,56 @@ class CareLevelSegmented extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            'from ${rupees(l.fromPrice)}',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  selected?.code == l.code
+                          Builder(
+                            builder: (context) {
+                              final on = selected?.code == l.code;
+                              final ink =
+                                  on
                                       ? Theme.of(context).colorScheme.onPrimary
                                           .withValues(alpha: .85)
-                                      : c.textSecondary,
-                            ),
+                                      : c.textSecondary;
+                              final offer = service.offerFromPrice(
+                                l.code,
+                                l.fromPrice,
+                              );
+                              return Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'from '),
+                                    if (offer < l.fromPrice)
+                                      TextSpan(
+                                        text: '${rupees(l.fromPrice)} ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w500,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                          decorationThickness: 2,
+                                          decorationColor: ink.withValues(
+                                            alpha: .6,
+                                          ),
+                                          color: ink.withValues(alpha: .6),
+                                        ),
+                                      ),
+                                    TextSpan(
+                                      text: rupees(offer),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color:
+                                            offer < l.fromPrice && !on
+                                                ? AppColors.red
+                                                : ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink,
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
