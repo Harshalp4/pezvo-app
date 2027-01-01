@@ -166,6 +166,10 @@ export const SECTIONS: Section[] = [
       {
         fields: [
           { key: 'home_active_order_with_banner', label: 'Active-order card when a banner is live', type: 'select', options: [['hide', 'Hide it (banner replaces it)'], ['below', 'Show it below the banner'], ['above', 'Keep it above the banner']], hint: 'The card that shows a customer’s current order.', def: 'hide' },
+          { key: 'home_price_ticker_enabled', label: 'Price ticker', type: ON_OFF, hint: 'A slim row under the service tiles that rolls through item prices. Tapping it opens the price finder, where customers add items and book.', def: 'true' },
+          { key: 'home_price_ticker_title', label: 'Ticker heading', type: 'text', maxlength: 40, hint: 'Small line above the rolling item.', def: 'What does it cost?', dependsOn: 'home_price_ticker_enabled' },
+          { key: 'home_price_ticker_items', label: 'Items in the ticker', type: 'textarea', maxlength: 400, wide: true, hint: 'One per line or comma-separated, in order. Item name, optionally with its service: "Shirt @ Steam Press", "Saree @ Dry Clean". Prices always come from the service. Leave empty to show one item from each service.', def: '', dependsOn: 'home_price_ticker_enabled' },
+          { key: 'home_price_ticker_seconds', label: 'Seconds per item', type: 'select', options: [['2', '2 seconds'], ['3', '3 seconds'], ['4', '4 seconds'], ['6', '6 seconds']], hint: 'Phones set to reduce motion show one item without rolling.', def: '3', dependsOn: 'home_price_ticker_enabled' },
           { key: 'savings_jar_enabled', label: 'Savings jar', type: ON_OFF, hint: 'Shows how much the customer has saved.', def: 'true' },
           { key: 'care_promise_enabled', label: 'Care promise card', type: ON_OFF, hint: 'A short promise about how we look after clothes.', def: 'true' },
           { key: 'care_promise_title', label: 'Care promise title', type: 'text', wide: true, maxlength: 80, hint: '', def: 'Pezvo care promise', dependsOn: 'care_promise_enabled' },

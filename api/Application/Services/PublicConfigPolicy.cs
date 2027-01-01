@@ -51,6 +51,11 @@ public static class PublicConfigPolicy
         "force_update",
         "gstin",
         "home_active_order_with_banner",
+        // Home price ticker + price finder (admin Settings → Home screen cards)
+        "home_price_ticker_enabled",
+        "home_price_ticker_items",
+        "home_price_ticker_seconds",
+        "home_price_ticker_title",
         "how_it_works",
         "invoice_business_name",
         "invoice_prefix",

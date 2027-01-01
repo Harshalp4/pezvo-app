@@ -26,6 +26,7 @@ import '../../../offers/presentation/providers/offer_ribbons_provider.dart';
 import '../../../rewards/presentation/providers/rewards_provider.dart';
 import '../widgets/rewards_ribbon.dart';
 import '../widgets/welcome_popup_gate.dart';
+import '../widgets/price_ticker.dart';
 import '../../../auth/presentation/widgets/heard_from_picker.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -110,6 +111,8 @@ class HomeScreen extends ConsumerWidget {
           // carries into the service page and a booking without items.
           const HomeCareSelector(margin: EdgeInsets.only(bottom: 12)),
           HomeServiceTiles(onTap: (id) => context.push('/home/services/$id')),
+          // Slim rolling prices; tap opens the price finder (never pops up).
+          const PriceTicker(margin: EdgeInsets.only(top: 10)),
           const SizedBox(height: 10),
           // Turnaround and free pickup, shown up front on home.
           Builder(

@@ -75,7 +75,13 @@ class PezvoHomeView extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                  // Offer strip sits close under the status bar.
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    header != null ? 4 : 16,
+                    20,
+                    28,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -138,8 +144,9 @@ class PezvoHomeView extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      Text(
-                        greeting ??
+                      HomeGreeting(
+                        text:
+                            greeting ??
                             (bookingCard != null
                                 ? (name.isEmpty
                                     ? 'When should we come?'
@@ -147,13 +154,7 @@ class PezvoHomeView extends StatelessWidget {
                                 : name.isEmpty
                                 ? 'A little care. More free time.'
                                 : 'Hello, $name.'),
-                        style: TextStyle(
-                          fontSize: 26,
-                          height: 1.15,
-                          letterSpacing: -.7,
-                          fontWeight: FontWeight.w700,
-                          color: c.textPrimary,
-                        ),
+                        name: name,
                       ),
                       if (bookingCard == null) ...[
                         const SizedBox(height: 8),
@@ -757,4 +758,113 @@ class _Step extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Home greeting: compact, with the customer's first name in gold and a
+/// shimmer that sweeps across it a few times on arrival (none when the system
+/// asks for reduced motion). The sentence stays one text for screen readers.
+class HomeGreeting extends StatefulWidget {
+  const HomeGreeting({super.key, required this.text, required this.name});
+
+  final String text;
+  final String name;
+
+  @override
+  State<HomeGreeting> createState() => _HomeGreetingState();
+}
+
+class _HomeGreetingState extends State<HomeGreeting>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shine;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _shine = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started || MediaQuery.of(context).disableAnimations) return;
+    _started = true;
+    _sweep(3);
+  }
+
+  Future<void> _sweep(int times) async {
+    for (var i = 0; i < times && mounted; i++) {
+      try {
+        await _shine.forward(from: 0).orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _shine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final style = TextStyle(
+      fontSize: 21,
+      height: 1.2,
+      letterSpacing: -.4,
+      fontWeight: FontWeight.w700,
+      color: c.textPrimary,
+    );
+    final name = widget.name;
+    final at = name.isEmpty ? -1 : widget.text.indexOf(name);
+    if (at < 0) return Text(widget.text, style: style);
+
+    const gold = Color(0xFFE2B76A);
+    final accent = c.accent;
+    return LayoutBuilder(
+      builder:
+          (context, box) => AnimatedBuilder(
+            animation: _shine,
+            builder: (context, _) {
+              final moving = _shine.isAnimating;
+              // A gold band travels across the line; only the name uses it.
+              final t = _shine.value * 1.6 - .3;
+              final paint =
+                  Paint()
+                    ..shader = LinearGradient(
+                      colors:
+                          moving
+                              ? [accent, gold, accent]
+                              : [accent, accent, accent],
+                      stops: [
+                        (t - .12).clamp(0.0, 1.0),
+                        t.clamp(0.0, 1.0),
+                        (t + .12).clamp(0.0, 1.0),
+                      ],
+                    ).createShader(
+                      Rect.fromLTWH(0, 0, box.maxWidth, style.fontSize! * 3),
+                    );
+              return Text.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    TextSpan(text: widget.text.substring(0, at)),
+                    TextSpan(
+                      text: name,
+                      style: style.copyWith(color: null, foreground: paint),
+                    ),
+                    TextSpan(text: widget.text.substring(at + name.length)),
+                  ],
+                ),
+              );
+            },
+          ),
+    );
+  }
 }
