@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:pezvo_app/core/widgets/scroll_down_cue.dart';
 import 'package:flutter/services.dart';
 import 'package:pezvo_app/core/services/analytics.dart';
 import 'package:pezvo_app/core/constants/app_colors.dart';
@@ -274,7 +275,12 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
               : null,
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(bookableServicesProvider.future),
-        child: ListView(
+        // Bouncing arrow at the bottom right until the first scroll, so
+        // customers know more services are below.
+        child: ScrollDownCue(
+          builder: (context, scroll) => ListView(
+          controller: scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             const OfferRibbonBar(
@@ -436,6 +442,7 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
               style: TextStyle(fontSize: 12, color: c.textSecondary),
             ),
           ],
+        ),
         ),
       ),
     );
