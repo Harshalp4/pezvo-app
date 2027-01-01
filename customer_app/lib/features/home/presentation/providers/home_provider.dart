@@ -1,4 +1,6 @@
 import 'dart:ui';
+import '../../../orders/presentation/providers/create_order_provider.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../data/home_repository.dart';
@@ -213,7 +215,7 @@ class BannerItem {
   final String mediaType;
   final String? videoUrl;
 
-  /// Home slot: "top" (carousel), "mid" (wide card) or "strip" (slim bar).
+  /// Home slot: "top" (offer row below booking), "mid" (wide card) or "strip" (slim bar).
   final String slot;
 
   /// Changes whenever admin edits the banner; used as the image cache key so
@@ -224,7 +226,29 @@ class BannerItem {
   /// applies it to the next booking.
   final String? promoCode;
 
+  final String? design, eyebrow, buttonLabel;
+  final bool showCountdown, showPattern;
+  final int? redemptionLimit;
+  final int slideSeconds;
+  final double minimum;
+  final DateTime? start, end;
+  final Duration serverOffset;
+
+  DateTime get now => DateTime.now().toUtc().add(serverOffset);
+  bool get expired => end != null && !end!.isAfter(now);
+
   const BannerItem({
+    this.design,
+    this.eyebrow,
+    this.buttonLabel,
+    this.showCountdown = false,
+    this.showPattern = false,
+    this.redemptionLimit,
+    this.slideSeconds = 7,
+    this.minimum = 0,
+    this.start,
+    this.end,
+    this.serverOffset = Duration.zero,
     required this.id,
     required this.title,
     required this.subtitle,
@@ -243,7 +267,22 @@ class BannerItem {
   });
 
   factory BannerItem.fromJson(Map<String, dynamic> json) {
+    DateTime? date(String key) =>
+        DateTime.tryParse(json[key] as String? ?? '')?.toUtc();
     return BannerItem(
+      design: json['design'] as String?,
+      eyebrow: json['eyebrow'] as String?,
+      buttonLabel: json['buttonLabel'] as String?,
+      showCountdown: json['showCountdown'] == true,
+      showPattern: json['showPattern'] == true,
+      slideSeconds: (json['slideSeconds'] as num?)?.toInt() ?? 7,
+      minimum: (json['minOrderAmount'] as num?)?.toDouble() ?? 0,
+      redemptionLimit: (json['redemptionLimit'] as num?)?.toInt(),
+      start: date('startDate'),
+      end: date('endDate'),
+      serverOffset:
+          date('serverNow')?.difference(DateTime.now().toUtc()) ??
+          Duration.zero,
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       subtitle: json['subtitle'] as String? ?? '',
@@ -268,13 +307,19 @@ class BannerItem {
   static Color _parseColor(String hex) {
     hex = hex.replaceFirst('#', '');
     if (hex.length == 6) hex = 'FF$hex';
-    return Color(int.parse(hex, radix: 16));
+    return Color(int.tryParse(hex, radix: 16) ?? 0xff044f60);
   }
 }
 
-final bannersProvider = FutureProvider<List<BannerItem>>((ref) async {
+final bannersProvider = FutureProvider.autoDispose<List<BannerItem>>((
+  ref,
+) async {
+  ref.watch(authProvider.select((state) => state.user?.id));
+  final pin = ref.watch(
+    createOrderFlowProvider.select((state) => state.selectedAddress?.pincode),
+  );
   final repository = ref.watch(homeRepositoryProvider);
-  final response = await repository.getBanners();
+  final response = await repository.getBanners(pincode: pin);
   if (response.isSuccess &&
       response.data != null &&
       response.data!.isNotEmpty) {
@@ -389,9 +434,25 @@ class ServiceItem {
     return from != null && from > 0 ? from : null;
   }
 
+  /// Cheapest active item ("Blouse ₹49" for Dry Clean), the same "from" rule
+  /// the Services screen uses, so home and Services never disagree.
+  static double? _cheapestItemPrice(Map<String, dynamic> json) {
+    final base = (json['pricePerPiece'] as num?)?.toDouble();
+    final prices = [
+      for (final g
+          in (json['garmentTypes'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>())
+        if (g['isActive'] != false)
+          (g['priceOverride'] as num?)?.toDouble() ?? base,
+    ].whereType<double>().where((p) => p > 0).toList();
+    if (prices.isEmpty) return null;
+    return prices.reduce((a, b) => a < b ? a : b);
+  }
+
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
     final price =
         _careFromPrice(json) ??
+        _cheapestItemPrice(json) ??
         (json['pricePerPiece'] as num?)?.toDouble() ??
         (json['startingPrice'] as num?)?.toDouble() ??
         (json['basePrice'] as num?)?.toDouble() ??

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:pezvo_app/features/home/presentation/widgets/promo_carousel.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -223,12 +224,19 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
           _ViewSwitch(grid: _grid, onChanged: _setGrid),
           const SizedBox(width: 12),
         ],
-        title: Text(
-          'Services & prices',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: c.textPrimary,
+        // Guests also get Close + Log in + the view switch: shrink to fit
+        // instead of cutting the title to "Services & ...".
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            'Services & prices',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
           ),
         ),
       ),
@@ -242,6 +250,7 @@ class _ServicesCatalogScreenState extends ConsumerState<ServicesCatalogScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
+            if (widget.guest) const PromoCarousel(guest: true),
             const OfferRibbonBar(
               screen: 'services',
               margin: EdgeInsets.only(bottom: 10),
@@ -1459,7 +1468,14 @@ class _BasketBar extends ConsumerWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            6,
+            ref.watch(authProvider).isAuthenticated
+                ? ref.watch(appConfigProvider).dropInset('services', 16)
+                : 16,
+            8,
+          ),
           child:
               items == 0
                   ? Column(
@@ -1552,7 +1568,14 @@ class _CatalogBasket extends ConsumerWidget {
     final flow = ref.watch(createOrderFlowProvider);
     final items = flow.totalItemCount;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        10,
+        ref.watch(authProvider).isAuthenticated
+            ? ref.watch(appConfigProvider).dropInset('services', 16)
+            : 16,
+        10,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(top: BorderSide(color: c.border, width: .5)),
