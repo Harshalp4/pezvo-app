@@ -71,8 +71,23 @@ public class ResendEmailOtpService : IEmailOtpService
         if (!string.IsNullOrEmpty(testOtp))
         {
             _cache.Set(CacheKey(email), HashOtp(testOtp), TimeSpan.FromMinutes(expiryMinutes));
+            _cache.Remove(FailsKey(email));
             _logger.LogInformation("Test email {Email}: cached OTP from DB, skipping Resend", email);
             return SmsOtpResult.Ok();
+        }
+
+        // Per-email send limit (the IP limit alone can be spread across many
+        // IPs). Test accounts above are exempt so store review never locks out.
+        var maxSends = _config.GetValue<int>("Email:MaxSendsPerHour", 5);
+        var sends = _cache.GetOrCreate(SendsKey(email), e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+            return new Counter();
+        })!;
+        if (Interlocked.Increment(ref sends.Value) > maxSends)
+        {
+            _logger.LogWarning("OTP send limit reached for {Email}", email);
+            return SmsOtpResult.Fail("Too many codes requested. Please try again in an hour.");
         }
 
         // Read from the AppConfig DB table first (set via admin — no committed
@@ -88,6 +103,7 @@ public class ResendEmailOtpService : IEmailOtpService
         var otpLength = _config.GetValue<int>("Email:OtpLength", 6);
         var otp = GenerateOtp(otpLength);
         _cache.Set(CacheKey(email), HashOtp(otp), TimeSpan.FromMinutes(expiryMinutes));
+        _cache.Remove(FailsKey(email));
 
         var html = $"<div style=\"font-family:Arial,sans-serif;font-size:16px;color:#222\">" +
                    $"<p>Your Pezvo verification code is:</p>" +
@@ -135,10 +151,30 @@ public class ResendEmailOtpService : IEmailOtpService
         if (stored == null)
             return Task.FromResult(SmsOtpResult.Fail("OTP expired or not requested. Please request a new code."));
 
-        if (stored != HashOtp(otp))
+        var ok = CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(stored), Encoding.ASCII.GetBytes(HashOtp(otp ?? string.Empty)));
+        if (!ok)
+        {
+            // After MaxWrongAttempts wrong codes the code is burned, so a
+            // 6-digit code can't be guessed within its 10 minutes.
+            var maxWrong = _config.GetValue<int>("Email:MaxWrongAttempts", 5);
+            var fails = _cache.GetOrCreate(FailsKey(email), e =>
+            {
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
+                return new Counter();
+            })!;
+            if (Interlocked.Increment(ref fails.Value) >= maxWrong)
+            {
+                _cache.Remove(CacheKey(email));
+                _cache.Remove(FailsKey(email));
+                _logger.LogWarning("OTP burned after {Max} wrong attempts for {Email}", maxWrong, email);
+                return Task.FromResult(SmsOtpResult.Fail("Too many wrong codes. Please request a new code."));
+            }
             return Task.FromResult(SmsOtpResult.Fail("Invalid OTP"));
+        }
 
         _cache.Remove(CacheKey(email));
+        _cache.Remove(FailsKey(email));
         return Task.FromResult(SmsOtpResult.Ok());
     }
 
@@ -189,4 +225,9 @@ public class ResendEmailOtpService : IEmailOtpService
     }
 
     private static string CacheKey(string email) => $"email_otp:{email}";
+    private static string FailsKey(string email) => $"email_otp_fails:{email}";
+    private static string SendsKey(string email) => $"email_otp_sends:{email}";
+
+    /// <summary>Mutable counter kept in the memory cache.</summary>
+    private sealed class Counter { public int Value; }
 }

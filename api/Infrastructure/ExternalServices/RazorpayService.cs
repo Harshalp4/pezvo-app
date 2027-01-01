@@ -33,7 +33,17 @@ public class RazorpayService : IPaymentService
     public async Task<Result<bool>> HandleWebhookAsync(string payload, string signature)
     {
         var webhookSecret = _config["RazorpaySettings:WebhookSecret"];
-        if (!VerifySignature(payload, signature, webhookSecret!))
+        // The placeholder from appsettings is public (it's in the repo): with it
+        // anyone could sign a fake "payment captured". Refuse until a real
+        // secret is set in the environment.
+        if (string.IsNullOrWhiteSpace(webhookSecret)
+            || webhookSecret.StartsWith("your_", StringComparison.OrdinalIgnoreCase)
+            || webhookSecret.Length < 12)
+        {
+            _logger.LogError("Razorpay webhook rejected: RazorpaySettings:WebhookSecret is not configured");
+            return Result<bool>.Unauthorized("Webhook not configured");
+        }
+        if (!VerifySignature(payload, signature, webhookSecret))
             return Result<bool>.Unauthorized("Invalid webhook signature");
 
         try

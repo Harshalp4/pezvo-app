@@ -135,6 +135,20 @@ try
         });
     });
 
+    // Render (and any proxy in front of us) puts the visitor's IP in
+    // X-Forwarded-For. Without this every request looks like it comes from
+    // the proxy, so the per-IP rate limits would be one shared bucket.
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+        // Render's proxy addresses are not fixed; only the last hop (the one
+        // Render appends) is used, so a client can't spoof its IP.
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+        o.ForwardLimit = 1;
+    });
+
     var app = builder.Build();
 
     // Auto-apply pending EF Core migrations on startup
@@ -142,19 +156,31 @@ try
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
+        // Refresh tokens used to be stored readable next to their hash; only
+        // the hash is needed. Clear the old copies (idempotent, cheap).
+        db.Database.ExecuteSqlRaw("UPDATE \"RefreshTokens\" SET \"Token\" = '' WHERE \"Token\" <> ''");
     }
 
     // Middleware pipeline
+    app.UseForwardedHeaders();
     app.UseMiddleware<SecurityHeadersMiddleware>();
     app.UseMiddleware<GlobalExceptionMiddleware>();
     app.UseMiddleware<RequestLoggingMiddleware>();
 
-    app.UseSwagger();
-    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Pezvo API v1"));
+    // The full API map is for developers only, never public in production.
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Pezvo API v1"));
+    }
 
     app.UseCors();
     app.UseAuthentication();
     app.UseAuthorization();
+    // Role permissions for EVERY /api/admin route, not only the groups that
+    // remember to add the filter (a limited role must not reach wallet
+    // credits, gift cards, broadcasts or staff accounts).
+    app.UseMiddleware<AdminPermissionMiddleware>();
     app.UseRateLimiter();
 
     app.MapAllEndpoints();

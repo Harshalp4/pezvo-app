@@ -149,7 +149,39 @@ public class WalletService : IWalletService
         var user = await _db.Users.FindAsync(userId)
             ?? throw new InvalidOperationException($"User {userId} not found for wallet transaction");
 
-        user.WalletBalance += amount;
+        // Atomic in the database: two requests at the same moment can't both
+        // read the old balance and overwrite each other (spending the same
+        // Pezvo Cash twice). Spending can never take the balance below zero.
+        if (_db.Entry(user).State == EntityState.Added)
+        {
+            // Not saved yet (e.g. a welcome credit at sign-up): nothing to race.
+            user.WalletBalance += amount;
+            AddTxn(userId, amount, type, description, orderId);
+            return;
+        }
+
+        var rows = type == WalletTxnType.OrderPayment
+            ? await _db.Users
+                .Where(u => u.Id == userId && u.WalletBalance + amount >= 0)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.WalletBalance, u => u.WalletBalance + amount))
+            : await _db.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.WalletBalance, u => u.WalletBalance + amount));
+        if (rows == 0)
+            throw new InvalidOperationException("Not enough Pezvo Cash for this payment. Please try again.");
+
+        // Keep the tracked copy in step without marking it changed, so a later
+        // SaveChanges never writes a stale balance back.
+        var fresh = await _db.Users.Where(u => u.Id == userId).Select(u => u.WalletBalance).FirstAsync();
+        var balance = _db.Entry(user).Property(u => u.WalletBalance);
+        balance.CurrentValue = fresh;
+        balance.OriginalValue = fresh;
+        balance.IsModified = false;
+
+        AddTxn(userId, amount, type, description, orderId);
+    }
+
+    private void AddTxn(Guid userId, decimal amount, WalletTxnType type, string description, Guid? orderId) =>
         _db.WalletTransactions.Add(new WalletTransaction
         {
             Id = Guid.NewGuid(),
@@ -160,7 +192,6 @@ public class WalletService : IWalletService
             OrderId = orderId,
             CreatedAt = DateTime.UtcNow,
         });
-    }
 
     public async Task ApplyToOrderAsync(Order order, decimal payableBeforeWallet)
     {

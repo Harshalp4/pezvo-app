@@ -707,7 +707,7 @@ public class CareLevelDbTests
         new WalletService(db, NullLogger<WalletService>.Instance),
         NullObject<IRewardsService>.Create(),
         db,
-        new MapperConfiguration(c => c.AddProfile<MappingProfile>()).CreateMapper(),
+        new MapperConfiguration(c => c.AddProfile<MappingProfile>(), NullLoggerFactory.Instance).CreateMapper(),
         new ConfigurationBuilder().Build(),
         NullLogger<OrderService>.Instance,
         new GarmentService(db));

@@ -55,7 +55,16 @@ public class AuthService : IAuthService
     public async Task<Result<object>> SendOtpAsync(SendOtpRequest request)
     {
         var phone = NormalizePhone(request.Phone);
+        // Per-number send limit (the per-IP limit can be spread across IPs).
+        var sends = _cache.GetOrCreate($"phone_otp_sends:{phone}", e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+            return new OtpCounter();
+        })!;
+        if (Interlocked.Increment(ref sends.Value) > 5)
+            return Result<object>.Failure("Too many codes requested. Please try again in an hour.");
         var result = await _sms.SendOtpAsync(phone);
+        if (result.Success) _cache.Remove($"phone_otp_fails:{phone}");
         if (!result.Success)
             return Result<object>.Failure(result.Error ?? "Failed to send OTP");
         return Result<object>.Success(new { message = "OTP sent" });
@@ -65,12 +74,25 @@ public class AuthService : IAuthService
     {
         var phone = NormalizePhone(request.Phone);
 
+        // After 5 wrong codes the number must request a new code, so a 6-digit
+        // code can't be guessed while it is valid.
+        var failsKey = $"phone_otp_fails:{phone}";
+        var fails = _cache.GetOrCreate(failsKey, e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
+            return new OtpCounter();
+        })!;
+        if (Volatile.Read(ref fails.Value) >= 5)
+            return Result<AuthResponse>.Unauthorized("Too many wrong codes. Please request a new code.");
+
         var verify = await _sms.VerifyOtpAsync(phone, request.Otp);
         if (!verify.Success)
         {
+            Interlocked.Increment(ref fails.Value);
             _logger.LogWarning("OTP verification failed for {Phone}: {Error}", phone, verify.Error);
             return Result<AuthResponse>.Unauthorized(verify.Error ?? "Invalid OTP");
         }
+        _cache.Remove(failsKey);
 
         var user = await _userRepo.FirstOrDefaultAsync(u => u.Phone == phone);
         if (user == null)
@@ -949,7 +971,9 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            Token = rawToken,
+            // Only the hash is stored: a database leak must not hand out
+            // working sessions. Lookups use TokenHash.
+            Token = string.Empty,
             TokenHash = HashToken(rawToken),
             ExpiresAt = DateTime.UtcNow.AddDays(refreshExpiryDays),
             IsAdminSession = adminSession,
@@ -1012,7 +1036,17 @@ public class AuthService : IAuthService
             issuer: jwtSettings["Issuer"],
             audience: jwtSettings["Audience"],
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(double.Parse(jwtSettings["ExpiryInMinutes"]!)),
+            // Short-lived: the apps renew silently with the refresh token, so a
+            // removed permission or a stolen token stops working quickly. The
+            // admin portal has no silent renew, so its session is a work day.
+            // Staff stay at a day for now: the ops app puts the token in its
+            // live-alarm socket URL once, so a short token would silently stop
+            // reconnects (lower it once the app renews the socket token).
+            expires: DateTime.UtcNow.AddMinutes(adminRole != null
+                ? _config.GetValue<double>("JwtSettings:AdminExpiryInMinutes", 480)
+                : user.Role is UserRole.Rider or UserRole.FacilityStaff or UserRole.Operator
+                    ? _config.GetValue<double>("JwtSettings:StaffExpiryInMinutes", 1440)
+                    : double.Parse(jwtSettings["ExpiryInMinutes"]!)),
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
@@ -1031,3 +1065,6 @@ public class AuthService : IAuthService
         return new string(bytes.Select(b => chars[b % chars.Length]).ToArray());
     }
 }
+
+/// <summary>Mutable counter kept in the memory cache (OTP limits).</summary>
+internal sealed class OtpCounter { public int Value; }

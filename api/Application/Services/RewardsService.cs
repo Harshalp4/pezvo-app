@@ -52,6 +52,19 @@ public class RewardsService : IRewardsService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Opens a transaction holding a per-customer Postgres advisory lock
+    /// (released on commit/rollback). Checks done after it see every earlier
+    /// reward write for this customer.
+    /// </summary>
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockUserAsync(Guid userId)
+    {
+        var tx = await _db.Database.BeginTransactionAsync();
+        var key = BitConverter.ToInt64(userId.ToByteArray(), 0);
+        await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})");
+        return tx;
+    }
+
     // ── Spin ─────────────────────────────────────────────────────────────────
 
     public async Task<Result<SpinStatusDto>> GetSpinStatusAsync(Guid userId)
@@ -71,6 +84,9 @@ public class RewardsService : IRewardsService
 
     public async Task<Result<SpinResultDto>> SpinAsync(Guid userId)
     {
+        // One reward action per customer at a time, so parallel requests
+        // can't pass the once-a-day / daily-cap checks together.
+        await using var tx = await LockUserAsync(userId);
         var todayUtc = DateTime.UtcNow.Date;
         var alreadySpun = await _db.SpinRewards
             .AnyAsync(s => s.UserId == userId && s.SpunAt >= todayUtc);
@@ -120,6 +136,7 @@ public class RewardsService : IRewardsService
         });
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         return Result<SpinResultDto>.Success(new SpinResultDto(
             reward.type, reward.value, coupon?.Code, coupon?.ExpiresAt, reward.msg, coupon?.MinOrderAmount));
@@ -164,6 +181,9 @@ public class RewardsService : IRewardsService
 
     public async Task<Result<ScratchRevealDto>> RevealScratchCardAsync(Guid userId, Guid cardId)
     {
+        // One reward action per customer at a time, so parallel requests
+        // can't pass the once-a-day / daily-cap checks together.
+        await using var tx = await LockUserAsync(userId);
         var card = await _db.ScratchCards
             .FirstOrDefaultAsync(s => s.Id == cardId && s.UserId == userId);
 
@@ -234,6 +254,7 @@ public class RewardsService : IRewardsService
         }
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         return Result<ScratchRevealDto>.Success(new ScratchRevealDto(
             card.RewardType, card.RewardValue, coupon?.Code, coupon?.ExpiresAt, message, coupon?.MinOrderAmount));
@@ -650,6 +671,9 @@ public class RewardsService : IRewardsService
 
     public async Task<Result<CheckInResultDto>> CheckInAsync(Guid userId)
     {
+        // One reward action per customer at a time, so parallel requests
+        // can't pass the once-a-day / daily-cap checks together.
+        await using var tx = await LockUserAsync(userId);
         var streak = await _db.UserStreaks
             .FirstOrDefaultAsync(s => s.UserId == userId);
 
@@ -685,6 +709,7 @@ public class RewardsService : IRewardsService
                 $"Day {streak.CurrentStreak} check-in bonus");
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         var msg = rupees > 0
             ? $"Day {streak.CurrentStreak}! ₹{rupees} added to your Pezvo Cash."
@@ -738,6 +763,9 @@ public class RewardsService : IRewardsService
 
     public async Task<Result<GamePlayResultDto>> SubmitGameScoreAsync(Guid userId, string gameType, int score)
     {
+        // One reward action per customer at a time, so parallel requests
+        // can't pass the once-a-day / daily-cap checks together.
+        await using var tx = await LockUserAsync(userId);
         gameType = gameType.ToLowerInvariant();
         if (!_validGames.Contains(gameType))
             return Result<GamePlayResultDto>.Failure("Unknown game");
@@ -776,6 +804,7 @@ public class RewardsService : IRewardsService
         });
 
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         var newPlaysToday = playsToday + 1;
         var canPlayAgain = newPlaysToday < rules.GameMaxPlaysPerDay;

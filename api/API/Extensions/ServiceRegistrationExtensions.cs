@@ -109,7 +109,11 @@ public static class ServiceRegistrationExtensions
         }
 
         // AutoMapper
-        services.AddAutoMapper(typeof(Application.Mappings.MappingProfile).Assembly);
+        // AutoMapper 15 API. A licence key is optional (without one it only
+        // logs a notice); set AutoMapper:LicenseKey in the environment to add it.
+        services.AddAutoMapper(
+            cfg => cfg.LicenseKey = config["AutoMapper:LicenseKey"],
+            typeof(Application.Mappings.MappingProfile).Assembly);
 
         // Memory Cache
         services.AddMemoryCache();

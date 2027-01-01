@@ -121,6 +121,9 @@ public class JioSmsGatewayService : ISmsOtpService
     private bool TryGetTestOtp(string phone, out string otp)
     {
         otp = string.Empty;
+        // Fixed-code test numbers are off unless the server opts in
+        // (Sms:EnableTestNumbers), like Email:EnableTestAccounts.
+        if (!_config.GetValue<bool>("Sms:EnableTestNumbers", false)) return false;
         // Try JioGateway:TestNumbers first, fall back to shared Msg91:TestNumbers
         var section = _config.GetSection("JioGateway:TestNumbers");
         if (!section.GetChildren().Any())

@@ -284,7 +284,7 @@ public class ReferralStudentDbTests
     private static CreateOrderRequest Booking(Guid addressId, params OrderItemRequest[] items) =>
         new(addressId, null, null, items.ToList(), false, null, 0, IsUrgent: true);
 
-    private static IMapper Mapper() => new MapperConfiguration(c => c.AddProfile<MappingProfile>()).CreateMapper();
+    private static IMapper Mapper() => new MapperConfiguration(c => c.AddProfile<MappingProfile>(), NullLoggerFactory.Instance).CreateMapper();
 
     private static ReferralService NewReferralService(AppDbContext db, INotificationService notes) => new(
         new Repository<User>(db), new Repository<Referral>(db), new Repository<CoinsLedger>(db),

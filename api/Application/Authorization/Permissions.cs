@@ -128,6 +128,20 @@ public static class Permissions
         if (path.Contains("/admin/offer-ribbons"))
             return isGet ? "banners.view" : "banners.manage";
 
+        // Money moved by hand into a customer's wallet: full admins only.
+        if (path.Contains("/admin/users/") && path.Contains("/wallet"))
+            return "settings.manage";
+        // Sections that used to skip the role check (see AdminPermissionMiddleware).
+        if (path.Contains("/admin/gift-cards"))
+            return isGet ? "coupons.view" : "coupons.manage";
+        if (path.Contains("/admin/users") || path.Contains("/admin/discounts")
+            || path.Contains("/admin/leads"))
+            return isGet ? "customers.view" : "customers.manage";
+        if (path.Contains("/admin/insights")) return "dashboard.view";
+        if (path.Contains("/admin/analytics")) return "marketing.view";
+        if (path.Contains("/admin/service-zones"))
+            return isGet ? "zones.view" : "zones.manage";
+
         // Order-specific (most specific first)
         if (path.Contains("/admin/orders"))
         {

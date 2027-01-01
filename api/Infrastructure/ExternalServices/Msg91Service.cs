@@ -35,7 +35,7 @@ public class Msg91Service : ISmsOtpService
         // DEV BYPASS: when Msg91:DevBypassOtp is set, ANY number logs in with that
         // fixed code and no SMS is sent. Used while MSG91 is not yet provisioned.
         // SECURITY: clear Msg91:DevBypassOtp (env or appsettings) before public launch.
-        var bypassOtp = _config["Msg91:DevBypassOtp"];
+        var bypassOtp = DevBypassOtp();
         if (!string.IsNullOrEmpty(bypassOtp))
         {
             _cache.Set(TestCacheKey(mobile), bypassOtp, TimeSpan.FromMinutes(30));
@@ -104,7 +104,7 @@ public class Msg91Service : ISmsOtpService
         }
 
         // DEV BYPASS: accept the fixed code for any number while MSG91 is not live.
-        var bypassOtp = _config["Msg91:DevBypassOtp"];
+        var bypassOtp = DevBypassOtp();
         if (!string.IsNullOrEmpty(bypassOtp))
         {
             var cached = _cache.Get<string>(TestCacheKey(mobile));
@@ -185,6 +185,9 @@ public class Msg91Service : ISmsOtpService
     private bool TryGetTestOtp(string phone, out string otp)
     {
         otp = string.Empty;
+        // Fixed-code test numbers are off unless the server opts in
+        // (Sms:EnableTestNumbers), like Email:EnableTestAccounts.
+        if (!_config.GetValue<bool>("Sms:EnableTestNumbers", false)) return false;
         var section = _config.GetSection("Msg91:TestNumbers");
         if (!section.Exists()) return false;
         var normalized = "+" + NormalizeMobile(phone);
@@ -200,6 +203,10 @@ public class Msg91Service : ISmsOtpService
         }
         return false;
     }
+
+    // The any-number bypass only works with the same opt-in as test numbers.
+    private string? DevBypassOtp() =>
+        _config.GetValue<bool>("Sms:EnableTestNumbers", false) ? _config["Msg91:DevBypassOtp"] : null;
 
     private static string TestCacheKey(string mobile) => $"test_otp:{mobile}";
 
