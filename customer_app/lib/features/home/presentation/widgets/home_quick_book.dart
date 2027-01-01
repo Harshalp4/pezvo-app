@@ -26,6 +26,7 @@ import '../../../rewards/domain/models/rewards_models.dart';
 import '../../../rewards/presentation/providers/rewards_provider.dart';
 import '../providers/home_provider.dart';
 import 'home_engagement.dart' show WalletPill;
+import 'price_ticker.dart' show priceTickerSlot;
 import '../../../../core/widgets/gold.dart';
 import '../../../../core/providers/app_config_provider.dart';
 import '../../../../core/utils/slot_format.dart';
@@ -284,7 +285,9 @@ class _QuickBookCardState extends ConsumerState<QuickBookCard> {
             : (usual ?? (slots.isEmpty ? null : slots.first));
     final coupon = bestCoupon(ref.watch(couponsProvider).valueOrNull ?? []);
     final promo =
-        coupon == null
+        coupon == null &&
+            // The price ticker takes this spot when admin puts it here.
+            priceTickerSlot(ref.watch(appConfigProvider)) != 'booking'
             ? (ref.watch(activePromosProvider).valueOrNull ?? const [])
                 .firstOrNull
             : null;

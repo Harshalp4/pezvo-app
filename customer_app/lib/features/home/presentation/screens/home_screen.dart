@@ -93,17 +93,27 @@ class HomeScreen extends ConsumerWidget {
       ),
       // One booking card: for regulars it becomes the gold "Same as last
       // time?" card with the time chips inside it.
-      bookingCard: OfferBookCardSash(
-        child: QuickBookCard(
-          onMoreTimes: () => context.push('/order/slots'),
-          // Book goes straight to the summary; what they're sending is an
-          // optional row there. Leftover uncounted services from an earlier
-          // visit are dropped so the booking starts clean.
-          onContinue: (hasAddress) {
-            ref.read(createOrderFlowProvider.notifier).clearUncountedServices();
-            context.push(hasAddress ? '/order/summary' : '/order/address');
-          },
-        ),
+      bookingCard: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OfferBookCardSash(
+            child: QuickBookCard(
+              onMoreTimes: () => context.push('/order/slots'),
+              // Book goes straight to the summary; what they're sending is an
+              // optional row there. Leftover uncounted services from an earlier
+              // visit are dropped so the booking starts clean.
+              onContinue: (hasAddress) {
+                ref
+                    .read(createOrderFlowProvider.notifier)
+                    .clearUncountedServices();
+                context.push(hasAddress ? '/order/summary' : '/order/address');
+              },
+            ),
+          ),
+          // Rolling prices in the coupon hint's place, still on the first
+          // screen. Tap opens the price finder; it never pops up.
+          const PriceTicker(slot: 'booking', margin: EdgeInsets.only(top: 10)),
+        ],
       ),
       serviceTiles: Column(
         children: [
@@ -112,7 +122,10 @@ class HomeScreen extends ConsumerWidget {
           const HomeCareSelector(margin: EdgeInsets.only(bottom: 12)),
           HomeServiceTiles(onTap: (id) => context.push('/home/services/$id')),
           // Slim rolling prices; tap opens the price finder (never pops up).
-          const PriceTicker(margin: EdgeInsets.only(top: 10)),
+          const PriceTicker(
+            slot: 'services',
+            margin: EdgeInsets.only(top: 10),
+          ),
           const SizedBox(height: 10),
           // Turnaround and free pickup, shown up front on home.
           Builder(

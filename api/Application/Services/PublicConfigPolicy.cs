@@ -54,6 +54,7 @@ public static class PublicConfigPolicy
         // Home price ticker + price finder (admin Settings → Home screen cards)
         "home_price_ticker_enabled",
         "home_price_ticker_items",
+        "home_price_ticker_position",
         "home_price_ticker_seconds",
         "home_price_ticker_title",
         "how_it_works",

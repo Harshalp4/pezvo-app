@@ -63,6 +63,14 @@ List<PriceItem> resolvePriceItems(List<ServiceModel> services, String spec) {
   ];
 }
 
+/// Where the ticker sits on Home (admin): "booking" = right under the booking
+/// card, in place of the coupon hint (default); "services" = under the tiles.
+String priceTickerSlot(AppConfigState config) {
+  if (!config.getBool('home_price_ticker_enabled', fallback: true)) return '';
+  final v = (config.getString('home_price_ticker_position') ?? '').trim();
+  return v == 'services' ? 'services' : 'booking';
+}
+
 String _emojiOf(PriceItem i) => i.garment.emoji ?? i.service.emoji ?? '👕';
 
 // ─── Home: slim rolling price row ───────────────────────────────────────────
@@ -70,8 +78,14 @@ String _emojiOf(PriceItem i) => i.garment.emoji ?? i.service.emoji ?? '👕';
 /// A slim row under the service tiles that rolls through item prices. It
 /// never pops up or blocks booking; tapping it opens the price finder.
 class PriceTicker extends ConsumerStatefulWidget {
-  const PriceTicker({super.key, this.margin = EdgeInsets.zero});
+  const PriceTicker({
+    super.key,
+    required this.slot,
+    this.margin = EdgeInsets.zero,
+  });
 
+  /// "booking" or "services": shows only when admin put it there.
+  final String slot;
   final EdgeInsetsGeometry margin;
 
   @override
@@ -110,7 +124,8 @@ class _PriceTickerState extends ConsumerState<PriceTicker> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(appConfigProvider);
-    if (!config.getBool('home_price_ticker_enabled', fallback: true)) {
+    if (priceTickerSlot(config) != widget.slot) {
+      _schedule(_seconds, 0, true);
       return const SizedBox.shrink();
     }
     final services = ref.watch(bookableServicesProvider).valueOrNull;
