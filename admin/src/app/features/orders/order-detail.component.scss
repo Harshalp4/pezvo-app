@@ -716,3 +716,22 @@ table.items {
   .ok { color: #047857; }
   .bad { color: #b91c1c; }
 }
+
+/* Order QR beside the header actions (click toggles a bigger size for scanning off the screen). */
+.order-qr {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border, #d6dee0);
+  border-radius: 10px;
+  background: #fff;
+  cursor: zoom-in;
+  font: inherit;
+  img { width: 72px; height: 72px; display: block; image-rendering: pixelated; }
+  span { font-size: 11px; color: #44575b; }
+  &.big { cursor: zoom-out; img { width: 220px; height: 220px; } }
+  &:focus-visible { outline: 3px solid #9fd3dc; }
+}

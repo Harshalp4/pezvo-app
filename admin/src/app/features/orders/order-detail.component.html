@@ -22,6 +22,14 @@
         · {{ o().paymentStatus }}
       </p>
     </div>
+    @if (orderQr()) {
+      <button type="button" class="order-qr" [class.big]="qrBig()" (click)="qrBig.set(!qrBig())"
+        [attr.aria-label]="qrBig() ? 'Make order QR smaller' : 'Make order QR bigger'"
+        title="Order QR: scan with Lookup or the barcode gun to open this order. Click to resize.">
+        <img [src]="orderQr()" alt="Order QR code for {{ o().orderNumber }}" />
+        <span>Order QR</span>
+      </button>
+    }
     <div class="actions">
       <label class="size-pick" title="Label size on this computer's label printer">
         <select [(ngModel)]="labelSizeIdx" aria-label="Label size">

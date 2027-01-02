@@ -3,6 +3,7 @@ import 'package:pezvo_app/core/services/store_review.dart';
 
 import '../../../../core/widgets/pezvo_extras.dart';
 import 'package:flutter/material.dart';
+import 'package:pezvo_app/core/widgets/order_qr.dart';
 import 'package:printing/printing.dart';
 import 'package:pezvo_app/core/widgets/loading_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1796,15 +1797,27 @@ class _OrderStatusHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            delivered
-                ? 'Delivered · $when'
-                : '${order.orderNumber}${when.isEmpty ? '' : ' · $when'}',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: GoldTones.light,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  delivered
+                      ? 'Delivered · $when'
+                      : '${order.orderNumber}${when.isEmpty ? '' : ' · $when'}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: GoldTones.light,
+                  ),
+                ),
+              ),
+              // Order QR: rider / shop scan it instead of typing the number.
+              OrderQrButton(
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                onDark: true,
+              ),
+            ],
           ),
           const SizedBox(height: 3),
           Row(

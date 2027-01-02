@@ -44,6 +44,7 @@ dependencies:
 
   # Invoice PDF (generate + download/share/print)
   pdf: ^3.11.0
+  qr: ^3.0.2
   printing: ^5.13.0
 
   # Payments

@@ -1,6 +1,7 @@
 import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
+import 'package:pezvo_operations/core/widgets/order_qr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pezvo_operations/core/router/nav_extensions.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -61,6 +62,17 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         ),
         centerTitle: true,
         actions: [
+          // Order QR: scan it (camera or gun) to open this order in Lookup.
+          if (jobAsync.asData?.value.order != null)
+            IconButton(
+              tooltip: 'Order QR code',
+              icon: const Icon(Icons.qr_code_2_rounded),
+              onPressed: () => showOrderQrSheet(
+                context,
+                orderId: (jobAsync.asData?.value.order)!.id,
+                orderNumber: (jobAsync.asData?.value.order)!.orderNumber,
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.phone_outlined, color: Color(0xFF0E7C8A)),
             onPressed: () {

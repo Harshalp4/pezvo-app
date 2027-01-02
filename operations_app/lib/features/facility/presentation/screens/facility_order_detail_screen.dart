@@ -1,6 +1,7 @@
 import 'package:pezvo_operations/core/alarms/order_alarm_widgets.dart';
 import 'package:pezvo_operations/core/care/care_levels.dart';
 import 'package:flutter/material.dart';
+import 'package:pezvo_operations/core/widgets/order_qr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pezvo_operations/core/widgets/care_level_tag.dart';
@@ -190,6 +191,19 @@ class FacilityOrderDetailScreen extends ConsumerWidget {
             ],
           ),
         ),
+        actions: [
+          // Order QR: scan it (camera or gun) to open this order in Lookup.
+          if (detailAsync.asData?.value != null)
+            IconButton(
+              tooltip: 'Order QR code',
+              icon: const Icon(Icons.qr_code_2_rounded),
+              onPressed: () => showOrderQrSheet(
+                context,
+                orderId: (detailAsync.asData?.value)!.id,
+                orderNumber: (detailAsync.asData?.value)!.orderNumber,
+              ),
+            ),
+        ],
       ),
       body: RefreshIndicator(
         color: AppColors.primary,

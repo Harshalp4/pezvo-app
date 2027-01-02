@@ -1,4 +1,5 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, effect } from '@angular/core';
+import * as QRCode from 'qrcode';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -27,6 +28,19 @@ interface TimelineEntry {
 })
 export class OrderDetailComponent implements OnInit {
   order = signal<OrderDetail | null>(null);
+
+  /** Order QR (same code as the bag label): scan it to open this order in Lookup. */
+  orderQr = signal<string | null>(null);
+  qrBig = signal(false);
+  private qrFor = '';
+  private qrEffect = effect(() => {
+    const id = this.order()?.id;
+    if (!id || id === this.qrFor) return;
+    this.qrFor = id;
+    QRCode.toDataURL(`pezvo:v1:order:${id.replace(/-/g, '').toLowerCase()}`, {
+      errorCorrectionLevel: 'M', margin: 1, width: 360,
+    }).then(url => this.orderQr.set(url)).catch(() => this.orderQr.set(null));
+  });
   loading = signal(true);
   error = signal<string | null>(null);
   garments = signal<OrderGarments | null>(null);
