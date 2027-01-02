@@ -108,7 +108,70 @@ Map<String, dynamic>? installAttributionBody({
   };
 }
 
+// Accept only PEZVO's known campaign links. Never forward arbitrary query data.
+String webBookingCampaign(Uri landing) {
+  if (landing.origin != 'https://app.pezvo.in' ||
+      landing.path != '/' ||
+      landing.query.length > 256) {
+    return '';
+  }
+  const sources = {
+    'google': 'business_profile',
+    'palava_society': 'qr',
+    'instagram': 'organic_social',
+    'facebook': 'organic_social',
+  };
+  final labels = landing.queryParametersAll;
+  for (final key in ['utm_source', 'utm_medium', 'utm_campaign']) {
+    if (labels[key]?.length != 1) return '';
+  }
+  final source = labels['utm_source']!.single;
+  final medium = labels['utm_medium']!.single;
+  final campaign = labels['utm_campaign']!.single;
+  if (sources[source] != medium ||
+      !RegExp(r'^palava-\d{4}-\d{2}-\d{2}$').hasMatch(campaign)) {
+    return '';
+  }
+  final date = campaign.substring(7);
+  if (DateTime.tryParse(date)?.toIso8601String().split('T').first != date) {
+    return '';
+  }
+  return 'utm_source=$source&utm_medium=$medium&utm_campaign=$campaign';
+}
+
+String _newInstallationId() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+// Web attribution lives only for this booking session, never in browser storage.
+class WebBookingAttribution {
+  final String campaign;
+  WebBookingAttribution(Uri landing) : campaign = webBookingCampaign(landing);
+  String? reportedId;
+  String? _id;
+  Future<void> register(Future<void> Function(Map<String, String>) send) async {
+    if (campaign.isEmpty || reportedId != null) return;
+    try {
+      _id ??= _newInstallationId();
+      await send({'installationId': _id!, 'utm': campaign});
+      reportedId = _id;
+    } catch (_) {
+      /* A failed report must never block a booking. */
+    }
+  }
+}
+
 class InstallAttribution {
+  static WebBookingAttribution? _web;
+  static void startWebSession(Uri landing) {
+    if (kIsWeb) _web = WebBookingAttribution(landing);
+  }
+
   static const _channel = MethodChannel('pezvo/install_referrer');
   static Future<void>? _pending;
   static Future<void> initialize() =>
@@ -116,6 +179,7 @@ class InstallAttribution {
 
   // Checkout must not wait on Play services or a reporting network retry.
   static Future<String?> reportedInstallationId() async {
+    if (kIsWeb) return _web?.reportedId;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('install_reported_v1') != true) return null;
@@ -176,7 +240,27 @@ class InstallAttribution {
   }
 
   static Future<void> _capture() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb) {
+      await _web?.register((payload) async {
+        final dio = Dio(
+          BaseOptions(
+            baseUrl: ApiConstants.baseUrl,
+            connectTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+          ),
+        );
+        try {
+          final response = await dio.post('/api/leads/install', data: payload);
+          if (response.data is! Map || response.data['success'] != true) {
+            throw StateError('Campaign was not registered');
+          }
+        } finally {
+          dio.close();
+        }
+      });
+      return;
+    }
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       // Only successful reads are cached; unavailable Play services retry next launch.
@@ -195,14 +279,7 @@ class InstallAttribution {
       if (prefs.getBool('install_reported_v1') == true) return;
       var id = prefs.getString('install_id_v1');
       if (id == null) {
-        final random = Random.secure();
-        final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-        bytes[6] = (bytes[6] & 15) | 64;
-        bytes[8] = (bytes[8] & 63) | 128;
-        final hex =
-            bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-        id =
-            '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+        id = _newInstallationId();
         await prefs.setString('install_id_v1', id);
       }
       final dio = Dio(
