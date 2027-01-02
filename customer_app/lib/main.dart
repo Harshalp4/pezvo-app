@@ -36,6 +36,7 @@ void main() {
   runZonedGuarded<Future<void>>(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      if (kIsWeb) InstallAttribution.startWebSession(Uri.base);
       // Debug-only: seed a demo session for store screenshots.
       const devAccess = String.fromEnvironment('DEV_ACCESS_TOKEN');
       const devRefresh = String.fromEnvironment('DEV_REFRESH_TOKEN');
